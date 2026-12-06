@@ -76,10 +76,10 @@
     "@types/bun": "^1.4.4",
     "@types/react": "~19.2.14",
     "@types/react-test-renderer": "19.1.0",
-    "nitrogen": "0.37.1",
+    "nitrogen": "0.37.2",
     "react": "19.2.3",
     "react-native": "0.86.3",
-    "react-native-nitro-modules": "0.37.1",
+    "react-native-nitro-modules": "0.37.2",
     "react-test-renderer": "19.2.3",
     "release-it": "^21.1.1",
     "typescript": "~6.0.3"
@@ -87,7 +87,7 @@
   "peerDependencies": {
     "react": "*",
     "react-native": ">=0.83",
-    "react-native-nitro-modules": ">=0.37.0"
+    "react-native-nitro-modules": ">=0.37.2"
   },
   "sideEffects": false
 }

@@ -105,7 +105,7 @@ type PdfSource =
     `TextEncoder.encodeInto`, one byte per character; Hermes has
     `encodeInto` since React Native 0.74, other engines take a loop). The
     buffer comes from `NitroModules.createNativeArrayBuffer` (Nitro 0.35.9+,
-    inside the 0.37.0 floor) because a JS-created one may only be read on
+    inside the 0.37.2 floor) because a JS-created one may only be read on
     the JS thread, and the view reads its prop on the main thread, the loader
     on its own. Both platforms check that the buffer is native-owned before
     they read it.
