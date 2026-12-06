@@ -1,13 +1,16 @@
 import PDFKit
 
-/// The displayed document: its own delegate, so every page PDFKit creates
-/// is a `ColorSchemePage`, drawn dark while `isDark` is set, every text
+/// The displayed document: every page PDFKit creates is a
+/// `ColorSchemePage`, drawn dark while `isDark` is set, every text
 /// markup annotation a `ColorSchemeAnnotation` and every form widget a
 /// `FormWidgetAnnotation`. Separate instances of the file (page images,
 /// printing, outline) are plain `PDFDocument`s and keep the document's
 /// colours; the one `getFormFields` reads is a `ColorSchemeDocument`, so
 /// its widgets are read as the displayed document's are.
-final class ColorSchemeDocument: PDFDocument, PDFDocumentDelegate {
+final class ColorSchemeDocument: PDFDocument {
+  // Not self: on iOS 16 and 17.0 a document that is its own delegate
+  // recurses forever in PDFKit (#115). `delegate` is weak.
+  private let classDelegate = ColorSchemeDocumentDelegate()
   private let lock = NSLock()
   private var dark = false
 
@@ -48,7 +51,7 @@ final class ColorSchemeDocument: PDFDocument, PDFDocumentDelegate {
 
   override init?(url: URL) {
     super.init(url: url)
-    delegate = self
+    delegate = classDelegate
   }
 
   /// An empty document, which the pages of several sources (each a
@@ -57,9 +60,11 @@ final class ColorSchemeDocument: PDFDocument, PDFDocumentDelegate {
   /// document's settings.
   override init() {
     super.init()
-    delegate = self
+    delegate = classDelegate
   }
+}
 
+private final class ColorSchemeDocumentDelegate: NSObject, PDFDocumentDelegate {
   func classForPage() -> AnyClass {
     ColorSchemePage.self
   }
