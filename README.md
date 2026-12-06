@@ -89,7 +89,7 @@ The full list, with reaction counts, is in [Community requests](docs/community-r
 
 ## Installation
 
-iOS 15.1+ and Android 7.0+ (API 24), React Native **0.83+** with the **New Architecture**, and `react-native-nitro-modules` 0.37.0+. Expo SDK 55+ needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/); Expo Go does not work.
+iOS 15.1+ and Android 7.0+ (API 24), React Native **0.83+** with the **New Architecture**, and `react-native-nitro-modules` 0.37.2+. Expo SDK 55+ needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/); Expo Go does not work.
 
 ```bash
 npm install react-native-better-pdf react-native-nitro-modules

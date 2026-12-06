@@ -30,7 +30,7 @@ body:
           "expo": "~57.0.0",
           "react-native": "0.86.3",
           "react-native-better-pdf": "^1.0.0",
-          "react-native-nitro-modules": "^0.37.1"
+          "react-native-nitro-modules": "^0.37.2"
         }
     validations:
       required: true
@@ -78,7 +78,7 @@ body:
   - type: input
     attributes:
       label: react-native-nitro-modules version
-      placeholder: ex. 0.37.1
+      placeholder: ex. 0.37.2
     validations:
       required: true
   - type: input

@@ -4,7 +4,7 @@
 | --- | --- |
 | React Native | `0.83+` |
 | React Native architecture | New Architecture (Fabric); Nitro Views do not support the legacy renderer |
-| Nitro Modules | `react-native-nitro-modules >=0.37.0` |
+| Nitro Modules | `react-native-nitro-modules >=0.37.2` |
 | iOS | `15.1+` |
 | Android | `minSdkVersion 24+`; some features need a newer Android, see the [capability matrix](#capability-matrix) |
 | Expo | SDK 55+ with a development build (verified with SDK 57); Expo Go is not supported |

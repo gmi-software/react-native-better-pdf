@@ -20,7 +20,7 @@
     "react-native": "0.86.3",
     "react-native-better-pdf": "workspace:*",
     "react-native-blob-util": "^0.25.1",
-    "react-native-nitro-modules": "0.37.1",
+    "react-native-nitro-modules": "0.37.2",
     "react-native-pdf": "7.0.5",
     "react-native-safe-area-context": "~5.7.0"
   },
