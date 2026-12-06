@@ -1669,12 +1669,14 @@ cross-platform theme that does not "distort document colours" (#1038).
   white placeholder becomes black. Rendered bitmaps, the cache and page
   images are untouched, toggling is an `invalidate()`, and highlights and
   the selection use their own paints.
-- **iOS: a `PDFPage` subclass**, through `classForPage()` on a
-  `PDFDocument` subclass that is its own delegate (the loader creates it;
-  separate instances for page images, printing and the outline stay
-  plain). When dark, a page is drawn on white, inverted with a difference
-  blend against white, then drawn again into a transparency layer
-  composited in the hue mode — hue from the page, saturation and
+- **iOS: a `PDFPage` subclass**, through `classForPage()` on the
+  delegate of a `PDFDocument` subclass (the loader creates it; separate
+  instances for page images, printing and the outline stay plain). The
+  delegate is a separate object: a document that is its own delegate
+  recurses forever in PDFKit on iOS 16 and 17.0 (#115). When dark, a page
+  is drawn on white, inverted with a difference blend against white,
+  then drawn again into a transparency layer composited in the hue
+  mode — hue from the page, saturation and
   lightness from the inverted result. Drawn straight in the hue mode,
   appearance streams that set their own blend mode would escape it.
 - **iOS annotations keep their colours** (measured on iOS 26: PDFKit
