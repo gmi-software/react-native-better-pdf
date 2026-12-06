@@ -30,7 +30,7 @@ const { filePath } = await pdf.current!.exportDocument(); // share or upload it
   15+, or 12–14 with SDK extension 13). Elsewhere fields are drawn but not
   editable, `setFormFieldValues` rejects with `not-supported` and
   `exportDocument` copies the file; `getFormFields` works. Check
-  `PdfCapabilities.get().formFilling` (1.3+) before showing form UI; see
+  `PdfCapabilities.get().formFilling` (1.4+) before showing form UI; see
   [Device capabilities](../api.md#device-capabilities).
 - A view showing several sources has no form to fill in: fields are drawn
   but not editable, and the form methods reject with `not-supported` (see

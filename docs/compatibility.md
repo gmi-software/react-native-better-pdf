@@ -18,7 +18,7 @@ Several Android features come from the platform renderer's newer API: on
 Android 15+, and on Android 12–14 when the device has SDK extension 13 (the
 PDF module updated through Google Play system updates; the library then uses
 `PdfRendererPreV`). To find out at run time, before showing any UI, call
-`PdfCapabilities.get()` (1.3+): its `search`, `textSelection`, `formFilling`
+`PdfCapabilities.get()` (1.4+): its `search`, `textSelection`, `formFilling`
 and `passwords` match the rows below (see
 [Device capabilities](api.md#device-capabilities)).
 
