@@ -707,6 +707,38 @@ onScaleChange?: (event: { scale: number }) => void;
   set does not pan; with `true` the same drag scrolls the document and not
   the form.
 
+## Drags in pagers and scroll views
+
+```tsx
+<ScrollView horizontal pagingEnabled>
+  <PdfView source={a} style={{ width, height }} />
+  <PdfView source={b} style={{ width, height }} />
+</ScrollView>
+```
+
+- **Android decides on the drag's first move** (`isDocumentDrag`). A drag
+  mostly (2:1) along an axis the document can't scroll that way goes to the
+  parents: across an unzoomed fit-width page, or outward from the first or
+  last page. Diagonal drags stay with the document while it can scroll
+  either way. A parent that doesn't take the drag leaves it to the document,
+  which scrolls on as before.
+- **A drag the document starts stays with it** to the end of the gesture,
+  also past an edge: a zoomed page pans to its edge, and only the next drag
+  goes to the parent. Pinches and selection-handle drags are always the
+  document's.
+- **Same-axis parents too**: a vertical document at its end inside a
+  vertical `ScrollView` passes the drag on, and the form scrolls.
+- **Checked** on an API 37 emulator with a horizontal `ScrollView`
+  (`pagingEnabled`) and a vertical one; `react-native-pager-view` (and tab
+  views built on it) intercepts the same way but was not run. The e2e flow
+  `viewer-pager` covers the pager; `isDocumentDrag` has JVM tests.
+- **Before** (#67), Android kept every drag from touch down, so a document in
+  a pager trapped the user on its page; `scrollEnabled={false}` was the only
+  way out.
+- **Not covered**: Gesture Handler parents (the viewer still blocks parent
+  interception on touch down, which cancels their gestures) and nested
+  scrolling (`NestedScrollingChild`).
+
 ## Text selection
 
 ```ts

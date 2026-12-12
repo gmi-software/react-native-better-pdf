@@ -8,6 +8,7 @@ import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
 import { OfflineScreen } from './screens/OfflineScreen';
+import { PagerScreen } from './screens/PagerScreen';
 import { ReopenScreen, type ReopenSource } from './screens/ReopenScreen';
 import {
   SHOWCASE_FEATURES,
@@ -89,9 +90,17 @@ export default function App() {
   } | null>(null);
   const [reopen, setReopen] =
     useState<ReturnType<typeof parseReopenLink>>(null);
+  const [pager, setPager] = useState(false);
 
   useEffect(() => {
     const handle = (url: string | null) => {
+      const isPager = url != null && /^[a-z]+:\/\/pager$/.test(url);
+      setPager(isPager);
+      if (isPager) {
+        setReopen(null);
+        setShowcase(null);
+        return;
+      }
       const reopenRequest = parseReopenLink(url);
       if (reopenRequest != null) {
         setShowcase(null);
@@ -127,6 +136,17 @@ export default function App() {
             count={reopen.count}
             source={reopen.source}
           />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (pager) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <PagerScreen />
         </SafeAreaView>
       </SafeAreaProvider>
     );
