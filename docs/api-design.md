@@ -1354,6 +1354,17 @@ invalidation, prefetch and offline reading (#952, #964, #572, #566, #689,
   go, so a `304` from the target still validates the copy. Neither a refused
   redirect nor too many redirects shows the stored copy: the server
   answered. Not included: an allowlist of hosts that keep the headers.
+- **Cookies: the app's store, on both.** iOS always used
+  `URLSession.shared`, so `HTTPCookieStorage.shared`, the store React
+  Native's `fetch` uses; Android's `HttpURLConnection` sent none, and a
+  cookie session that worked on iOS failed with 401 on Android. Android now
+  reads and writes the WebView `CookieManager` through React Native's
+  `ForwardingCookieHandler`, the store its `fetch` uses, on every hop. The
+  rules are measured on CFNetwork, not chosen: cookies set by redirects and
+  error responses are stored, and a `Cookie` header from the source
+  replaces the stored cookies rather than adding to them. Never
+  `CookieHandler.setDefault`, which would change every other
+  `HttpURLConnection` in the app. Not included: a switch to send none.
 - **One download per copy.** A list prefetching a document and a viewer
   opening it share one request (`SharedDownload`); cancelling one waiter
   leaves the others, and the request stops when nobody waits.

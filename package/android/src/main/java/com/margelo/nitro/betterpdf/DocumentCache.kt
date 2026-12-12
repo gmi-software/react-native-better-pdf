@@ -2,8 +2,10 @@ package com.margelo.nitro.betterpdf
 
 import android.content.Context
 import android.system.Os
+import com.facebook.react.modules.network.ForwardingCookieHandler
 import java.io.File
 import java.io.IOException
+import java.net.CookieHandler
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -21,6 +23,7 @@ internal class DocumentCache(
   createStore: () -> DocumentCacheStore,
   private val executor: Executor,
   private val clock: () -> Long = System::currentTimeMillis,
+  private val cookies: CookieHandler? = null,
 ) {
   interface Listener {
     /** Download progress, unthrottled: once per received chunk. */
@@ -111,6 +114,7 @@ internal class DocumentCache(
         },
         store = store,
         clock = clock,
+        cookies = cookies,
         onProgress = ::onProgress,
         onFinished = ::onFinished,
       ).also {
@@ -203,6 +207,8 @@ internal class DocumentCache(
         executor = Executors.newCachedThreadPool { runnable ->
           Thread(runnable, "BetterPdf-download").apply { isDaemon = true }
         },
+        // The store React Native's fetch uses, so a session it signed in to is sent too.
+        cookies = ForwardingCookieHandler(),
       )
   }
 }

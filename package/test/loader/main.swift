@@ -4,7 +4,8 @@
 //   load <uri> [cache=persistent] [maxAgeMs=<n>] [password=<p>]
 //   error <uri>
 //   redact [<uri>]
-//   download <uri> [cache=persistent] [maxAgeMs=<n>]
+//   download <uri> [cache=persistent] [maxAgeMs=<n>] [header=<name>:<value>]
+//   cookie <uri> <name>=<value>   (stored as a response from <uri> would)
 //   entry <uri>
 //   replace <uri>
 //   fixture <path> [password=<p>]
@@ -56,6 +57,9 @@ func source(_ words: [Substring]) -> NativePdfSource {
     case "cache": source.cache = PdfCacheMode(rawValue: value)
     case "maxAgeMs": source.maxAgeMs = Double(value)
     case "password": source.password = value
+    case "header":
+      let header = value.split(separator: ":", maxSplits: 1).map(String.init)
+      source.headers = (source.headers ?? [:]).merging([header[0]: header[1]]) { $1 }
     default: fatalError("Unknown option \(option)")
     }
   }
@@ -89,6 +93,11 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
       onReady: { copy, _, _ in done("stored \(copy.mode.rawValue)") },
       onFailed: { done("failed \($0.code.rawValue)") }
     ))
+  case "cookie":
+    let url = URL(string: String(words[1]))!
+    let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": String(words[2])], for: url)
+    HTTPCookieStorage.shared.setCookies(cookies, for: url, mainDocumentURL: nil)
+    done("stored")
   case "entry":
     let copy = DocumentCache.shared.store.find(key: source(words).storeKey())
     done(copy.map { "entry \($0.mode.rawValue) bytes=\($0.fileURL.fileSize())" } ?? "entry none")

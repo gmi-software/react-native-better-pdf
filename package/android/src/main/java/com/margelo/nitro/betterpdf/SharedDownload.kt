@@ -1,8 +1,11 @@
 package com.margelo.nitro.betterpdf
 
 import java.io.IOException
+import java.net.CookieHandler
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
+import java.net.URI
+import java.net.URISyntaxException
 import java.net.URL
 
 /**
@@ -22,6 +25,7 @@ internal class SharedDownload(
   private val mode: PdfCacheMode,
   private val store: DocumentCacheStore,
   private val clock: () -> Long,
+  private val cookies: CookieHandler? = null,
   private val onProgress: (download: SharedDownload, loadedBytes: Long, totalBytes: Long?, isComplete: Boolean) -> Unit,
   private val onFinished: (download: SharedDownload, outcome: DownloadOutcome) -> Unit,
 ) : Runnable {
@@ -130,7 +134,9 @@ internal class SharedDownload(
     val redirects = RedirectPolicy(target)
     while (true) {
       val connection = open(target, withHeaders = redirects.sendsHeaders)
-      if (connection.responseCode !in RedirectPolicy.STATUSES) return connection
+      val status = connection.responseCode
+      storeCookies(target, connection)
+      if (status !in RedirectPolicy.STATUSES) return connection
       when (val next = redirects.next(target, connection.getHeaderField("Location"))) {
         RedirectPolicy.Next.Refuse -> return connection
         RedirectPolicy.Next.TooMany ->
@@ -152,13 +158,43 @@ internal class SharedDownload(
       // The copies in the store are the cache; an app-installed
       // HttpResponseCache must not answer instead of the server.
       useCaches = false
-      if (withHeaders) headers.forEach { (name, value) -> setRequestProperty(name, value) }
+      val sent = if (withHeaders) headers else emptyMap()
+      sent.forEach { (name, value) -> setRequestProperty(name, value) }
+      // As on iOS, the caller's Cookie header replaces the stored cookies.
+      if (sent.keys.none { it.equals("Cookie", ignoreCase = true) }) {
+        storedCookies(target)?.let { setRequestProperty("Cookie", it) }
+      }
       existing?.metadata?.etag?.let { setRequestProperty("If-None-Match", it) }
       existing?.metadata?.lastModified?.let { setRequestProperty("If-Modified-Since", it) }
     }
     this.connection = connection
     if (cancelled) throw InterruptedException()
     return connection
+  }
+
+  // A cookie store that fails (no WebView installed) leaves the request without cookies.
+  private fun storedCookies(target: URL): String? = try {
+    cookies?.get(target.cookieUri(), emptyMap())?.get("Cookie")?.joinToString("; ")?.takeIf { it.isNotEmpty() }
+  } catch (_: Exception) {
+    null
+  }
+
+  private fun storeCookies(target: URL, connection: HttpURLConnection) {
+    val setCookies = connection.headerFields.filterKeys {
+      it.equals("Set-Cookie", ignoreCase = true) || it.equals("Set-Cookie2", ignoreCase = true)
+    }
+    if (setCookies.isEmpty()) return
+    try {
+      cookies?.put(target.cookieUri(), setCookies)
+    } catch (_: Exception) {
+    }
+  }
+
+  // URL accepts characters URI rejects (`|`, a space); the multi-argument constructor quotes them.
+  private fun URL.cookieUri(): URI = try {
+    toURI()
+  } catch (_: URISyntaxException) {
+    URI(protocol, userInfo, host, port, path, query, null)
   }
 
   private companion object {

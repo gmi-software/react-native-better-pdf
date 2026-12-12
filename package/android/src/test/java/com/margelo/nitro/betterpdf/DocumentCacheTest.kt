@@ -2,9 +2,12 @@ package com.margelo.nitro.betterpdf
 
 import java.io.File
 import java.io.IOException
+import java.net.CookieHandler
+import java.net.CookieManager
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -36,6 +39,7 @@ class DocumentCacheTest {
   private lateinit var other: TestServer
   private lateinit var executor: ExecutorService
   private lateinit var cache: DocumentCache
+  private var cookies: CookieHandler = CookieManager()
   private val clock = AtomicLong(1_000_000)
 
   private val root get() = File(temp.root, "cache/BetterPdf")
@@ -59,7 +63,7 @@ class DocumentCacheTest {
   }
 
   /** A cache over the same directories, as after an app restart. */
-  private fun newCache() = DocumentCache(createStore = ::newStore, executor = executor, clock = clock::get)
+  private fun newCache() = DocumentCache(createStore = ::newStore, executor = executor, clock = clock::get, cookies = cookies)
 
   private fun newStore() =
     DocumentCacheStore(
@@ -359,6 +363,87 @@ class DocumentCacheTest {
 
   // endregion
 
+  // region Cookies
+
+  @Test
+  fun `sends the cookies the app's cookie store holds for the URL`() {
+    storeCookie(server.url("/login"), "sid=abc; Path=/")
+    fetch(source()).ready()
+    assertEquals("sid=abc", server.requests.single().headers["cookie"])
+  }
+
+  @Test
+  fun `sends the stored cookies to a URL that java_net_URI rejects`() {
+    storeCookie(server.url("/login"), "sid=abc; Path=/")
+    fetch(source(server.url("/doc.pdf?a=b|c d"))).ready()
+    assertEquals("sid=abc", server.requests.single().headers["cookie"])
+  }
+
+  @Test
+  fun `stores the cookies a redirect sets and sends them on the next hop`() {
+    server.redirects["/old.pdf"] = "/doc.pdf"
+    server.setCookies["/old.pdf"] = "hop=1; Path=/"
+    fetch(source(server.url("/old.pdf"))).ready()
+
+    assertNull(server.requests[0].headers["cookie"])
+    assertEquals("hop=1", server.requests[1].headers["cookie"])
+  }
+
+  @Test
+  fun `stores the cookies a failed response sets`() {
+    server.status = 401
+    server.setCookies["/doc.pdf"] = "seen=1; Path=/"
+    assertEquals(PdfErrorCode.HTTP_ERROR, fetch(source()).failure().code)
+    assertEquals(listOf("seen=1"), cookies.get(URI(server.url()), emptyMap())["Cookie"])
+  }
+
+  @Test
+  fun `the caller's Cookie header replaces the stored cookies, as on iOS`() {
+    storeCookie(server.url("/login"), "sid=abc; Path=/")
+    fetch(source(headers = mapOf("cookie" to "mine=1"))).ready()
+    assertEquals("mine=1", server.requests.single().headers["cookie"])
+  }
+
+  @Test
+  fun `each hop asks the store for its own URL, also after the caller's headers are dropped`() {
+    val asked = CopyOnWriteArrayList<String>()
+    cookies = object : CookieHandler() {
+      override fun get(uri: URI, requestHeaders: Map<String, List<String>>): Map<String, List<String>> {
+        asked += uri.toString()
+        return mapOf("Cookie" to listOf("jar=1"))
+      }
+
+      override fun put(uri: URI, responseHeaders: Map<String, List<String>>) = Unit
+    }
+    cache = newCache()
+    server.redirects["/away.pdf"] = other.url("/doc.pdf")
+    fetch(source(server.url("/away.pdf"), headers = mapOf("Cookie" to "mine=1"))).ready()
+
+    assertEquals("mine=1", server.requests.single().headers["cookie"])
+    assertEquals("jar=1", other.requests.single().headers["cookie"])
+    assertEquals(listOf(other.url("/doc.pdf")), asked)
+  }
+
+  @Test
+  fun `a failing cookie store does not fail the download`() {
+    cookies = object : CookieHandler() {
+      override fun get(uri: URI, requestHeaders: Map<String, List<String>>): Map<String, List<String>> =
+        throw IllegalStateException("no WebView")
+
+      override fun put(uri: URI, responseHeaders: Map<String, List<String>>): Unit =
+        throw IllegalStateException("no WebView")
+    }
+    cache = newCache()
+    server.setCookies["/doc.pdf"] = "sid=abc; Path=/"
+    fetch(source()).ready()
+    assertNull(server.requests.single().headers["cookie"])
+  }
+
+  private fun storeCookie(url: String, setCookie: String) =
+    cookies.put(URI(url), mapOf("Set-Cookie" to listOf(setCookie)))
+
+  // endregion
+
   // region Redirects
 
   @Test
@@ -627,6 +712,9 @@ class DocumentCacheTest {
     /** Paths answered with `302` and this `Location`. */
     val redirects = ConcurrentHashMap<String, String>()
 
+    /** A `Set-Cookie` header on every answer for the path. */
+    val setCookies = ConcurrentHashMap<String, String>()
+
     @Volatile private var gate: CountDownLatch? = null
     @Volatile private var refusing = false
     val requests = CopyOnWriteArrayList<Request>()
@@ -661,14 +749,15 @@ class DocumentCacheTest {
         val forced = status
         val currentEtag = etag
         val location = redirects[path]
+        val setCookie = setCookies[path]
         val output = client.getOutputStream()
         when {
-          forced != null -> output.write(head(forced, null, 0))
-          location != null -> output.write(head(302, null, 0, location))
-          currentEtag != null && ifNoneMatch == currentEtag -> output.write(head(304, currentEtag, null))
+          forced != null -> output.write(head(forced, null, 0, setCookie = setCookie))
+          location != null -> output.write(head(302, null, 0, location, setCookie))
+          currentEtag != null && ifNoneMatch == currentEtag -> output.write(head(304, currentEtag, null, setCookie = setCookie))
           else -> {
             val bytes = body
-            output.write(head(200, currentEtag, bytes.size))
+            output.write(head(200, currentEtag, bytes.size, setCookie = setCookie))
             output.write(bytes)
           }
         }
@@ -678,11 +767,12 @@ class DocumentCacheTest {
       }
     }
 
-    private fun head(status: Int, etag: String?, contentLength: Int?, location: String? = null): ByteArray =
+    private fun head(status: Int, etag: String?, contentLength: Int?, location: String? = null, setCookie: String? = null): ByteArray =
       buildString {
         append("HTTP/1.1 $status Status\r\n")
         etag?.let { append("ETag: $it\r\n") }
         location?.let { append("Location: $it\r\n") }
+        setCookie?.let { append("Set-Cookie: $it\r\n") }
         contentLength?.let { append("Content-Length: $it\r\n") }
         append("Connection: close\r\n\r\n")
       }.toByteArray(Charsets.ISO_8859_1)
