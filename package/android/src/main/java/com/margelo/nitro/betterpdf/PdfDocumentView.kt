@@ -459,8 +459,12 @@ class PdfDocumentView(context: Context) :
 
   private val gestureDetector = GestureDetector(context, gestureListener)
   private val longPressRearm = LongPressRearm(ViewConfiguration.get(context).scaledTouchSlop)
-  private val ambiguousGestureMultiplier =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ViewConfiguration.get(context).scaledAmbiguousGestureMultiplier else 1f
+  private val ambiguousGestureMultiplier = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> ViewConfiguration.get(context).scaledAmbiguousGestureMultiplier
+    // What GestureDetector itself reads on API 29.
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> @Suppress("DEPRECATION") ViewConfiguration.getAmbiguousGestureMultiplier()
+    else -> 1f
+  }
 
   private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
