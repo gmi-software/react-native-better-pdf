@@ -203,8 +203,10 @@ const songs = useRef<PdfLoadedSource[]>([]);
 />;
 ```
 
-`onLoad` comes before the first `onPageChange`, but both can run before a
-re-render, so a value set in `onLoad` is read from a ref, not from state.
+`onLoad` comes before the first `onPageChange` (see
+[Loading state](#loading-state) for the whole order), but both can run
+before a re-render, so a value set in `onLoad` is read from a ref, not from
+state.
 
 - The sources' pages follow one another in source order, and every page
   number counts across all of them: events, `initialPage`, `goToPage`,
@@ -239,9 +241,43 @@ re-render, so a value set in `onLoad` is read from a ref, not from state.
 
 ## Loading state
 
-There is no built-in spinner. Show your own until `onLoad`, or `onError`
-without `error.page`; for remote documents `onLoadProgress` reports the
-download:
+There is no built-in spinner. Show your own from `onLoadStart` (1.4+) until
+`onLoad`, or `onError` without `error.page`; for remote documents
+`onLoadProgress` reports the download. Native code sends the events of one
+load in this order:
+
+1. `onLoadStart`, once per load attempt;
+2. `onLoadProgress`, for remote documents (and Android `content://`
+   copies) that are downloaded;
+3. `onLoad` or `onError`;
+4. after `onLoad`, `onPageChange` for the first page and
+   `onViewportChange`.
+
+A load starts on mount, when `source` changes to another document, when a
+`password` changes, and on [`reload()`](#retrying-a-failed-load). A new
+load replaces one in progress, whose `onLoad` or `onError` then never comes.
+A `source` that is the same document sends nothing: only cache options
+differ, or only the `uri` and `headers` of a source whose `cacheKey` is
+unchanged (e.g. a new signed URL). After a failed load it loads again
+instead, so a fresh token retries. Without a source nothing is sent. An
+`invalid-source` error for a malformed `source` or an empty list comes
+without `onLoadStart`; one found while loading (e.g. an empty `uri`) comes
+after it.
+
+```tsx
+const [state, setState] = useState<'loading' | 'loaded' | PdfLoadError>('loading');
+
+<PdfView
+  source={source}
+  onLoadStart={() => setState('loading')}
+  onLoad={() => setState('loaded')}
+  onError={(error) => {
+    if (error.page === undefined) setState(error);
+  }}
+/>;
+```
+
+For remote documents, show the download:
 
 ```tsx
 onLoadProgress={({ loadedBytes, totalBytes }) =>
@@ -272,8 +308,9 @@ See the [API reference](../api.md#errors) for the error codes.
 An equal `source` does not load again, so a Retry button calls
 `ref.reload()` (1.4+). It loads the current source again with its cache
 options and opens the document at `initialPage`, `initialScale` or
-`initialViewport`; a load in progress is replaced. It ends with `onLoad` or
-`onError` like the first load, so set your loading state yourself:
+`initialViewport`; a load in progress is replaced. Like the first load, it
+sends `onLoadStart`, then `onLoad` or `onError` (see
+[Loading state](#loading-state)):
 
 ```tsx
 const pdf = useRef<PdfViewRef>(null);
@@ -282,19 +319,13 @@ const [error, setError] = useState<PdfLoadError | null>(null);
 <PdfView
   ref={pdf}
   source={source}
-  onLoad={() => setError(null)}
+  onLoadStart={() => setError(null)}
   onError={(e) => {
     if (e.page === undefined) setError(e);
   }}
 />;
 {error != null && (
-  <Button
-    title="Retry"
-    onPress={() => {
-      setError(null);
-      pdf.current?.reload();
-    }}
-  />
+  <Button title="Retry" onPress={() => pdf.current?.reload()} />
 )}
 ```
 

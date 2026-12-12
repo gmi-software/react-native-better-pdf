@@ -79,6 +79,17 @@ type LoadState =
   | { kind: 'loaded'; source: DocumentSource; pageCount: number }
   | { kind: 'failed'; source: DocumentSource | null; error: PdfError | string };
 
+/** A load that starts again keeps its source and shows the spinner. */
+function toLoading(current: LoadState): LoadState {
+  if (current.kind === 'loaded') {
+    return { kind: 'loading', source: current.source };
+  }
+  if (current.kind === 'failed' && current.source != null) {
+    return { kind: 'loading', source: current.source };
+  }
+  return current;
+}
+
 export function ViewerScreen() {
   const ref = useRef<PdfViewRef>(null);
   const [entry, setEntry] = useState<DocumentEntry | null>(null);
@@ -233,13 +244,19 @@ export function ViewerScreen() {
       : entry.contentInset;
 
   const logEvent = (name: string) => {
-    if (eventOrder.current.length >= 3) return;
+    if (eventOrder.current.length >= 4) return;
     eventOrder.current.push(name);
     setEventLog(eventOrder.current.join(', '));
   };
 
+  const clearEventLog = () => {
+    eventOrder.current = [];
+    setEventLog('');
+  };
+
   const unlock = (value: string) => {
     if (state.kind !== 'failed' || state.source == null) return;
+    clearEventLog();
     setState({ kind: 'loading', source: state.source });
     setPassword(value);
     setPasswordDraft('');
@@ -468,31 +485,37 @@ export function ViewerScreen() {
         />
       )}
 
-      {entry.alternate != null && (
+      {(entry.alternate != null || entry.showsEvents === true) && (
         <View style={styles.toolbar}>
-          <Button title="Swap" onPress={() => swap(entry)} />
-          <Button
-            title="Same"
-            // An equal source in a new object: PdfView must not reload.
-            onPress={() =>
-              setState((current) =>
-                current.kind === 'loaded'
-                  ? { ...current, source: copySource(current.source) }
-                  : current,
-              )
-            }
-          />
+          {entry.alternate != null && (
+            <Button title="Swap" onPress={() => swap(entry)} />
+          )}
+          {entry.alternate != null && (
+            <Button
+              title="Same"
+              // An equal source in a new object: PdfView must not reload.
+              onPress={() => {
+                clearEventLog();
+                setState((current) =>
+                  current.kind === 'loaded'
+                    ? { ...current, source: copySource(current.source) }
+                    : current,
+                );
+              }}
+            />
+          )}
           {state.kind === 'loaded' && hasCacheKey(state.source) && (
             <Button
               title="Rotate"
               // A new signed URL for every cacheKey source: no reload either.
-              onPress={() =>
+              onPress={() => {
+                clearEventLog();
                 setState((current) =>
                   current.kind === 'loaded'
                     ? { ...current, source: rotateSignatures(current.source) }
                     : current,
-                )
-              }
+                );
+              }}
             />
           )}
           <Text testID="load-count" style={styles.pageLabel}>
@@ -556,6 +579,11 @@ export function ViewerScreen() {
             onFormChange={(event) =>
               setLastEvent(`form: ${describeField(event.field)}`)
             }
+            onLoadStart={() => {
+              logEvent('start');
+              setProgress(null);
+              setState(toLoading);
+            }}
             onLoadProgress={setProgress}
             initialPage={entry.initialPage}
             initialScale={entry.initialScale}
@@ -621,6 +649,7 @@ export function ViewerScreen() {
                   `error: ${pdfError.code} on page ${pdfError.page + 1}`,
                 );
               } else {
+                logEvent('error');
                 setState({ kind: 'failed', source, error: pdfError });
               }
             }}

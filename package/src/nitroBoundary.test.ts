@@ -53,7 +53,7 @@ describe('Nitro boundary', () => {
         'onLoad',
         'onLoadProgress',
         // Once per load attempt, without a payload (see docs/api-design.md
-        // "Reloading").
+        // "Load start").
         'onLoadStart',
         'onPageChange',
         'onPageTap',

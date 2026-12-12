@@ -86,7 +86,7 @@ through `BitmapPool`. iOS: PDFKit reuses its internal page views.
 | callbacks (`onLoad`, `onError`, `onPageChange`, `hybridRef`) | JS → native | COLD | once (identity-stable) | function handle |
 | `goToPage`, `zoomTo` | JS → native | WARM | user action | 2 scalars |
 | `getStats` | JS → native | COLD (diagnostic) | on demand | 10 numbers |
-| `onLoad`, `onError` | native → JS | COLD | per document | small struct |
+| `onLoadStart`, `onLoad`, `onError` | native → JS | COLD | per document | `onLoadStart`: none; others: small struct |
 | `onPageChange` | native → JS | WARM | per page boundary crossed | 2 numbers |
 | `onLoadProgress` | native → JS | WARM | ≤ 10/s during a remote download or an Android `content://` copy, plus one when it completes; 0 otherwise | 2 numbers |
 | `onLinkPress`, `onPageTap` | native → JS | COLD | per user tap | small struct |

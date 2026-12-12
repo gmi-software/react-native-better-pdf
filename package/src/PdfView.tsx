@@ -464,6 +464,16 @@ export interface PdfViewProps extends ViewProps {
    * `'rgba(255, 140, 0, 0.6)'` (orange).
    */
   searchCurrentHighlightColor?: ColorValue | undefined;
+  /**
+   * A load starts: on mount, when `source` changes to another document or
+   * its `password` changes, and on `reload()`. Each one ends with
+   * {@linkcode PdfViewProps.onLoad} or `onError`, unless another load
+   * replaces it. Not sent for an `invalid-source` found before loading, nor
+   * when a changed `source` is the same document (only cache options, or
+   * the `uri` or headers of an unchanged `cacheKey`, differ) unless the last
+   * load failed.
+   */
+  onLoadStart?: (() => void) | undefined;
   onLoad?: ((event: PdfLoadEvent) => void) | undefined;
   /**
    * Download progress of a remote document (on Android also the copy of a
@@ -544,6 +554,7 @@ export interface PdfViewProps extends ViewProps {
 
 type Handlers = Pick<
   PdfViewProps,
+  | 'onLoadStart'
   | 'onLoad'
   | 'onLoadProgress'
   | 'onError'
@@ -676,6 +687,7 @@ export function PdfView({
   enableFormFilling,
   searchHighlightColor,
   searchCurrentHighlightColor,
+  onLoadStart,
   onLoad,
   onLoadProgress,
   onError,
@@ -715,6 +727,7 @@ export function PdfView({
   // Callbacks read the latest handler through a ref so the wrapped functions
   // handed to native never change identity after mount.
   const renderedHandlers: Handlers = {
+    onLoadStart,
     onLoad,
     onLoadProgress,
     onError,
@@ -748,6 +761,7 @@ export function PdfView({
     () => ({
       onLoadStart: callback(() => {
         isLoaded.current = false;
+        handlers.current.onLoadStart?.();
       }),
       // Before the handler, which may navigate.
       onLoad: callback((event: PdfLoadEvent) => {
@@ -897,7 +911,9 @@ export function PdfView({
   // In development `onError` is always subscribed, to warn when it is
   // missing, and the load events, to warn about navigation before onLoad.
   const subscribed = useRef(
-    new Set<keyof Handlers>(isDevelopment() ? ['onError', 'onLoad'] : []),
+    new Set<keyof Handlers>(
+      isDevelopment() ? ['onError', 'onLoadStart', 'onLoad'] : [],
+    ),
   );
   const subscription = <K extends keyof Handlers>(name: K) => {
     if (renderedHandlers[name] !== undefined) subscribed.current.add(name);
@@ -990,9 +1006,7 @@ export function PdfView({
           )}
           // `subscription` reads its set during render (see above).
           /* eslint-disable react-hooks/refs */
-          onLoadStart={
-            isDevelopment() ? nativeCallbacks.onLoadStart : undefined
-          }
+          onLoadStart={subscription('onLoadStart')}
           onLoad={subscription('onLoad')}
           onLoadProgress={subscription('onLoadProgress')}
           onError={subscription('onError')}

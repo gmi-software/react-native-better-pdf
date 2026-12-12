@@ -91,19 +91,22 @@ appId: software.gmi.betterpdf.example
 - extendedWaitUntil: { visible: "1 / 5", timeout: 15000 }
 - assertVisible: "sources: p1\\+2 p3\\+3"
 - assertVisible: "loads: 1"
+- assertVisible: { id: "event-order", text: "start, load, p1 s1" }
 - tapOn: "Same"
 - tapOn: "Same"
 - tapOn: "Last"
 - extendedWaitUntil: { visible: "5 / 5", timeout: 5000 }
 - assertVisible: "loads: 1"
 # A new signed URL for the cacheKey source ("Rotate") keeps the document and
-# the base64 source's buffer: no second load, and the page stays.
+# the base64 source's buffer: no second load, and the page stays. Neither
+# onLoadStart nor onLoad comes ("Same" and "Rotate" clear the event list).
 - tapOn: "Rotate"
 - runFlow:
     optional: true
     commands:
       - extendedWaitUntil: { visible: "loads: 2", timeout: 10000 }
 - assertVisible: "loads: 1"
+- assertNotVisible: { id: "event-order", text: ".*(start|load).*" }
 - assertVisible: "5 / 5"
 - tapOn: "Swap"
 - extendedWaitUntil: { visible: "loads: 2", timeout: 15000 }
