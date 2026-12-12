@@ -88,6 +88,34 @@ Both platforms follow redirects the same way:
   http to https on the same host is another origin too: when you send
   credentials, use the https URL.
 
+### Cookies
+
+The download uses the cookie store of the app's `fetch`, on both
+platforms (Android since 1.4; before, it sent none):
+
+- Cookies stored for a URL are sent with each request to it, so a session
+  your app signed in to with `fetch` reaches the document. After a redirect,
+  the store picks the cookies for the target's URL, which include those
+  whose `Domain` matches it (a `Domain=example.com` cookie set by
+  `a.example.com` also goes to `b.example.com`).
+- Cookies the server sets are stored, also from redirects and error
+  responses.
+- A `Cookie` in `headers` replaces the stored cookies on that request; it is
+  not added to them.
+- iOS uses `HTTPCookieStorage.shared`, Android the WebView `CookieManager`
+  (where React Native's `fetch` keeps them). An Android device without a
+  WebView sends none.
+
+The stored copy is identified by the URL and `headers` (or `cacheKey`),
+not by cookies. When another user can sign in on the same device, put the
+user in `cacheKey`, or at sign-out close the PDF screens, abort
+`PdfCache.download` calls still running, and then call `PdfCache.clear()`.
+Otherwise the next user may get the previous user's copy while it is fresh
+enough (by default, a copy is never asked about again) or offline. A
+download still running is shared by every request for the same copy, and
+`clear()` does not stop it: a viewer or `download` call that is still
+waiting keeps it going, and it stores its result.
+
 ## `content://` URIs on Android
 
 A `content://` URI (from the document picker, a share intent or another

@@ -238,6 +238,28 @@ export const DOCUMENTS: DocumentEntry[] = [
     resolve: async () => ({ filePath: '/definitely/not/here.pdf' }),
   },
   {
+    id: 'remote-cookie',
+    title: 'Cookie session, signed in',
+    subtitle: 'fetch signs in; the download must send its cookie',
+    resolve: async () => {
+      await fetch(`${FIXTURE_SERVER}/__login`);
+      return {
+        uri: `${FIXTURE_SERVER}/medium.pdf?requireCookie=better-pdf-session&open=${Date.now()}`,
+      };
+    },
+  },
+  {
+    id: 'remote-cookie-signed-out',
+    title: 'Cookie session, signed out',
+    subtitle: 'fetch signs out; expect http-error',
+    resolve: async () => {
+      await fetch(`${FIXTURE_SERVER}/__logout`);
+      return {
+        uri: `${FIXTURE_SERVER}/medium.pdf?requireCookie=better-pdf-session&open=${Date.now()}`,
+      };
+    },
+  },
+  {
     id: 'medium-page5-2x',
     title: 'Start at page 5, 2×',
     subtitle: 'initialPage={4} initialScale={2}',
