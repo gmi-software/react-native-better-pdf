@@ -1,7 +1,9 @@
 name: Native (minimum)
 
 # Builds the example on Expo SDK 55 (React Native 0.83), the floor declared in
-# peerDependencies. Raise both together.
+# peerDependencies. Raise both together. Android also compiles against SDK 35,
+# the compileSdkVersion floor in docs/compatibility.md: the Kotlin sources use
+# API 35 names.
 #
 # Weekly rather than on every pull request: it would double the native build
 # time for breakage few changes introduce.
@@ -26,3 +28,4 @@ jobs:
     uses: ./.github/workflows/native-build.yml
     with:
       expo-sdk: '55'
+      android-compile-sdk: '35'

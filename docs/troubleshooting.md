@@ -4,6 +4,7 @@
 | --- | --- |
 | The viewer does not appear in Expo Go | Use a development build (`npx expo run:ios` / `run:android`); Expo Go cannot load native modules. |
 | An error about `BetterPdfView` right after installing | Rebuild the native app: `pod install` and a new build on iOS, a new build on Android. |
+| The Android build fails in this library with `Unresolved reference 'PdfRendererPreV'` or `'VANILLA_ICE_CREAM'` | The app compiles against an SDK older than 35. Raise `compileSdkVersion` to 35 or newer: `ext.compileSdkVersion` in `android/build.gradle`, or `android.compileSdkVersion` in the `expo-build-properties` plugin. `minSdkVersion` stays as it is, so the app still runs on the same devices. |
 | Errors about the legacy architecture | Enable the New Architecture; Nitro Views need Fabric. |
 | The viewer stays blank | The load failed, or is still running (there is no built-in spinner). Pass `onError` and read `error.code` and `error.message`; without it, a development build prints a warning such as `[react-native-better-pdf] file-not-found. …` in Metro. |
 | Jest fails with `Unexpected token 'export'` or `Failed to get NitroModules` | Mock the library: `jest.mock('react-native-better-pdf', () => require('react-native-better-pdf/jest'))` in a setup file (1.4+). See [Testing with Jest](guides/testing.md). |
