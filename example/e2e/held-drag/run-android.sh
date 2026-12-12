@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 device="$1"
 out="${MAESTRO_OUT:-/tmp/better-pdf-e2e}"
-size=$(adb -s "$device" shell wm size | awk '/Physical/ {print $3}')
+# Touches are in the active display size: an override wins over the panel's.
+size=$(adb -s "$device" shell wm size | awk '/Physical/ {p = $3} /Override/ {o = $3} END {print (o != "" ? o : p)}')
 width=${size%x*}
 height=${size#*x}
 finger_down=0
