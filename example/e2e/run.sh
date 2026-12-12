@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 device="$1"; shift
 flows=("$@")
 if [ ${#flows[@]} -eq 0 ]; then
-  flows=(viewer-bundled viewer-scroll-zoom viewer-errors viewer-password viewer-layout-modes viewer-min-scale viewer-fit-policy viewer-single-page viewer-rtl viewer-outline viewer-scroll-enabled viewer-links viewer-double-tap viewer-scale-change viewer-initial viewer-text-selection viewer-accessibility viewer-search viewer-viewport viewer-page-sizes viewer-page-image viewer-offline viewer-unreadable-copy viewer-short-document viewer-print viewer-spreads viewer-dark viewer-overlays viewer-forms viewer-inset viewer-inset-after-load viewer-inset-last-page viewer-base64 viewer-sources viewer-event-order viewer-redirects viewer-content viewer-zoom-tiles viewer-capabilities pdf-document)
+  flows=(viewer-bundled viewer-scroll-zoom viewer-errors viewer-password viewer-layout-modes viewer-min-scale viewer-fit-policy viewer-single-page viewer-rtl viewer-outline viewer-scroll-enabled viewer-links viewer-double-tap viewer-held-drag viewer-scale-change viewer-initial viewer-text-selection viewer-accessibility viewer-search viewer-viewport viewer-page-sizes viewer-page-image viewer-offline viewer-unreadable-copy viewer-short-document viewer-print viewer-spreads viewer-dark viewer-overlays viewer-forms viewer-inset viewer-inset-after-load viewer-inset-last-page viewer-base64 viewer-sources viewer-event-order viewer-redirects viewer-content viewer-zoom-tiles viewer-capabilities pdf-document)
 fi
 failed=0
 is_android=0
@@ -25,6 +25,18 @@ for flow in "${flows[@]}"; do
   # Maestro cannot produce an Android double tap; see double-tap/run-android.sh.
   if [ "$flow" = viewer-double-tap ] && [ "$is_android" = 1 ]; then
     if ./double-tap/run-android.sh "$device" > "$log" 2>&1; then
+      echo "PASS  $flow (adb)"
+    else
+      echo "FAIL  $flow (adb)  (log: $log)"
+      failed=1
+    fi
+    continue
+  fi
+  # Maestro cannot hold a finger still before a drag; Android only.
+  if [ "$flow" = viewer-held-drag ]; then
+    if [ "$is_android" = 0 ]; then
+      echo "SKIP  $flow (Android only)"
+    elif ./held-drag/run-android.sh "$device" > "$log" 2>&1; then
       echo "PASS  $flow (adb)"
     else
       echo "FAIL  $flow (adb)  (log: $log)"

@@ -725,7 +725,8 @@ onScaleChange?: (event: { scale: number }) => void;
 - **A drag the document starts stays with it** to the end of the gesture,
   also past an edge: a zoomed page pans to its edge, and only the next drag
   goes to the parent. Pinches and selection-handle drags are always the
-  document's.
+  document's. A drag after a long press is decided the same way, so a
+  finger held still and then moved sideways still turns the pager.
 - **Same-axis parents too**: a vertical document at its end inside a
   vertical `ScrollView` passes the drag on, and the form scrolls.
 - **Checked** on an API 37 emulator with a horizontal `ScrollView`
@@ -770,6 +771,13 @@ onTextSelectionChange?: (event: { text: string }) => void;
   (PDFKit's text interaction; with double-tap zoom on or off); Android
   selects only on a long press. A long press with selection off does nothing: it
   is not a tap on either platform.
+- **A drag after a long press scrolls** on Android: with selection off, off
+  text, and on text, where the word stays selected and the document scrolls
+  under it (Android does not extend a selection by dragging on; use the
+  handles). Before this fix, Android's `GestureDetector` ignored the rest of the
+  gesture after its long press, so a finger held still for ~0.4 s and then
+  dragged did nothing. Covered by `held-drag/run-android.sh` (e2e, Android)
+  and `LongPressRearmTest`.
 - **Disabling on iOS** uses public API only: the gesture recognizers every
   `UITextInteraction` in PDFKit's view tree lists in
   `gesturesForFailureRequirements` (long press, word taps, handle drags) are

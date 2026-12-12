@@ -1,0 +1,42 @@
+package com.margelo.nitro.betterpdf
+
+/**
+ * After its long press, `GestureDetector` ignores every move and the fling
+ * of the gesture, so a finger held still and then dragged would not scroll.
+ * This tells the view when to hand the detector a fresh `ACTION_DOWN` at the
+ * original down point: on the first move past the touch slop, the same test
+ * the detector uses, so that move starts a scroll from touch down at once
+ * and the gesture can no longer end as a tap.
+ */
+internal class LongPressRearm(private val touchSlop: Int) {
+  var downX = 0f
+    private set
+  var downY = 0f
+    private set
+  private var isLongPressed = false
+
+  fun down(x: Float, y: Float) {
+    downX = x
+    downY = y
+    isLongPressed = false
+  }
+
+  fun longPressed() {
+    isLongPressed = true
+  }
+
+  /** The gesture ended or became a pinch. */
+  fun end() {
+    isLongPressed = false
+  }
+
+  /** True once per long press, for the move that should be preceded by a down at [downX], [downY]. */
+  fun shouldRearm(x: Float, y: Float): Boolean {
+    if (!isLongPressed) return false
+    val dx = (x - downX).toInt()
+    val dy = (y - downY).toInt()
+    if (dx * dx + dy * dy <= touchSlop * touchSlop) return false
+    isLongPressed = false
+    return true
+  }
+}

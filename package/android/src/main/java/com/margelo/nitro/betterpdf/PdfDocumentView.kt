@@ -446,6 +446,7 @@ class PdfDocumentView(context: Context) :
     }
 
     override fun onLongPress(e: MotionEvent) {
+      longPressRearm.longPressed()
       if (!scaleDetector.isInProgress) textSelection.onLongPress(e.x, e.y)
     }
 
@@ -457,6 +458,7 @@ class PdfDocumentView(context: Context) :
   }
 
   private val gestureDetector = GestureDetector(context, gestureListener)
+  private val longPressRearm = LongPressRearm(ViewConfiguration.get(context).scaledTouchSlop)
 
   private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
@@ -1200,12 +1202,20 @@ class PdfDocumentView(context: Context) :
         if (isUserScrollEnabled) parent?.requestDisallowInterceptTouchEvent(true)
         pagingFlingHandled = false
         isDragDecided = false
+        longPressRearm.down(event.x, event.y)
         motion.touchDown()
       }
+      MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> longPressRearm.end()
     }
     // A gesture that starts on a selection handle is a handle drag throughout.
     if (textSelection.onTouchEvent(event)) return true
     scaleDetector.onTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_MOVE && longPressRearm.shouldRearm(event.x, event.y)) {
+      val down = MotionEvent.obtain(event.eventTime, event.eventTime, MotionEvent.ACTION_DOWN, longPressRearm.downX, longPressRearm.downY, event.metaState)
+      down.source = event.source
+      gestureDetector.onTouchEvent(down)
+      down.recycle()
+    }
     gestureDetector.onTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_UP && isPaged && !isZoomedIn && !pagingFlingHandled) {
       settleOnPage()

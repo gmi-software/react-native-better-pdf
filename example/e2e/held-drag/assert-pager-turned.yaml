@@ -1,0 +1,3 @@
+appId: software.gmi.betterpdf.example
+---
+- extendedWaitUntil: { visible: "Parent page 2 / 4", timeout: 5000 }

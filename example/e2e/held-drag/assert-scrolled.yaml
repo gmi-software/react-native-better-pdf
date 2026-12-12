@@ -1,0 +1,5 @@
+appId: software.gmi.betterpdf.example
+---
+# The drag alone, without a fling, brings page 2 to the middle of the view.
+- waitForAnimationToEnd
+- assertNotVisible: "1 / 100"
