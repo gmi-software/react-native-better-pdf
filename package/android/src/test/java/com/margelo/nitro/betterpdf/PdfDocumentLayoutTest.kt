@@ -85,6 +85,14 @@ class PdfDocumentLayoutTest {
   }
 
   @Test
+  fun `clampToPage keeps a point on its page`() {
+    val layout = PdfDocumentLayout(listOf(a4, PageSize(842f, 595f)), viewportWidth = 1000f, spacing = 0f)
+    assertEquals(PagePoint(0, 100f, 342f), layout.clampToPage(PagePoint(0, 100f, 342f)))
+    assertEquals(PagePoint(0, 0f, 0f), layout.clampToPage(PagePoint(0, -20f, -1158f)))
+    assertEquals(PagePoint(1, 842f, 595f), layout.clampToPage(PagePoint(1, 900f, 2000f)))
+  }
+
+  @Test
   fun `pagePointAt maps content pixels to PDF points from the page's top-left`() {
     // 595 pt wide pages at 1190 px: 2 px per point.
     val layout = PdfDocumentLayout(List(3) { a4 }, viewportWidth = 1190f, spacing = 20f)

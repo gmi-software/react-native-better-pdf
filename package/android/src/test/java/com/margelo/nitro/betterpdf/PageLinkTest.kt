@@ -55,6 +55,17 @@ class PageLinkTest {
   }
 
   @Test
+  fun `in a document of several sources, a link keeps its destination's point`() {
+    val pages = SourcePages(listOf(3, 12, 5))
+    val area = listOf(PageRect(0f, 0f, 10f, 10f))
+    assertEquals(
+      PageLink.Goto(area, 5, x = 100f, y = 342f),
+      PageLink.Goto(area, 2, x = 100f, y = 342f).inDocument(pages, source = 1),
+    )
+    assertEquals(PageLink.Goto(area, 16, y = 242f), PageLink.Goto(area, 1, y = 242f).inDocument(pages, source = 2))
+  }
+
+  @Test
   fun `NextPage and PrevPage cross into the neighbouring sources, but not past the document's ends`() {
     val pages = SourcePages(listOf(3, 12, 5))
     val area = listOf(PageRect(0f, 0f, 10f, 10f))

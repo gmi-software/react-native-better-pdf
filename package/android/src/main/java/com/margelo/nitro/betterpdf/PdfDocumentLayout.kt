@@ -308,6 +308,12 @@ class PdfDocumentLayout(
     return PagePoint(page, (x - pageLeft(page)) / scale, (y - pageTop(page)) / scale)
   }
 
+  /** [point] moved onto its page, which must exist. */
+  fun clampToPage(point: PagePoint): PagePoint {
+    val scale = pointsToPixels(point.page)
+    return PagePoint(point.page, point.x.coerceIn(0f, pageWidth(point.page) / scale), point.y.coerceIn(0f, pageHeight(point.page) / scale))
+  }
+
   /** Content-space x of [point] (see [pagePointNear]); its page must exist. */
   fun contentX(point: PagePoint): Float = pageLeft(point.page) + point.x * pointsToPixels(point.page)
 

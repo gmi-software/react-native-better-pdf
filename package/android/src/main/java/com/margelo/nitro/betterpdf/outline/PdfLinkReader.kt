@@ -7,8 +7,8 @@ import com.margelo.nitro.betterpdf.PageRect
  * Every page's link annotations (ISO 32000-1 §12.5.6.5), read from the file:
  * on any Android version, and every form of link — URI actions; GoTo
  * actions and `/Dest` entries with explicit, named (the catalog's `/Dests`
- * or the name tree) and dictionary destinations, `/Fit` and the rest alike;
- * and the Named actions NextPage, PrevPage, FirstPage and LastPage. Areas
+ * or the name tree) and dictionary destinations, `/Fit` and the rest alike,
+ * with the point a destination names; and the Named actions NextPage, PrevPage, FirstPage and LastPage. Areas
  * are the `/QuadPoints` when present (a link across lines), else the
  * `/Rect`, from the displayed page's top-left. Other actions (another file,
  * launching an app, JavaScript) are left out. Limited to [MAX_LINKS] links
@@ -55,7 +55,7 @@ class PdfLinkReader(private val document: PdfDocumentReader) {
     val bounds = areas(annotation, page).takeIf { it.isNotEmpty() } ?: return null
     val action = document.resolve(annotation["A"]) as? PdfObject.Dictionary
     if (action == null) {
-      return destinations.pageOf(annotation["Dest"])?.let { PageLink.Goto(bounds, it) }
+      return destinations.targetOf(annotation["Dest"])?.let { goto(bounds, it) }
     }
     return when ((action["S"] as? PdfObject.Name)?.value) {
       "URI" -> (document.resolve(action["URI"]) as? PdfObject.Str)
@@ -63,7 +63,7 @@ class PdfLinkReader(private val document: PdfDocumentReader) {
         // URIs are 7-bit ASCII (§12.6.4.7).
         ?.bytes?.toString(Charsets.ISO_8859_1)?.trim()?.takeIf { it.isNotEmpty() }
         ?.let { PageLink.Url(bounds, it) }
-      "GoTo" -> destinations.pageOf(action["D"])?.let { PageLink.Goto(bounds, it) }
+      "GoTo" -> destinations.targetOf(action["D"])?.let { goto(bounds, it) }
       "Named" -> when ((action["N"] as? PdfObject.Name)?.value) {
         "NextPage" -> PageLink.Goto(bounds, pageIndex + 1)
         "PrevPage" -> PageLink.Goto(bounds, pageIndex - 1)
@@ -73,6 +73,12 @@ class PdfLinkReader(private val document: PdfDocumentReader) {
       }
       else -> null
     }
+  }
+
+  /** A link to [target], its point from the target page's displayed top-left. */
+  private fun goto(bounds: List<PageRect>, target: PdfDestinations.Target): PageLink.Goto {
+    val (x, y) = tree.pages.getOrNull(target.page)?.topLeftOrNull(target.left, target.top) ?: (null to null)
+    return PageLink.Goto(bounds, target.page, x = x, y = y)
   }
 
   private fun heldBytes(link: PageLink): Long =

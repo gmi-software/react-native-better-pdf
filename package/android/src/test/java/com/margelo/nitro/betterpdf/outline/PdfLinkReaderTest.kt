@@ -27,7 +27,8 @@ class PdfLinkReaderTest {
       mapOf(
         0 to listOf(
           PageLink.Url(listOf(area(0, 0, 357, 421)), "https://example.com/better-pdf"),
-          PageLink.Goto(listOf(area(0, 421, 357, 842)), page = 2),
+          // [3 0 R /XYZ 0 842 0]: the top-left corner.
+          PageLink.Goto(listOf(area(0, 421, 357, 842)), page = 2, x = 0f, y = 0f),
         ),
       ),
       read("links.pdf"),
@@ -40,7 +41,7 @@ class PdfLinkReaderTest {
     assertEquals(
       listOf(
         PageLink.Goto(listOf(area(0, 0, 357, 421)), page = 2),
-        PageLink.Goto(listOf(area(0, 421, 357, 842)), page = 3),
+        PageLink.Goto(listOf(area(0, 421, 357, 842)), page = 3, x = 0f, y = 0f),
       ),
       read("links-all.pdf")[0],
     )
@@ -51,8 +52,8 @@ class PdfLinkReaderTest {
     assertEquals(
       listOf(
         PageLink.Url(listOf(area(40, 72, 400, 97), area(40, 117, 200, 142)), "https://example.com/two-lines"),
-        // The catalog's /Dests.
-        PageLink.Goto(listOf(area(40, 182, 300, 222)), page = 1),
+        // The catalog's /Dests, /FitH 842: the page's top.
+        PageLink.Goto(listOf(area(40, 182, 300, 222)), page = 1, y = 0f),
         // A dictionary in the name tree.
         PageLink.Goto(listOf(area(40, 242, 300, 282)), page = 2),
         // NextPage, PrevPage, FirstPage, LastPage.
@@ -75,6 +76,47 @@ class PdfLinkReaderTest {
     assertEquals(listOf(PageLink.Goto(listOf(area(40, 102, 300, 142)), page = 2)), links[3])
     assertEquals(setOf(0, 1, 2, 3), links.keys)
     assertEquals(5, reader("links-all.pdf").pageCount)
+  }
+
+  // `link-destinations`: page 4 is rotated 90°, page 5 has the crop box [50 100 545 742].
+  @Test
+  fun `XYZ, FitH, a name-tree XYZ with null members, and Fit`() {
+    assertEquals(
+      listOf(
+        // A GoTo action: [/XYZ 100 500 0].
+        PageLink.Goto(listOf(area(0, 0, 357, 421)), page = 2, x = 100f, y = 342f),
+        // [/FitH 300].
+        PageLink.Goto(listOf(area(0, 421, 357, 842)), page = 2, y = 542f),
+        // (middle) in the name tree: [/XYZ null 600 null].
+        PageLink.Goto(listOf(area(357, 0, 595, 421)), page = 2, y = 242f),
+        PageLink.Goto(listOf(area(357, 421, 595, 842)), page = 2),
+      ),
+      read("link-destinations.pdf")[0],
+    )
+  }
+
+  @Test
+  fun `every other destination form, on a rotated page and on a cropped page`() {
+    val row = { index: Int -> listOf(area(40, 22 + 55 * index, 400, 62 + 55 * index)) }
+    assertEquals(
+      listOf(
+        PageLink.Goto(row(0), page = 2, x = 100f), // XYZ 100 null 0
+        PageLink.Goto(row(1), page = 2), // FitB
+        PageLink.Goto(row(2), page = 2, y = 442f), // FitBH 400
+        PageLink.Goto(row(3), page = 2, x = 200f), // FitV 200
+        PageLink.Goto(row(4), page = 2, x = 200f), // FitBV 200
+        PageLink.Goto(row(5), page = 2, x = 150f, y = 242f), // FitR 150 300 450 600, its top-left
+        // GoTo actions. Rotated: user-space x runs down the displayed page, y across it.
+        PageLink.Goto(row(6), page = 3, x = 500f, y = 100f), // XYZ 100 500
+        PageLink.Goto(row(7), page = 3, x = 400f), // FitH 400
+        PageLink.Goto(row(8), page = 4, x = 50f, y = 242f), // XYZ 100 500, from the crop box
+        PageLink.Goto(row(9), page = 2, x = 0f, y = -1158f), // XYZ 0 2000: above the page
+        PageLink.Goto(row(10), page = 2, x = 150f, y = 242f), // the catalog's /Dests, FitR 450 600 150 300
+        PageLink.Goto(row(11), page = 2), // [/XYZ] without numbers
+        PageLink.Goto(row(12), page = 2, x = 100f, y = 342f), // XYZ 100 500 2: the zoom is not kept
+      ),
+      read("link-destinations.pdf")[1],
+    )
   }
 
   @Test

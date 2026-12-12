@@ -19,9 +19,17 @@ sealed interface PageLink {
    * Named action FirstPage or LastPage, which means the whole document when
    * the document is made of several sources. As read from a file, [page] of
    * NextPage or PrevPage can be one past the file's ends: a neighbouring
-   * source's page, as PDFKit has it.
+   * source's page, as PDFKit has it. [x] and [y]: the destination's point,
+   * in PDF points from the displayed page's top-left; null where the
+   * destination names none.
    */
-  data class Goto(override val bounds: List<PageRect>, val page: Int, val end: DocumentEnd? = null) : PageLink
+  data class Goto(
+    override val bounds: List<PageRect>,
+    val page: Int,
+    val end: DocumentEnd? = null,
+    val x: Float? = null,
+    val y: Float? = null,
+  ) : PageLink
 
   enum class DocumentEnd { FIRST, LAST }
 }

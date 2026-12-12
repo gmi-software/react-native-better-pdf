@@ -1,6 +1,7 @@
 # Link presses and page taps (fixture `links`, page 1: upper-left = URL link,
 # lower-left = link to page 3, right strip = plain page), then the forms of
-# internal links (`links-all`). Android reads links from the file on every
+# internal links (`links-all`) and destinations inside a page
+# (`link-destinations`). Android reads links from the file on every
 # version: run this flow on an Android 14 emulator without SDK extension 13
 # (BetterPdf_API34) too.
 appId: software.gmi.betterpdf.example
@@ -54,4 +55,54 @@ appId: software.gmi.betterpdf.example
 - extendedWaitUntil: { visible: "1 / 5", timeout: 5000 }
 - tapOn: { point: "25%, 72%" }
 - extendedWaitUntil: { visible: "4 / 5", timeout: 5000 }
+- tapOn: "‹ Back"
+# `link-destinations`, page 1, to page 3: upper-left /XYZ 100 500 (342 pt
+# down), lower-left /FitH 300 (542), upper-right /XYZ null 600 null (242),
+# lower-right /Fit (top). PDFKit honours /XYZ with both coordinates only and
+# centres the page for the other three.
+- runFlow: { file: _open-list-entry.yaml, env: { ENTRY: "link-destinations(, .*)?" } }
+- extendedWaitUntil: { visible: "1 / 7", timeout: 15000 }
+- tapOn: { point: "25%, 40%" }
+- extendedWaitUntil:
+    visible: { id: "viewport-status", text: "p 3 · y 3[34][0-9] · 1\\.00x" }
+    timeout: 5000
+- tapOn: "First"
+- extendedWaitUntil: { visible: "1 / 7", timeout: 5000 }
+- tapOn: { point: "25%, 72%" }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: "3 / 7", timeout: 5000 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - extendedWaitUntil:
+          visible: { id: "viewport-status", text: "p 3 · y 5[34][0-9] · 1\\.00x" }
+          timeout: 5000
+- tapOn: "First"
+- extendedWaitUntil: { visible: "1 / 7", timeout: 5000 }
+- tapOn: { point: "75%, 40%" }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: "3 / 7", timeout: 5000 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - extendedWaitUntil:
+          visible: { id: "viewport-status", text: "p 3 · y 2[34][0-9] · 1\\.00x" }
+          timeout: 5000
+- tapOn: "First"
+- extendedWaitUntil: { visible: "1 / 7", timeout: 5000 }
+- tapOn: { point: "75%, 72%" }
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - extendedWaitUntil: { visible: "3 / 7", timeout: 5000 }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - extendedWaitUntil:
+          visible: { id: "viewport-status", text: "p 3 · y (0|-[0-9]+) · 1\\.00x" }
+          timeout: 5000
 - tapOn: "‹ Back"

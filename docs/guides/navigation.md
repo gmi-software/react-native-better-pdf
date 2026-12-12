@@ -13,7 +13,9 @@
 ```
 
 URL links are reported, never opened by the viewer. Links to other pages
-are followed natively. `onPageTap` reports taps outside links in PDF points
+are followed natively, to the point their destination names (a footnote,
+a section heading), at the current zoom. iOS does this for `/XYZ`
+destinations only and goes to the page for the other forms. `onPageTap` reports taps outside links in PDF points
 from the top-left of the page as displayed.
 
 ## Reading position

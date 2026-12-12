@@ -381,6 +381,19 @@ Decisions:
   behaves the same way).
 - **Links to other pages are followed natively** and not reported: JS has
   nothing to decide, and a round trip would add latency to navigation.
+- **A link goes to its destination's point, at the current zoom.** The
+  point is scrolled to the top-left corner, animated; zoom factors are
+  ignored on both platforms. Android reads every form (ISO 32000-1
+  §12.3.2.2): `/XYZ left top`, `/FitH` and `/FitBH top`, `/FitV` and
+  `/FitBV left`, and the top-left corner of `/FitR`. A coordinate the
+  destination leaves out (`null`, or a form without it) keeps the offset
+  across the scroll direction and starts the page along it; `/Fit` and
+  `/FitB` go to the page's top, as before. A point outside the page is
+  moved onto it. PDFKit honours only `/XYZ` with both coordinates; for
+  the other forms it goes to the page, not the point (its top, or the
+  page centred when it is shorter than the view; measured on iOS 26.5
+  with `link-destinations`). Outline entries still lead to a page's top
+  (`PdfOutlineItem` has a page, not a point).
 - **A tap is either a link press or a page tap**, never both. Taps in gaps
   between pages are not reported.
 - **Coordinates are PDF points from the page's top-left**, identical on both
@@ -409,17 +422,28 @@ Platform limitations (measured, not assumed):
   and on API 35 reports only internal links written as a GoTo action with
   an XYZ destination (`/Dest` arrays and `/Fit` destinations came back
   empty in a probe with four link forms).
+- Destination points are converted like link areas: from the file's
+  bottom-left user space to the displayed page's top-left, crop box and
+  `/Rotate` applied (`PdfLinkReaderTest`, `link-destinations`); on a
+  rotated and a cropped page they match iOS.
 - The links are read on a thread of their own once the document opens, so
   the first pages render meanwhile; a tap on a link before they arrive is
   a page tap. The forms are covered by `PdfLinkReaderTest` (`links`,
-  `links-all`), and `viewer-links` passes on Android 14 without SDK
-  extension 13, on Android 17 and on iOS.
+  `links-all`, `link-destinations`), and `viewer-links` passes on
+  Android 17 and on iOS (on Android 14 without SDK extension 13 before
+  its `link-destinations` steps were added).
 - The parser does not decrypt. In password-protected documents (and in a
   damaged file whose page tree the renderer repaired: the parser's pages
-  could differ) links come from `PdfRenderer` as before, page by page.
-- iOS uses PDFKit, which handles every link form; on the `links-all`
-  fixture it follows a Named action (PrevPage) and a page-number
-  destination (`[4 /Fit]`, zero-based like Android) too.
+  could differ) links come from `PdfRenderer` as before, page by page. It
+  reports a missing coordinate as 0, so a point of (0, 0) is treated as
+  none (the page's top). Its points are from the media box's top-left
+  without `/Rotate`: on a rotated or cropped page the link lands off its
+  target (measured on Android 17 with `link-destinations-encrypted`).
+- iOS uses PDFKit, which handles nearly every link form; on the
+  `links-all` fixture it follows a Named action (PrevPage) and a
+  page-number destination (`[4 /Fit]`, zero-based like Android) too. A
+  name in the catalog's `/Dests` (PDF 1.1) is neither followed nor
+  reported as a tap (`link-destinations`, iOS 26.5).
 - On both platforms a tap on an annotation whose action the viewer does
   not perform (JavaScript, launching an app) is a page tap (`viewer-links`).
 
