@@ -7,6 +7,7 @@ import {
   type PdfCacheEntry,
   type PdfError,
   type PdfUriSource,
+  type PdfViewRef,
 } from 'react-native-better-pdf';
 import { FIXTURE_SERVER } from '../documents';
 import { Button, colors } from '../ui';
@@ -148,6 +149,11 @@ export function OfflineScreen() {
     return (
       <OfflineReader
         document={opened}
+        isServerOnline={online}
+        onGoOnline={async () => {
+          await setServerOnline(true);
+          setOnline(true);
+        }}
         onClose={() => {
           setOpened(null);
           refresh();
@@ -231,11 +237,16 @@ export function OfflineScreen() {
 
 function OfflineReader({
   document,
+  isServerOnline,
+  onGoOnline,
   onClose,
 }: {
   document: OfflineDocument;
+  isServerOnline: boolean;
+  onGoOnline: () => Promise<void>;
   onClose: () => void;
 }) {
+  const ref = useRef<PdfViewRef>(null);
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState(0);
   const [isStale, setIsStale] = useState(false);
@@ -258,8 +269,23 @@ function OfflineReader({
         </Text>
       )}
       {origin !== '' && <Text style={styles.status}>{origin}</Text>}
-      {error != null && <Text style={styles.error}>{error.code}</Text>}
+      {error != null && (
+        <View style={styles.toolbar}>
+          <Text style={styles.error}>{error.code}</Text>
+          {!isServerOnline && <Button title="Go online" onPress={onGoOnline} />}
+          <Button
+            title="Retry"
+            onPress={() => {
+              downloaded.current = false;
+              setError(null);
+              // The same source again: only reload() can retry it.
+              ref.current?.reload();
+            }}
+          />
+        </View>
+      )}
       <PdfView
+        ref={ref}
         style={styles.fill}
         source={document.source}
         onLoadProgress={() => {

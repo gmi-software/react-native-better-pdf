@@ -45,6 +45,7 @@ namespace margelo::nitro::betterpdf::views {
     enableFormFilling(nitro::ReactProp<std::optional<bool>>::fromRawValue("BetterPdfView", "enableFormFilling", rawProps, sourceProps.enableFormFilling)),
     searchHighlightColor(nitro::ReactProp<std::optional<double>>::fromRawValue("BetterPdfView", "searchHighlightColor", rawProps, sourceProps.searchHighlightColor)),
     searchCurrentHighlightColor(nitro::ReactProp<std::optional<double>>::fromRawValue("BetterPdfView", "searchCurrentHighlightColor", rawProps, sourceProps.searchCurrentHighlightColor)),
+    onLoadStart(nitro::ReactProp<std::optional<std::function<void()>>>::fromRawValue("BetterPdfView", "onLoadStart", rawProps, sourceProps.onLoadStart)),
     onLoad(nitro::ReactProp<std::optional<std::function<void(const PdfLoadEvent& /* event */)>>>::fromRawValue("BetterPdfView", "onLoad", rawProps, sourceProps.onLoad)),
     onLoadProgress(nitro::ReactProp<std::optional<std::function<void(const PdfLoadProgressEvent& /* event */)>>>::fromRawValue("BetterPdfView", "onLoadProgress", rawProps, sourceProps.onLoadProgress)),
     onError(nitro::ReactProp<std::optional<std::function<void(const PdfError& /* error */)>>>::fromRawValue("BetterPdfView", "onError", rawProps, sourceProps.onError)),
@@ -88,6 +89,7 @@ namespace margelo::nitro::betterpdf::views {
       case hashString("enableFormFilling"): return true;
       case hashString("searchHighlightColor"): return true;
       case hashString("searchCurrentHighlightColor"): return true;
+      case hashString("onLoadStart"): return true;
       case hashString("onLoad"): return true;
       case hashString("onLoadProgress"): return true;
       case hashString("onError"): return true;

@@ -28,6 +28,7 @@
     "enableFormFilling": true,
     "searchHighlightColor": true,
     "searchCurrentHighlightColor": true,
+    "onLoadStart": true,
     "onLoad": true,
     "onLoadProgress": true,
     "onError": true,

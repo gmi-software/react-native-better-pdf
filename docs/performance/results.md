@@ -513,7 +513,7 @@ simulator "iPhone 17 Pro" (iOS 26.5) and Android emulator
 **Change**: `onDropView` sets every `on*` callback to `nil` / `null`
 before it tears down, which also stops events into JS for a dropped view.
 iOS: `PdfSearchController.clear()` releases its document, and `onDropView`
-and `reload()` clear the search and the form. Clearing the search on a
+and `load()` clear the search and the form. Clearing the search on a
 source change (as Android already does) also stops the old document's
 search from reporting while the next one loads.
 

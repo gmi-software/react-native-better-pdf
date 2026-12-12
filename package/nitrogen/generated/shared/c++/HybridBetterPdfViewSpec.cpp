@@ -62,6 +62,8 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridSetter("searchHighlightColor", &HybridBetterPdfViewSpec::setSearchHighlightColor);
       prototype.registerHybridGetter("searchCurrentHighlightColor", &HybridBetterPdfViewSpec::getSearchCurrentHighlightColor);
       prototype.registerHybridSetter("searchCurrentHighlightColor", &HybridBetterPdfViewSpec::setSearchCurrentHighlightColor);
+      prototype.registerHybridGetter("onLoadStart", &HybridBetterPdfViewSpec::getOnLoadStart);
+      prototype.registerHybridSetter("onLoadStart", &HybridBetterPdfViewSpec::setOnLoadStart);
       prototype.registerHybridGetter("onLoad", &HybridBetterPdfViewSpec::getOnLoad);
       prototype.registerHybridSetter("onLoad", &HybridBetterPdfViewSpec::setOnLoad);
       prototype.registerHybridGetter("onLoadProgress", &HybridBetterPdfViewSpec::getOnLoadProgress);
@@ -99,6 +101,7 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridMethod("searchNext", &HybridBetterPdfViewSpec::searchNext);
       prototype.registerHybridMethod("searchPrevious", &HybridBetterPdfViewSpec::searchPrevious);
       prototype.registerHybridMethod("clearSearch", &HybridBetterPdfViewSpec::clearSearch);
+      prototype.registerHybridMethod("reload", &HybridBetterPdfViewSpec::reload);
     });
   }
 

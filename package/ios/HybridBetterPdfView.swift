@@ -113,6 +113,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       searchController.currentColor = UIColor(argb: searchCurrentHighlightColor)
     }
   }
+  var onLoadStart: (() -> Void)?
   var onLoad: ((PdfLoadEvent) -> Void)?
   var onLoadProgress: ((PdfLoadProgressEvent) -> Void)?
   var onError: ((PdfError) -> Void)?
@@ -130,6 +131,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   private var needsReload = false
   private var lastLoadFailed = false
   private var loadingSources: [NativePdfSource]?
+  private var isDropped = false
   private var needsScaleUpdate = false
   private var needsLayoutModeUpdate = false
   private var pageChangeObserver: NSObjectProtocol?
@@ -227,7 +229,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     // reports no page; present() applies the new layout to the incoming one.
     if needsReload {
       needsReload = false
-      reload()
+      load()
     }
     if needsLayoutModeUpdate {
       needsLayoutModeUpdate = false
@@ -240,6 +242,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   }
 
   func onDropView() {
+    isDropped = true
     releaseCallbacks()
     searchController.clear()
     documentForm = nil
@@ -266,6 +269,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   /// that kept every closed viewer alive (measured, see
   /// docs/performance/results.md). Also, no events into JS for a dropped view.
   private func releaseCallbacks() {
+    onLoadStart = nil
     onLoad = nil
     onLoadProgress = nil
     onError = nil
@@ -337,6 +341,14 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
 
   func clearSearch() throws {
     DispatchQueue.main.async { [weak self] in self?.searchController.clear() }
+  }
+
+  func reload() throws {
+    DispatchQueue.main.async { [weak self] in
+      // A load would pin a cached copy that nothing releases after onDropView.
+      guard let self, !self.isDropped, self.sources?.isEmpty == false else { return }
+      self.load()
+    }
   }
 
   func getOutline() throws -> Promise<[PdfOutlineEntry]> {
@@ -796,7 +808,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
 
   // MARK: Loading
 
-  private func reload() {
+  private func load() {
     lastLoadFailed = false
     loadingSources = sources
     loadTask?.cancel()
@@ -819,6 +831,9 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     readingPage = -1
     setStatsPageCount(0)
     guard let sources else { return }
+    // An empty list fails with invalid-source, which the wrapper also
+    // reports without a load start.
+    if !sources.isEmpty { onLoadStart?() }
 
     loadTask = DocumentSetLoader.load(
       sources: sources,
@@ -837,7 +852,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       case .failure(let failure):
         // The sources changed while this load ran (a new token): its error is stale.
         if self.sources.needsLoad(after: self.loadingSources, lastLoadFailed: true) {
-          self.reload()
+          self.load()
           return
         }
         self.lastLoadFailed = true

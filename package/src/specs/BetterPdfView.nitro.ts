@@ -85,6 +85,8 @@ export interface PdfViewProps extends HybridViewProps {
   searchHighlightColor?: number;
   /** Highlight of the current search match, ARGB (`processColor` output). */
   searchCurrentHighlightColor?: number;
+  /** Once per load attempt (mount, a changed source or password, `reload()`), before its onLoad or onError. */
+  onLoadStart?: () => void;
   onLoad?: (event: PdfLoadEvent) => void;
   onLoadProgress?: (event: PdfLoadProgressEvent) => void;
   onError?: (error: PdfError) => void;
@@ -161,6 +163,11 @@ export interface PdfViewMethods extends HybridViewMethods {
   searchPrevious(): void;
   /** Ends the search and removes its highlights. */
   clearSearch(): void;
+  /**
+   * Loads the current sources again, with their cache options, from the
+   * `initialPosition`. Replaces a load in progress; ignored without a source.
+   */
+  reload(): void;
 }
 
 export type BetterPdfView = HybridView<PdfViewProps, PdfViewMethods>;

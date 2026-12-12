@@ -79,11 +79,18 @@ each page. The viewer adds no safe-area insets on either platform, like
 | `getFormFields()` / `setFormFieldValues(values)` / `exportDocument(options?)` | Read, fill in and save the form; reject with several sources |
 | `search(query)` / `searchNext()` / `searchPrevious()` / `clearSearch()` | Full-text search. `search` is ignored before `onLoad` |
 | `getStats()` | Render and cache statistics, for diagnostics |
+| `reload()` | (1.4+) Load the current `source` again, with its cache options, e.g. to retry after `onError` (see [Retrying a failed load](guides/sources-and-loading.md#retrying-a-failed-load)); ends with `onLoad` or `onError`, and opens at `initialPage` / `initialScale` / `initialViewport`. Also after a successful load, and during one (which it replaces). Ignored without a source |
 
 Before the native view is mounted, `goToPage`, `zoomTo`, `goToViewport`,
-`search`, `searchNext`, `searchPrevious` and `clearSearch` are no-ops,
+`search`, `searchNext`, `searchPrevious`, `clearSearch` and `reload` are no-ops,
 `getStats()` returns `null`, and the promise methods reject with code
 `not-loaded`.
+
+In development builds (1.4+), `goToPage`, `zoomTo`, `goToViewport` and
+`search` warn once per method and view when they are called before `onLoad`
+(also while a new `source` or `reload()` loads), e.g.
+`goToPage() was ignored: the document has not loaded yet. Use initialPage,
+or call it from onLoad.` Release builds print nothing.
 
 The promise methods reject with a `PdfMethodError`; see
 [Method errors](#method-errors).
@@ -118,6 +125,7 @@ pdf.current?.search('invoice');                // highlights matches, see onSear
 pdf.current?.searchNext();                     // wraps around; searchPrevious() too
 pdf.current?.clearSearch();                    // or search('')
 pdf.current?.goToViewport(saved);              // a position from onViewportChange
+pdf.current?.reload();                         // load the same source again
 ```
 
 ## Objects
@@ -190,7 +198,7 @@ with `error.page` and without `error.sourceIndex`. The document stays
 open and the other pages keep working:
 
 - `page-render-failed`: the page stays blank until the document is loaded
-  again, e.g. with a new `key`. Each page is reported once.
+  again, e.g. with `ref.reload()`. Each page is reported once.
 - `out-of-memory`: the viewer frees memory and tries the page again later.
   Reported once per document.
 

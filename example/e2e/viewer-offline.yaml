@@ -1,7 +1,8 @@
 # Offline reading with PdfCache and cache options on the source: download for
 # offline reading, persistent copies surviving a restart (session copies do
 # not), revalidation without a second download (304), opening the stored copy
-# while the server is unreachable (stale), removal, cancellation and clearing.
+# while the server is unreachable (stale), retrying a failed open with
+# reload(), removal, cancellation and clearing.
 # The fixture server simulates losing the network (/__control/offline).
 appId: software.gmi.betterpdf.example
 ---
@@ -60,8 +61,14 @@ appId: software.gmi.betterpdf.example
 - extendedWaitUntil: { visible: { id: "report-status", text: "Not downloaded" }, timeout: 5000 }
 - tapOn: "Open Report"
 - extendedWaitUntil: { visible: "network-error", timeout: 20000 }
-- tapOn: "‹ Back"
+# Back online, "Retry" loads the same source again (ref.reload()).
 - tapOn: "Go online"
+- extendedWaitUntil: { notVisible: "Go online", timeout: 5000 }
+- tapOn: "Retry"
+- extendedWaitUntil: { visible: "1 / 10", timeout: 20000 }
+- assertVisible: "Downloaded"
+- assertNotVisible: "network-error"
+- tapOn: "‹ Back"
 - extendedWaitUntil: { visible: "Server online", timeout: 5000 }
 
 # Cancelling a download stores nothing.
