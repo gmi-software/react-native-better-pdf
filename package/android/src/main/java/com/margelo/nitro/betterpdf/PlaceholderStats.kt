@@ -28,6 +28,7 @@ class PlaceholderStats {
   private var lastJumpMs = -1L
   private var jumpId = 0L
   private var jumpStartMs = 0L
+  private var lastReadMs = 0L
 
   /** -1 when no jump waits. Read on every drawn page. */
   @Volatile private var jumpPage = -1
@@ -103,12 +104,14 @@ class PlaceholderStats {
   /** [now] is read under the lock, after any blank page opened before it. */
   fun read(now: () -> Long): Snapshot = synchronized(lock) {
     val nowMs = now()
+    lastReadMs = maxOf(lastReadMs, nowMs)
     Snapshot(pages, closedMs + openCount * nowMs - openSinceSum, jumps, lastJumpMs)
   }
 
   private fun close(open: Blank, nowMs: Long) {
     synchronized(lock) {
-      closedMs += nowMs - open.sinceMs
+      // A read after this frame's timestamp already counted the page up to then.
+      closedMs += maxOf(nowMs, lastReadMs) - open.sinceMs
       openCount--
       openSinceSum -= open.sinceMs
     }

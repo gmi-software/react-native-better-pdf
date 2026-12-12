@@ -67,6 +67,14 @@ class PlaceholderStatsTest {
   }
 
   @Test
+  fun `a read between a frame's timestamp and its close never makes the total shrink`() {
+    frame(90, placeholders = listOf(1))
+    assertEquals(15L, stats.read { 105 }.totalMs)
+    frame(100, pixels = listOf(1))
+    assertEquals(15L, stats.read { 106 }.totalMs)
+  }
+
+  @Test
   fun `a jump counts from the call to the first frame that shows its page`() {
     val id = stats.beginJump(nowMs = 1000)
     stats.setJumpTarget(id, page = 40)

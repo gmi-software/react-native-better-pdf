@@ -1233,14 +1233,14 @@ class PdfDocumentView(context: Context) :
     for (page in visible) {
       drawRect.set(layout.pageLeft(page), layout.pageTop(page), layout.pageRight(page), layout.pageBottom(page))
       val bitmap = cache.get(page) ?: lowResCopies.get(page)
+      val tile = tiles[page]
       if (bitmap != null) {
         canvas.drawBitmap(bitmap, null, drawRect, paintFor(bitmap))
-        placeholderStats.onPixels(page, now)
       } else {
         canvas.drawRect(drawRect, placeholderPaint)
-        placeholderStats.onPlaceholder(page, now)
       }
-      tiles[page]?.let { tile ->
+      if (bitmap != null || tile != null) placeholderStats.onPixels(page, now) else placeholderStats.onPlaceholder(page, now)
+      if (tile != null) {
         tileSource.set(0, 0, tile.request.usedWidth, tile.request.usedHeight)
         canvas.drawBitmap(tile.bitmap, tileSource, tile.contentRect, paintFor(tile.bitmap))
       }
