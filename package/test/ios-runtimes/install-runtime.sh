@@ -23,7 +23,7 @@ if [ "${version%%.*}" -ge 16 ]; then
 fi
 
 work="$(mktemp -d)"
-trap 'hdiutil detach -quiet "$work/mount" 2> /dev/null; rm -rf "$work"' EXIT
+trap '{ hdiutil detach -quiet "$work/mount" 2> /dev/null || true; }; rm -rf "$work"' EXIT
 curl -fsSL https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex -o "$work/index.plist"
 plutil -convert json -o "$work/index.json" "$work/index.plist"
 url="$(/usr/bin/python3 -c '

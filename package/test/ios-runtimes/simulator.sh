@@ -22,7 +22,10 @@ for runtime in sorted(runtimes, key=lambda r: len(r["identifier"])):
   fi
   read -r runtime_id device_type <<< "$found"
   udid="$(xcrun simctl create "ios-runtimes $1" "$device_type" "$runtime_id")" || return 1
-  xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b > /dev/null || return 1
+  if ! { xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b > /dev/null; }; then
+    remove_simulator "$udid" > /dev/null
+    return 1
+  fi
   echo "$udid"
 }
 
