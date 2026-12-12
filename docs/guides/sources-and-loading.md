@@ -95,7 +95,9 @@ platforms (Android since 1.4; before, it sent none):
 
 - Cookies stored for a URL are sent with each request to it, so a session
   your app signed in to with `fetch` reaches the document. After a redirect,
-  the target gets its own cookies, never the first host's.
+  the store picks the cookies for the target's URL, which include those
+  whose `Domain` matches it (a `Domain=example.com` cookie set by
+  `a.example.com` also goes to `b.example.com`).
 - Cookies the server sets are stored, also from redirects and error
   responses.
 - A `Cookie` in `headers` replaces the stored cookies on that request; it is
@@ -105,10 +107,14 @@ platforms (Android since 1.4; before, it sent none):
   WebView sends none.
 
 The stored copy is identified by the URL and `headers` (or `cacheKey`),
-not by cookies. When another user can sign in on the same device, call
-`PdfCache.clear()` at sign-out, or put the user in `cacheKey`: otherwise
-the next user may get the previous user's copy while it is fresh enough
-(by default, a copy is never asked about again) or offline.
+not by cookies. When another user can sign in on the same device, put the
+user in `cacheKey`, or at sign-out close the PDF screens, abort
+`PdfCache.download` calls still running, and then call `PdfCache.clear()`.
+Otherwise the next user may get the previous user's copy while it is fresh
+enough (by default, a copy is never asked about again) or offline. A
+download still running is shared by every request for the same copy, and
+`clear()` does not stop it: a viewer or `download` call that is still
+waiting keeps it going, and it stores its result.
 
 ## `content://` URIs on Android
 
