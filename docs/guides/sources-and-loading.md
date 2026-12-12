@@ -259,8 +259,10 @@ load replaces one in progress, whose `onLoad` or `onError` then never comes.
 A `source` that is the same document sends nothing: only cache options
 differ, or only the `uri` and `headers` of a source whose `cacheKey` is
 unchanged (e.g. a new signed URL). After a failed load it loads again
-instead, so a fresh token retries. Without a source nothing is sent, and an
-`invalid-source` error comes without `onLoadStart`.
+instead, so a fresh token retries. Without a source nothing is sent. An
+`invalid-source` error for a malformed `source` or an empty list comes
+without `onLoadStart`; one found while loading (e.g. an empty `uri`) comes
+after it.
 
 ```tsx
 const [state, setState] = useState<'loading' | 'loaded' | PdfLoadError>('loading');

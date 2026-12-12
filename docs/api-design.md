@@ -437,10 +437,11 @@ onLoadStart?: () => void;
   exactly once per attempt, only when one starts, and before that
   attempt's `onLoad` or `onError`.
 - **No payload.** The sources are the app's own props.
-- **Not for `invalid-source`.** An empty source list fails natively with
-  `invalid-source`, and malformed sources fail in the wrapper before
-  native code sees them; neither sends `onLoadStart`, so the two cases
-  look the same to apps.
+- **Not for `invalid-source` found before loading.** An empty source list
+  fails natively with `invalid-source`, and malformed sources fail in the
+  wrapper before native code sees them; neither sends `onLoadStart`, so
+  the two cases look the same to apps. A source that fails while loading
+  (e.g. an empty `uri`) sends it first, like any other failed load.
 - **Tests.** A Bun test covers the stable callback. E2e flows:
   `viewer-event-order` expects `onLoadStart` before `onLoad` on mount and
   after a source change; `viewer-password` expects it before `onError` and
