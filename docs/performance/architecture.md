@@ -26,7 +26,7 @@ scheduling and memory management — all native.
 | Document open | Android worker thread | constructor + page 0 only; other page sizes discovered on first render (B1). |
 | Per-frame work | Android UI thread | O(log n) visible-range lookup, a ≤ 6-element render plan compared with the previous one, drawing ≤ 3 bitmaps. |
 | Rendering | Android render thread / PDFKit | one thread per document (the platform allows one page at a time); queue replaced on every viewport change, so obsolete pages never start. |
-| Pixels | Android cache | byte-budgeted LRU that always covers the render plan (visible + 2 ahead + 2 behind); visible pages protected; everything else evictable. |
+| Pixels | Android cache | byte-budgeted LRU that always covers the render plan (visible + 2 ahead + 2 behind); visible pages protected; everything else evictable. Evicted pages leave quarter-scale copies capped at an eighth of the cache budget. |
 | Allocations | Android | pooled same-size bitmaps (89% of renders reuse a bitmap in the 5-min soak); evicted pixels freed with `recycle()`, not left to the GC. |
 | Parsed PDF objects | PDFium (Android) | renderer re-created every 48 page opens, dropping PDFium's per-document object cache. |
 | Zoom | Android UI thread | during the gesture: a canvas transform of existing bitmaps. After it settles: one viewport-sized tile per visible page. |
@@ -71,7 +71,10 @@ Implemented where the architecture already gives it for free:
 Fast flings are the one place where measurement shows a visible cost: in
 the 5-minute soak, 121 of 1688 pages (7%) were not rendered yet when they
 scrolled into view (white placeholder for a moment). Diagnosis and fixes: results §5 and §8 —
-now 2.6% after the budget fix and two pages of look-behind.
+now 2.6% after the budget fix and two pages of look-behind. A page the
+cache evicted now leaves a quarter-scale copy, drawn until it renders
+again: in the soak of results §23 the pages drawn blank fell from 3.0% to
+0.1% of those coming into view (emulator, medians of 6 runs each).
 
 ## Budgets (Android, measured on the test emulator)
 

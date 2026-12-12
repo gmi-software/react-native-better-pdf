@@ -16,6 +16,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.Trace
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -41,9 +42,14 @@ import kotlin.math.roundToInt
  *   or a quarter of it zoomed out, see [BaseResolution]) and kept in a
  *   byte-budgeted LRU ([LruByteCache]); evicted bitmaps go back to a
  *   [BitmapPool] for reuse. Grey pages take one byte per pixel ([renderPixels]).
+ * - **Low-res copies**: a base bitmap the cache evicts leaves a quarter-scale
+ *   copy in [LowResCopies], scaled from its pixels (no PDFium work) and
+ *   drawn in place of a blank page until the page renders again.
  * - **Zoom tiles**: when zoomed beyond the base resolution, each visible page
  *   gets one viewport-sized, full-resolution crop rendered after the gesture
  *   settles. Memory stays O(viewport) no matter the zoom level.
+ * - **Placeholders**: a visible page with no bitmap or copy is drawn blank;
+ *   [PlaceholderStats] times how long.
  * - **Prefetch**: [PrefetchPlanner] orders visible pages, then pages ahead in
  *   the scroll direction, then behind. The queue is replaced on every change.
  * - **Gestures**: scroll, fling, pinch and double-tap are handled here, on the
@@ -290,8 +296,21 @@ class PdfDocumentView(context: Context) :
   private val cache = LruByteCache<Int, Bitmap>(
     budgetBytes = defaultCacheBudget(),
     sizeOf = { if (BITMAPS_ON_JAVA_HEAP) it.allocationByteCount.toLong() else it.width.toLong() * it.height * ARGB_BYTES_PER_PIXEL },
-    onEvict = { _, bitmap -> releaseAfterFrame(bitmap) },
+    onEvict = { page, bitmap ->
+      keepLowResCopy(page, bitmap)
+      releaseAfterFrame(bitmap)
+    },
   )
+
+  /** Never holds a page that is in [cache]. */
+  private val lowResCopies = LowResCopies<Bitmap>(
+    capBytes = MemoryBudgets.lowResCopies(cache.budgetBytes),
+    sizeOf = { it.allocationByteCount.toLong() },
+    onDrop = ::recycleAfterFrame,
+  )
+  /** False while the cache is emptied or trimmed in bulk: those pixels go. */
+  private var keepsLowResCopies = true
+  private var storingPage = -1
 
   private class Tile(val bitmap: Bitmap, val contentRect: RectF, val request: RenderRequest.Tile)
 
@@ -322,6 +341,7 @@ class PdfDocumentView(context: Context) :
   @Volatile var statMisses = 0L
     private set
   val cacheBudgetBytes: Long get() = cache.budgetBytes
+  val placeholderStats = PlaceholderStats()
 
   // endregion
 
@@ -590,7 +610,8 @@ class PdfDocumentView(context: Context) :
     pageTexts.clear()
     pagesAwaitingText.clear()
     reportedOutOfMemory = false
-    cache.clear()
+    withoutLowResCopies { cache.clear() }
+    lowResCopies.clear()
     clearTiles()
     scale = minScale
     offsetX = 0f
@@ -601,6 +622,7 @@ class PdfDocumentView(context: Context) :
     lastSubmitted = emptyList()
     statHits = 0
     statMisses = 0
+    placeholderStats.reset()
     updateCacheStats()
     invalidate()
     onPagesMoved?.invoke()
@@ -721,6 +743,13 @@ class PdfDocumentView(context: Context) :
     setOffsets(layout.contentX(target) * this.scale, layout.contentY(target) * this.scale - clearTop)
   }
 
+  fun timePageJump(id: Long) {
+    val target = if (layout != null) readingPage else pendingInitialPage ?: return
+    placeholderStats.setJumpTarget(id, target)
+    // A jump to where the viewport already is draws no frame of its own.
+    invalidate()
+  }
+
   fun goToPage(page: Int, animated: Boolean) {
     val layout = layout ?: run {
       pendingInitialPage = page
@@ -797,6 +826,7 @@ class PdfDocumentView(context: Context) :
   fun onFormPageChanged(page: Int) {
     staleFormPages += page
     tiles.remove(page)?.let { releaseAfterFrame(it.bitmap) }
+    lowResCopies.remove(page)
     requestRenders(force = true)
   }
 
@@ -1038,7 +1068,10 @@ class PdfDocumentView(context: Context) :
           bitmapPool.release(bitmap)
           return
         }
+        storingPage = request.page
         cache.put(request.page, bitmap, protectedKeys = visiblePages().toSet())
+        storingPage = -1
+        lowResCopies.remove(request.page)
         pageFormats.onRendered(request.page, bitmap.isCoverage)
         staleFormPages -= request.page
         updateCacheStats()
@@ -1126,12 +1159,14 @@ class PdfDocumentView(context: Context) :
     removeCallbacks(settleRunnable)
     // Also ends the selection toolbar, which must not outlive the window.
     textSelection.clear()
+    placeholderStats.onHidden(SystemClock.uptimeMillis())
     session?.submit(emptyList())
     lastSubmitted = emptyList()
     // Pool budget 0 first: evicted bitmaps (including releases still queued
     // for the next frame) are dropped instead of being pooled while hidden.
     bitmapPool.clear()
-    cache.clear()
+    withoutLowResCopies { cache.clear() }
+    lowResCopies.clear()
     clearTiles()
     updateCacheStats()
     super.onDetachedFromWindow()
@@ -1147,9 +1182,15 @@ class PdfDocumentView(context: Context) :
     }
   }
 
+  override fun onVisibilityAggregated(isVisible: Boolean) {
+    super.onVisibilityAggregated(isVisible)
+    if (!isVisible) placeholderStats.onHidden(SystemClock.uptimeMillis())
+  }
+
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     cache.updateBudget(defaultCacheBudget(), visiblePages().toSet())
+    lowResCopies.setCap(MemoryBudgets.lowResCopies(cache.budgetBytes))
     if (isAttachedToWindow) bitmapPool.setMaxBytes(poolBudget())
     if (w != oldw || (layoutDependsOnHeight && h != oldh)) {
       // A fling or zoom animation would go on in the old layout's coordinates (rotation).
@@ -1176,9 +1217,13 @@ class PdfDocumentView(context: Context) :
   override fun computeHorizontalScrollExtent(): Int = width
 
   override fun onDraw(canvas: Canvas) {
-    val layout = layout ?: return
+    val now = SystemClock.uptimeMillis()
+    val layout = layout
     val visible = visiblePages()
-    if (visible.isEmpty()) return
+    if (layout == null || visible.isEmpty()) {
+      placeholderStats.onFrameDrawn(now)
+      return
+    }
     canvas.save()
     // React Native parents disable clipChildren; never paint outside our bounds.
     canvas.clipRect(0, 0, width, height)
@@ -1187,11 +1232,13 @@ class PdfDocumentView(context: Context) :
     canvas.scale(scale, scale)
     for (page in visible) {
       drawRect.set(layout.pageLeft(page), layout.pageTop(page), layout.pageRight(page), layout.pageBottom(page))
-      val bitmap = cache.get(page)
+      val bitmap = cache.get(page) ?: lowResCopies.get(page)
       if (bitmap != null) {
         canvas.drawBitmap(bitmap, null, drawRect, paintFor(bitmap))
+        placeholderStats.onPixels(page, now)
       } else {
         canvas.drawRect(drawRect, placeholderPaint)
+        placeholderStats.onPlaceholder(page, now)
       }
       tiles[page]?.let { tile ->
         tileSource.set(0, 0, tile.request.usedWidth, tile.request.usedHeight)
@@ -1202,6 +1249,7 @@ class PdfDocumentView(context: Context) :
     canvas.restore()
     textSelection.draw(canvas)
     canvas.restore()
+    placeholderStats.onFrameDrawn(now)
   }
 
   override fun computeScroll() {
@@ -1278,6 +1326,13 @@ class PdfDocumentView(context: Context) :
     val fitHeight = height - clearTop - clearBottom
     val newLayout = PdfDocumentLayout(pageSizes, width.toFloat(), spacingPx, fitHeight, axis, isPaged, fit, isRightToLeft, spread)
     layout = newLayout
+    if (old == null) {
+      lowResCopies.clear()
+    } else {
+      lowResCopies.removeIf { page ->
+        page >= newLayout.pageCount || old.pageWidth(page) != newLayout.pageWidth(page) || old.pageHeight(page) != newLayout.pageHeight(page)
+      }
+    }
     // Tiles are positioned in the old layout's coordinates.
     clearTiles()
     lastSubmitted = emptyList()
@@ -1572,6 +1627,7 @@ class PdfDocumentView(context: Context) :
     )
     if (fit.budgetBytes != cache.budgetBytes) {
       cache.updateBudget(fit.budgetBytes, visible.toSet())
+      lowResCopies.setCap(MemoryBudgets.lowResCopies(fit.budgetBytes))
       updateCacheStats()
     }
     plannedBaseBytes = argbBytes.take(fit.keep).maxOrNull() ?: 0L
@@ -1651,7 +1707,8 @@ class PdfDocumentView(context: Context) :
 
   private fun releaseOffscreen() {
     val visible = visiblePages().toSet()
-    cache.trimTo(0, visible)
+    withoutLowResCopies { cache.trimTo(0, visible) }
+    lowResCopies.removeIf { it !in visible }
     bitmapPool.clear()
     updateCacheStats()
   }
@@ -1674,6 +1731,37 @@ class PdfDocumentView(context: Context) :
       // wait for the next attach.
       bitmapPool.release(bitmap)
     }
+  }
+
+  private inline fun withoutLowResCopies(evict: () -> Unit) {
+    keepsLowResCopies = false
+    try {
+      evict()
+    } finally {
+      keepsLowResCopies = true
+    }
+  }
+
+  private fun keepLowResCopy(page: Int, bitmap: Bitmap) {
+    // Replaced by its new bitmap, or showing a form value that has changed.
+    if (!keepsLowResCopies || page == storingPage || page in staleFormPages) return
+    if (lowResCopies.capBytes == 0L || SystemClock.uptimeMillis() < constrainedUntilMs) return
+    if (bitmap.width < LOW_RES_DIVISOR || bitmap.height < LOW_RES_DIVISOR) return
+    Trace.beginSection("BetterPdf#lowResCopy")
+    val copy = try {
+      // Keeps the config: a grey page's copy is coverage too.
+      Bitmap.createScaledBitmap(bitmap, bitmap.width / LOW_RES_DIVISOR, bitmap.height / LOW_RES_DIVISOR, true)
+    } catch (_: OutOfMemoryError) {
+      return
+    } finally {
+      Trace.endSection()
+    }
+    lowResCopies.put(page, copy)
+  }
+
+  /** Like [releaseAfterFrame], for bitmaps that are not the pool's size. */
+  private fun recycleAfterFrame(bitmap: Bitmap) {
+    if (isAttachedToWindow) postOnAnimation(bitmap::recycle) else bitmap.recycle()
   }
 
   private fun paintFor(bitmap: Bitmap): Paint = if (bitmap.isCoverage) coveragePaint else bitmapPaint
@@ -1770,6 +1858,7 @@ class PdfDocumentView(context: Context) :
     const val MIN_CACHE_BYTES = 24L * 1024 * 1024
     const val MAX_CACHE_BYTES = 128L * 1024 * 1024
     const val ARGB_BYTES_PER_PIXEL = 4
+    const val LOW_RES_DIVISOR = 4
 
     val BITMAPS_ON_JAVA_HEAP = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
   }

@@ -18,8 +18,8 @@ public extension PdfViewStats {
   /**
    * Create a new instance of `PdfViewStats`.
    */
-  init(pageCount: Double, residentPages: Double, cacheBytes: Double, cacheBudgetBytes: Double, cacheHits: Double, cacheMisses: Double, bitmapAllocations: Double, pagesRendered: Double, rendersCancelled: Double, meanRenderMs: Double) {
-    self.init(pageCount, residentPages, cacheBytes, cacheBudgetBytes, cacheHits, cacheMisses, bitmapAllocations, pagesRendered, rendersCancelled, meanRenderMs)
+  init(pageCount: Double, residentPages: Double, cacheBytes: Double, cacheBudgetBytes: Double, cacheHits: Double, cacheMisses: Double, bitmapAllocations: Double, pagesRendered: Double, rendersCancelled: Double, meanRenderMs: Double, placeholderPages: Double, placeholderMs: Double, pageJumps: Double, lastPageJumpMs: Double) {
+    self.init(pageCount, residentPages, cacheBytes, cacheBudgetBytes, cacheHits, cacheMisses, bitmapAllocations, pagesRendered, rendersCancelled, meanRenderMs, placeholderPages, placeholderMs, pageJumps, lastPageJumpMs)
   }
 
   @inline(__always)
@@ -70,5 +70,25 @@ public extension PdfViewStats {
   @inline(__always)
   var meanRenderMs: Double {
     return self.__meanRenderMs
+  }
+  
+  @inline(__always)
+  var placeholderPages: Double {
+    return self.__placeholderPages
+  }
+  
+  @inline(__always)
+  var placeholderMs: Double {
+    return self.__placeholderMs
+  }
+  
+  @inline(__always)
+  var pageJumps: Double {
+    return self.__pageJumps
+  }
+  
+  @inline(__always)
+  var lastPageJumpMs: Double {
+    return self.__lastPageJumpMs
   }
 }

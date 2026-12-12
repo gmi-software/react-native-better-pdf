@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.View
 import androidx.annotation.Keep
 import com.facebook.proguard.annotations.DoNotStrip
@@ -291,7 +292,11 @@ class HybridBetterPdfView(
 
   override fun goToPage(page: Double, animated: Boolean) {
     val index = page.toPageIndex() ?: return
-    mainHandler.post { documentView.goToPage(index, animated) }
+    val jump = documentView.placeholderStats.beginJump(SystemClock.uptimeMillis())
+    mainHandler.post {
+      documentView.goToPage(index, animated)
+      documentView.timePageJump(jump)
+    }
   }
 
   override fun zoomTo(scale: Double, animated: Boolean) {
@@ -471,6 +476,7 @@ class HybridBetterPdfView(
 
   override fun getStats(): PdfViewStats {
     val session = session
+    val placeholders = documentView.placeholderStats.read(SystemClock.uptimeMillis())
     return PdfViewStats(
       pageCount = documentView.pageCount.toDouble(),
       residentPages = documentView.statResidentPages.toDouble(),
@@ -482,6 +488,10 @@ class HybridBetterPdfView(
       pagesRendered = (session?.pagesRendered?.get() ?: 0L).toDouble(),
       rendersCancelled = (session?.rendersCancelled ?: 0L).toDouble(),
       meanRenderMs = session?.meanRenderMs ?: -1.0,
+      placeholderPages = placeholders.pages.toDouble(),
+      placeholderMs = placeholders.totalMs.toDouble(),
+      pageJumps = placeholders.jumps.toDouble(),
+      lastPageJumpMs = placeholders.lastJumpMs.toDouble(),
     )
   }
 

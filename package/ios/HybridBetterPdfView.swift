@@ -802,7 +802,11 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       bitmapAllocations: -1,
       pagesRendered: -1,
       rendersCancelled: -1,
-      meanRenderMs: -1
+      meanRenderMs: -1,
+      placeholderPages: -1,
+      placeholderMs: -1,
+      pageJumps: -1,
+      lastPageJumpMs: -1
     )
   }
 

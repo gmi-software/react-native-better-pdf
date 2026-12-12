@@ -1105,3 +1105,112 @@ session's input. `android-2026-10-18T13-16-21-641Z.json` (local),
   draws come close to the 16.7 ms frame; a device is needed to compare.
 - JS-thread CPU while scrolling: 0.7–1.2% for both. No crash, no
   `OutOfMemoryError`.
+
+## 23. Android: time to pixels, blank pages, low-res copies (2026-12-12)
+
+Two new measurements (`getStats()`, Android only): how long a visible page
+is drawn blank (`placeholderPages`, `placeholderMs`), and how long a
+`goToPage` takes until its page shows pixels (`pageJumps`,
+`lastPageJumpMs`). Then quarter-scale copies of the pages the cache evicts,
+drawn instead of a blank page until the page renders again.
+
+Setup: API 37 emulator of its own (`BetterPdf_lowres_API37`,
+`sdk_gphone64_arm64`, 1080×2400, `-gpu host`: Metal), release builds,
+arm64-v8a, `extreme` (1000 pages), Better PDF only. Three builds:
+**main** (`f653ea2`, no counters), **A** (this change with
+`MemoryBudgets.lowResCopies` returning 0: counters, no copies) and **B**
+(this change). A and B have byte-identical JS bundles. Six rounds of one
+soak per build, order rotated, app reinstalled before every run, 13:17–15:11.
+Other sessions' emulators ran throughout: host load average 4.7–25.8 (mean
+over a run), and A happened to get more of it. Rules written before the
+batch: drop invalid runs (none was), and a second table with runs at a mean
+load ≤ 25 (drops one A run). These are emulator numbers.
+
+Soak: `run-android.mjs --scroll-seconds 300 --fixtures extreme --runs 1
+--libraries better`, counters taken over the scroll window. Medians of 6,
+range in brackets:
+
+| | main | A | B |
+| --- | ---: | ---: | ---: |
+| Pages that came into view | — | 1300 (876–1453) | 1412 (1296–1471) |
+| … without a base bitmap (`cacheMisses`) | — | 38 (13–96) | 22 (11–39) |
+| … drawn blank (`placeholderPages`) | — | **38 (13–96)** | **2 (0–10)** |
+| Blank share | — | 3.0% (0.9–11.0) | 0.1% (0–0.7) |
+| Blank page time (`placeholderMs`) | — | **5783 ms (495–65002)** | **460 ms (0–3093)** |
+| Peak PSS | 151.1 MB (144.2–154.2) | 147.8 MB (146.1–150.6) | 153.5 MB (152.1–154.4) |
+| Bitmap allocations (whole run) | 203 (164–272) | 201 (180–265) | 224 (186–246) |
+| Frames in the scroll window | 11610 (8176–12372) | 10768 (7013–12401) | 11894 (10647–12441) |
+| Janky frames | 40.7% (37.2–44.2) | 38.4% (37.8–42.7) | 38.8% (35.8–40.9) |
+| p90 / p99 frame time | 25 / 68 ms | 27 / 87 ms | 21 / 61 ms |
+| UI-thread CPU | 6.3% | 6.3% | 7.4% (6.5–8.6) |
+| Mean render | 114 ms | 120 ms | 100 ms |
+| Host load average | 10.2 (4.7–20.7) | 14.4 (6.0–25.8) | 9.1 (5.5–13.0) |
+
+At a mean load ≤ 25 (main 6, A 5, B 6 runs): A 33 blank pages (13–68) for
+2886 ms (495–19997), B unchanged; peak PSS, allocations and frame medians
+move by under 1%, except A's frames (11402).
+
+- In A every page that comes into view without a base bitmap is drawn
+  blank. In B most of them are drawn from their copy, so `cacheMisses`
+  stays and `placeholderPages` falls.
+- Load decides how many pages miss: A's runs had more host load, and its
+  blank pages rise with it (13 and 21 at load 6–7, 68 at 23, 96 at 26).
+  At load 5.5–7, B drew 0 and 0; its worst run (load 9.5) drew 10.
+- Memory: the copies take at most an eighth of the cache budget
+  (`MemoryBudgets.lowResCopies`, 4.7 MB at the 37.8 MB budget of most
+  runs). Peak PSS is 5.7 MB above A and 2.4 MB above main; B is already
+  ~4 MB higher when the scroll window starts (probably copies of the jumps'
+  pages).
+- Bitmap allocations rose (median 201 → 224), as in the first measurement
+  (176 → 215). Copies are not taken from the pool; the cause was not
+  established.
+- Frames: slightly worse in B. The frame count follows host load (main:
+  12372 at load 6.5, 8176 at 19.1), and B ran at the lowest load, so its
+  medians above flatter it. In the runs at a mean load ≤ 7.1 (picked after
+  the batch): main 12210–12372 (40.9–41.5 fps), A 12270–12401
+  (41.1–41.5), B 12134–12176 (40.6–40.8). Every B run is below every main
+  and A run, about 1% (0.3–0.8 fps), with 2–3 runs a build, so the size is
+  not established. UI-thread CPU is about 1 point higher in B (the
+  scaling).
+
+Page jumps (`run-android.mjs --fixtures extreme --libraries better --runs 1`,
+A, B, A, B, A, B; five jumps a run): time to the target page's first pixels
+100 ms (50–226; A, 15 jumps) and 99 ms (65–521; B, 15 jumps); to the
+page-change event 1 ms (0–16) and 0 ms (0–21). Unchanged, as expected:
+jumps land on pages that were never rendered.
+
+Raw files (`benchmarks/results/`): main `android-2026-12-12T12-23-10-374Z.json`,
+`…12-55-08-206Z`, `…13-07-52-622Z`, `…13-20-36-798Z`, `…13-51-30-878Z`,
+`…14-03-29-196Z`; A `…12-29-37-790Z`, `…12-42-25-219Z`, `…13-14-14-021Z`,
+`…13-26-58-162Z`, `…13-39-35-711Z`, `…14-09-53-359Z`; B `…12-36-00-942Z`,
+`…12-48-47-030Z`, `…13-01-29-847Z`, `…13-33-30-650Z`, `…13-44-58-621Z`,
+`…13-57-04-723Z`; jumps A `…14-11-29-257Z`, `…14-17-57-209Z`,
+`…14-24-30-674Z`, B `…14-14-43-522Z`, `…14-21-14-301Z`, `…14-27-45-729Z`.
+
+### Where the scaling runs (2026-11-22, not repeated)
+
+Measured on the first build of this change (base `c9269a3`, same emulator
+AVD, host GPU); not repeated on the current base. `Bitmap.createScaledBitmap` (filtered) of an evicted colour
+page took 1.7 ms median, 4.2 ms p90, 7.5 ms p99 on the UI thread (98
+copies; grey pages 2.5 / 4.4 / 8.2 ms, 325 copies, one outlier of 142 ms),
+timed with a temporary log in a separate build. It stays on the UI thread.
+Two background-thread variants were measured in that session (soaks as
+above):
+
+| | Blank pages | Blank page time | `cacheMisses` | Bitmap allocations | Peak PSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| UI thread (3 runs) | 3 (3–4) | 243 ms (220–436) | 32 (28–35) | 215 (165–232) | 156.5 MB (155.9–159.0) |
+| One shared thread at background priority, bitmap back to the pool after the copy reaches the UI thread (2 runs) | 3 (1–5) | 233 ms (20–446) | 26 (24–28) | **300 (263–336)** | 155.3 MB (155.2–155.5) |
+| The same at default priority, bitmap back to the pool from that thread (4 runs) | **11 (1–14)** | **808 ms (16–1307)** | **36 (16–40)** | 190 (163–199) | 154.7 MB (152.3–156.5) |
+
+The first held more bitmaps out of the pool; the second left more pages
+blank and more pages unrendered when they came into view. In that session
+the counters-only build drew 22 (17–30) pages blank for 1189 ms (857–1934),
+7 runs. Raw files: counters only `android-2026-11-22T11-47-52-459Z.json`,
+`…12-00-20-755Z`, `…12-46-48-989Z`, `…12-59-38-989Z`, `…13-23-40-420Z`,
+`…13-47-19-859Z`, `…14-13-09-444Z`; UI thread `…11-54-07-435Z`,
+`…12-06-34-439Z`, `…14-19-33-039Z`. The scaling times and the two
+background variants have no raw file left.
+
+Grey pages: copies of `large`'s coverage bitmaps stayed `ALPHA_8` (325 of
+325; 98 colour copies stayed `ARGB_8888`), drawn with the page's own paint.

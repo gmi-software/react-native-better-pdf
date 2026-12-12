@@ -47,7 +47,19 @@ data class PdfViewStats(
   val rendersCancelled: Double,
   @DoNotStrip
   @Keep
-  val meanRenderMs: Double
+  val meanRenderMs: Double,
+  @DoNotStrip
+  @Keep
+  val placeholderPages: Double,
+  @DoNotStrip
+  @Keep
+  val placeholderMs: Double,
+  @DoNotStrip
+  @Keep
+  val pageJumps: Double,
+  @DoNotStrip
+  @Keep
+  val lastPageJumpMs: Double
 ) {
   /* primary constructor */
 
@@ -64,6 +76,10 @@ data class PdfViewStats(
       && Objects.deepEquals(this.pagesRendered, other.pagesRendered)
       && Objects.deepEquals(this.rendersCancelled, other.rendersCancelled)
       && Objects.deepEquals(this.meanRenderMs, other.meanRenderMs)
+      && Objects.deepEquals(this.placeholderPages, other.placeholderPages)
+      && Objects.deepEquals(this.placeholderMs, other.placeholderMs)
+      && Objects.deepEquals(this.pageJumps, other.pageJumps)
+      && Objects.deepEquals(this.lastPageJumpMs, other.lastPageJumpMs)
   }
 
   override fun hashCode(): Int {
@@ -77,7 +93,11 @@ data class PdfViewStats(
       bitmapAllocations,
       pagesRendered,
       rendersCancelled,
-      meanRenderMs
+      meanRenderMs,
+      placeholderPages,
+      placeholderMs,
+      pageJumps,
+      lastPageJumpMs
     ).contentDeepHashCode()
   }
 
@@ -89,8 +109,8 @@ data class PdfViewStats(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(pageCount: Double, residentPages: Double, cacheBytes: Double, cacheBudgetBytes: Double, cacheHits: Double, cacheMisses: Double, bitmapAllocations: Double, pagesRendered: Double, rendersCancelled: Double, meanRenderMs: Double): PdfViewStats {
-      return PdfViewStats(pageCount, residentPages, cacheBytes, cacheBudgetBytes, cacheHits, cacheMisses, bitmapAllocations, pagesRendered, rendersCancelled, meanRenderMs)
+    private fun fromCpp(pageCount: Double, residentPages: Double, cacheBytes: Double, cacheBudgetBytes: Double, cacheHits: Double, cacheMisses: Double, bitmapAllocations: Double, pagesRendered: Double, rendersCancelled: Double, meanRenderMs: Double, placeholderPages: Double, placeholderMs: Double, pageJumps: Double, lastPageJumpMs: Double): PdfViewStats {
+      return PdfViewStats(pageCount, residentPages, cacheBytes, cacheBudgetBytes, cacheHits, cacheMisses, bitmapAllocations, pagesRendered, rendersCancelled, meanRenderMs, placeholderPages, placeholderMs, pageJumps, lastPageJumpMs)
     }
   }
 }
