@@ -28,10 +28,18 @@ release() {
   adb -s "$device" shell input motionevent UP "$last_x" "$last_y"
   finger_down=0
 }
+# A finger left down would hold the device's touch state past this script.
+cleanup() {
+  local status=$?
+  [ "$finger_down" = 0 ] || release || true
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 step() {
   if ! maestro --device "$device" test "$1" --test-output-dir "$out"; then
     echo "FAILED at $1"
-    [ "$finger_down" = 0 ] || release
     exit 1
   fi
 }
