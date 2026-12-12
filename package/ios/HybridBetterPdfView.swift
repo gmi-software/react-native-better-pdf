@@ -24,7 +24,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   // MARK: Props
 
   var sources: [NativePdfSource]? {
-    didSet { if !sources.isSameSources(as: oldValue) { needsReload = true } }
+    didSet { if sources.needsLoad(after: oldValue, lastLoadFailed: lastLoadFailed) { needsReload = true } }
   }
   var initialPosition: PdfInitialPosition?
   var minScale: Double? {
@@ -128,6 +128,8 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   // MARK: State (main thread)
 
   private var needsReload = false
+  private var lastLoadFailed = false
+  private var loadingSources: [NativePdfSource]?
   private var needsScaleUpdate = false
   private var needsLayoutModeUpdate = false
   private var pageChangeObserver: NSObjectProtocol?
@@ -795,6 +797,8 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   // MARK: Loading
 
   private func reload() {
+    lastLoadFailed = false
+    loadingSources = sources
     loadTask?.cancel()
     loadTask = nil
     // They would report a page of the outgoing document, or the incoming
@@ -831,6 +835,12 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       case .success(let displayed):
         self.present(displayed)
       case .failure(let failure):
+        // The sources changed while this load ran (a new token): its error is stale.
+        if self.sources.needsLoad(after: self.loadingSources, lastLoadFailed: true) {
+          self.reload()
+          return
+        }
+        self.lastLoadFailed = true
         self.onError?(failure.toPdfError())
       }
     }

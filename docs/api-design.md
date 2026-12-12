@@ -1220,7 +1220,12 @@ invalidation, prefetch and offline reading (#952, #964, #572, #566, #689,
   signed URLs or rotating bearer tokens the default key changes on every
   open, so a persistent copy would never be found again (and each one would
   be orphaned). It is also the document's identity: a new URL or token with
-  the same key updates the source without reloading the view.
+  the same key updates the source without reloading the view. After a
+  failed load there is nothing to keep, so any change to the source loads
+  again: a fresh token after a `401` retries. A token set while the
+  failing load ran retries it too, without reporting the stale error. The
+  cost: a source made anew on every render loads again after every
+  failure, so it has to stay the same between renders.
 - **Only PDFs are stored.** A `200` that does not start with `%PDF-` within
   1024 bytes (login page, captive portal) fails with `invalid-pdf` instead
   of being kept — persistently — as the document.

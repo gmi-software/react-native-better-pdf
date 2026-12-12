@@ -63,6 +63,8 @@ class HybridBetterPdfView(
 
   @Volatile private var loaded: LoadedDocument? = null
   private var needsReload = false
+  private var lastLoadFailed = false
+  private var loadingSources: Array<NativePdfSource>? = null
   private var needsScaleUpdate = false
   private var needsLayoutModeUpdate = false
 
@@ -70,7 +72,7 @@ class HybridBetterPdfView(
 
   override var sources: Array<NativePdfSource>? = null
     set(value) {
-      if (!value.isSameSources(field)) needsReload = true
+      if (value.needsLoad(field, lastLoadFailed)) needsReload = true
       field = value
     }
   override var initialPosition: PdfInitialPosition? = null
@@ -480,6 +482,8 @@ class HybridBetterPdfView(
   private var heldPageChange: PdfPageChangeEvent? = null
 
   private fun reload() {
+    lastLoadFailed = false
+    loadingSources = sources
     closeSession()
     val sources = sources ?: return
     session = PdfDocumentSession(context, sources.toList(), documentView.bitmapPool, this).also { it.start() }
@@ -535,6 +539,11 @@ class HybridBetterPdfView(
   }
 
   override fun onFailed(failure: PdfFailure) {
+    if (loaded == null) {
+      // The sources changed while this load ran (a new token): its error is stale.
+      if (sources.needsLoad(loadingSources, lastLoadFailed = true)) return reload()
+      lastLoadFailed = true
+    }
     onError?.invoke(failure.toPdfError())
   }
 
