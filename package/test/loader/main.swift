@@ -58,7 +58,8 @@ func source(_ words: [Substring]) -> NativePdfSource {
     case "maxAgeMs": source.maxAgeMs = Double(value)
     case "password": source.password = value
     case "header":
-      let header = value.split(separator: ":", maxSplits: 1).map(String.init)
+      let header = value.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+      guard header.count == 2 else { fatalError("Expected header=<name>:<value>, got \(option)") }
       source.headers = (source.headers ?? [:]).merging([header[0]: header[1]]) { $1 }
     default: fatalError("Unknown option \(option)")
     }
