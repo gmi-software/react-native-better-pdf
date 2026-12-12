@@ -134,7 +134,7 @@ users see.
 | `enableTextSelection` | `enableTextSelection` | Same name and default (`true`). `false` now turns selection off (react-native-pdf only stopped the event), and Android selects too (Android 15+). |
 | `usePDFKit` | — | iOS always uses PDFKit. |
 | `trustAllCerts` | — | Intentionally not supported. |
-| `renderActivityIndicator`, `progressContainerStyle` | — | Render your own; see `onLoadProgress`. |
+| `renderActivityIndicator`, `progressContainerStyle` | — | Render your own from `onLoadStart` (1.4+) until `onLoad`; see `onLoadProgress`. |
 | `style` and other `View` props | same | `testID` and the other `View` props go to the view that wraps the native PDF view (react-native-pdf set them on the native view itself). |
 | — | `ref.print()` | New: the system print dialog for the loaded document, protected documents included. |
 | — | `contentInset={{ top, bottom }}` | New: pages scroll under a translucent header or toolbar (PR #993 in react-native-pdf, unmerged). |

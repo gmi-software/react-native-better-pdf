@@ -454,6 +454,25 @@ describe('PdfView', () => {
     expect(nativeCalls).toEqual(['reload()']);
   });
 
+  test('forwards load starts through a stable callback', () => {
+    const received: string[] = [];
+    const renderer = render(
+      <PdfView source={{ uri: 'x' }} onLoadStart={() => {}} />,
+    );
+    const start = lastHost().onLoadStart as { f: () => void };
+    act(() =>
+      renderer.update(
+        <PdfView
+          source={{ uri: 'x' }}
+          onLoadStart={() => received.push('start')}
+        />,
+      ),
+    );
+    expect(lastHost().onLoadStart).toBe(start);
+    start.f();
+    expect(received).toEqual(['start']);
+  });
+
   test('forwards load and page errors, typed apart by page', () => {
     const received: string[] = [];
     // Handlers typed with PdfError, written before the split, still compile.

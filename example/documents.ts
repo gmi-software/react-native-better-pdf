@@ -75,6 +75,8 @@ export interface DocumentEntry {
   minScale?: number;
   /** Another source for "Swap"; also shows "Same" and the onLoad count. */
   alternate?: () => Promise<DocumentSource>;
+  /** Shows the onLoad count and the first load events, without "Swap". */
+  showsEvents?: boolean;
   /** Mounts the viewer at zero width, calls this from `onLoad`, then widens it. */
   onLoadAtZeroWidth?: (pdf: PdfViewRef) => void;
 }
@@ -313,6 +315,13 @@ export const DOCUMENTS: DocumentEntry[] = [
     title: 'Base64 encrypted',
     subtitle: '{ base64 } of encrypted, password "secret"',
     resolve: () => base64Fixture('encrypted'),
+  },
+  {
+    id: 'password-events',
+    title: 'Password, load events',
+    subtitle: 'encrypted, password "secret": lists onLoadStart and onLoad',
+    resolve: async () => ({ uri: (await ensureFixture('encrypted')).uri }),
+    showsEvents: true,
   },
   {
     id: 'base64-form',

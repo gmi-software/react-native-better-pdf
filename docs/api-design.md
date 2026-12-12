@@ -268,8 +268,8 @@ converts page numbers through the `Int32` range, so a huge finite page
 
 There is no built-in spinner (react-native-pdf's `renderActivityIndicator`).
 The component does not re-render itself while loading; apps show their own
-indicator until `onLoad`/`onError`. A `usePdfLoadState()`-style hook can be
-added later without native changes.
+indicator from `onLoadStart` until `onLoad`/`onError` (see "Load start"). A
+`usePdfLoadState()`-style hook can be added later without native changes.
 
 ### Errors
 
@@ -422,6 +422,30 @@ Platform limitations (measured, not assumed):
   destination (`[4 /Fit]`, zero-based like Android) too.
 - On both platforms a tap on an annotation whose action the viewer does
   not perform (JavaScript, launching an app) is a page tap (`viewer-links`).
+
+## Load start
+
+```ts
+onLoadStart?: () => void;
+```
+
+- **Why.** Apps set "loading" when they change `source`, and got stuck
+  when native code kept the document (a rotated signed URL under the same
+  `cacheKey`), or missed loads native code starts by itself (a changed
+  password, a retry after a failed load). Native code sends it from the
+  same path that starts the load (`reload()` included), so it comes
+  exactly once per attempt, only when one starts, and before that
+  attempt's `onLoad` or `onError`.
+- **No payload.** The sources are the app's own props.
+- **Not for `invalid-source`.** An empty source list fails natively with
+  `invalid-source`, and malformed sources fail in the wrapper before
+  native code sees them; neither sends `onLoadStart`, so the two cases
+  look the same to apps.
+- **Tests.** A Bun test covers the stable callback. E2e flows:
+  `viewer-event-order` expects `onLoadStart` before `onLoad` on mount and
+  after a source change; `viewer-password` expects it before `onError` and
+  `onLoad` for each password; `viewer-sources` expects neither event for a
+  `cacheKey` rotation.
 
 ## Load progress
 
@@ -2163,10 +2187,9 @@ ref.reload(): void;
   Android session open, that nothing releases).
 - **Development warnings.** `goToPage`, `zoomTo`, `goToViewport` and
   `search` are ignored natively before `onLoad`. In development the wrapper
-  subscribes to `onLoad` (as it does to `onError`) and to an internal
-  `onLoadStart` view event, sent once per load attempt from the path that
-  starts the load, to know whether the current sources have loaded, and
-  warns once per method and view. The event is not a public prop. The flag
+  subscribes to `onLoad` (as it does to `onError`) and to `onLoadStart`
+  (see "Load start"), to know whether the current sources have loaded, and
+  warns once per method and view. The flag
   is set before the app's `onLoad` handler runs, so calls from that
   handler do not warn, and cleared by the load start, `reload()` and an
   unmounted native view. A source change is only seen at its load start,
