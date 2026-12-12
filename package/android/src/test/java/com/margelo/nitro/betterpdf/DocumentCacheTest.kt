@@ -380,6 +380,22 @@ class DocumentCacheTest {
   }
 
   @Test
+  fun `the URL that java_net_URI rejects keeps its escapes when the store is asked`() {
+    val asked = CopyOnWriteArrayList<String>()
+    cookies = object : CookieHandler() {
+      override fun get(uri: URI, requestHeaders: Map<String, List<String>>): Map<String, List<String>> {
+        asked += uri.toString()
+        return emptyMap()
+      }
+
+      override fun put(uri: URI, responseHeaders: Map<String, List<String>>) = Unit
+    }
+    cache = newCache()
+    fetch(source(server.url("/a%20b/doc.pdf?q=|é"))).ready()
+    assertEquals(listOf(server.url("/a%20b/doc.pdf?q=%7C%C3%A9")), asked)
+  }
+
+  @Test
   fun `stores the cookies a redirect sets and sends them on the next hop`() {
     server.redirects["/old.pdf"] = "/doc.pdf"
     server.setCookies["/old.pdf"] = "hop=1; Path=/"

@@ -190,11 +190,11 @@ internal class SharedDownload(
     }
   }
 
-  // URL accepts characters URI rejects (`|`, a space); the multi-argument constructor quotes them.
+  // URL accepts characters URI rejects (`|`, a space): quote only those, keeping the escapes already there.
   private fun URL.cookieUri(): URI = try {
     toURI()
   } catch (_: URISyntaxException) {
-    URI(protocol, userInfo, host, port, path, query, null)
+    URI(quoteForUri(toExternalForm().substringBefore('#')))
   }
 
   private companion object {
@@ -202,5 +202,25 @@ internal class SharedDownload(
 
     /** Shorter, so a dead network shows the existing copy soon. */
     const val REVALIDATION_TIMEOUT_MS = 10_000
+
+    const val URI_CHARACTERS = "-._~:/?[]@!$&'()*+,;="
+
+    fun quoteForUri(text: String): String = buildString {
+      var index = 0
+      while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        val char = text[index]
+        val isEscape = char == '%' && index + 2 < text.length &&
+          text[index + 1].isHexDigit() && text[index + 2].isHexDigit()
+        if (isEscape || (codePoint < 0x80 && (char.isLetterOrDigit() || char in URI_CHARACTERS))) {
+          append(char)
+        } else {
+          String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).forEach { append("%%%02X".format(it.toInt() and 0xFF)) }
+        }
+        index += Character.charCount(codePoint)
+      }
+    }
+
+    fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
   }
 }
