@@ -85,3 +85,50 @@ jobs:
 
       - name: Test
         run: bun run test
+
+  # The Jest mock as an app installs it: from the packed tarball, under
+  # @react-native/jest-preset and jest-expo. Catches `exports` and `files`
+  # mistakes that the source-level sync test cannot.
+  jest-mock:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: package/test/jest/app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
+
+      - name: Pack the library
+        working-directory: package
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      # The tarball stays out of the lockfile: its integrity changes with
+      # every build.
+      - name: Install the app
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund "$RUNNER_TEMP"/react-native-better-pdf-*.tgz
+
+      - name: Test
+        run: npm test -- --ci
+
+      - name: Typecheck
+        run: npm run typecheck

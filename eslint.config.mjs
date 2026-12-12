@@ -45,6 +45,10 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-unused-vars': 'off' },
   },
   {
+    files: ['package/jest/**/*.js', 'package/test/jest/app/**/*.js'],
+    languageOptions: { globals: { ...globals.jest } },
+  },
+  {
     // Bundled assets are loaded with require() by design.
     files: ['example/documents.ts'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
