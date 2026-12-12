@@ -45,6 +45,7 @@ class DocumentCacheTest {
   private val root get() = File(temp.root, "cache/BetterPdf")
   private val sessionDirectory get() = File(root, "session")
   private val partialDirectory get() = File(root, "partial")
+  private val detachedDirectory get() = File(root, "detached")
   private val persistentDirectory get() = File(temp.root, "files/BetterPdf/documents")
 
   @Before
@@ -70,6 +71,7 @@ class DocumentCacheTest {
       sessionDirectory = sessionDirectory,
       persistentDirectory = persistentDirectory,
       partialDirectory = partialDirectory,
+      detachedDirectory = detachedDirectory,
       legacyDirectory = root,
       link = { existing, link -> Files.createLink(link.toPath(), existing.toPath()) },
     )
@@ -82,8 +84,8 @@ class DocumentCacheTest {
     cacheKey: String? = null,
   ) = NativePdfSource(uri, base64 = null, headers = headers, cache = cache, maxAgeMs = maxAgeMs, cacheKey = cacheKey, password = null)
 
-  private fun fetch(source: NativePdfSource, allowStale: Boolean = false) =
-    Recorder().also { it.subscription = cache.fetch(source, allowStale, it) }
+  private fun fetch(source: NativePdfSource, allowStale: Boolean = false, acceptsDetached: Boolean = true) =
+    Recorder().also { it.subscription = cache.fetch(source, allowStale, it, acceptsDetached) }
 
   // region Reuse and freshness
 
@@ -592,6 +594,109 @@ class DocumentCacheTest {
 
   // endregion
 
+  // region clear and remove during a download
+
+  @Test
+  fun `a request after clear does not join a download that started before it`() {
+    val gate = server.hold()
+    val before = fetch(source())
+    server.awaitRequests(1)
+    cache.clear()
+    server.body = pdf("v2")
+    server.etag = "\"v2\""
+    val after = fetch(source())
+    server.awaitRequests(2)
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), before.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), after.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), cache.find(source())!!.file.readBytes())
+  }
+
+  @Test
+  fun `a download that started before clear is delivered but not stored`() {
+    val gate = server.hold()
+    val session = fetch(source())
+    val persistent = fetch(source(cache = PdfCacheMode.PERSISTENT))
+    server.awaitRequests(1)
+    cache.clear()
+    gate.countDown()
+
+    val delivered = session.ready().copy.file
+    assertArrayEquals(pdf("v1"), delivered.readBytes())
+    assertArrayEquals(pdf("v1"), persistent.ready().copy.file.readBytes())
+    assertNull(cache.find(source()))
+    assertEquals(0L, cache.byteSize())
+    assertNull(newCache().find(source()))
+
+    cache.clear()
+    assertFalse(delivered.exists())
+  }
+
+  @Test
+  fun `a revalidation that started before remove fails instead of serving the removed copy`() {
+    fetch(source()).ready()
+    val gate = server.hold()
+    val revalidation = fetch(source(maxAgeMs = 0.0), allowStale = true)
+    server.awaitRequests(2)
+    cache.remove(source())
+    gate.countDown()
+
+    assertEquals(PdfErrorCode.NETWORK_ERROR, revalidation.failure().code)
+    assertNull(cache.find(source()))
+  }
+
+  @Test
+  fun `a request that accepts only stored copies fails when clear detaches its download`() {
+    val gate = server.hold()
+    val viewer = fetch(source(), allowStale = true)
+    val download = fetch(source(), acceptsDetached = false)
+    server.awaitRequests(1)
+    cache.clear()
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), viewer.ready().copy.file.readBytes())
+    val failure = download.failure()
+    assertEquals(PdfErrorCode.NETWORK_ERROR, failure.code)
+    assertEquals("Downloading ${server.url()} failed: the copy was removed meanwhile", failure.message)
+  }
+
+  @Test
+  fun `cancelling the last request for a download detached by clear stops it`() {
+    val gate = server.hold()
+    val recorder = fetch(source())
+    server.awaitRequests(1)
+    cache.clear()
+    recorder.subscription.cancel()
+    gate.countDown()
+    awaitIdle()
+
+    assertFalse(recorder.result.isDone)
+    assertEquals(0, partialDirectory.listFiles()?.size ?: 0)
+    assertEquals(0, detachedDirectory.listFiles()?.size ?: 0)
+  }
+
+  @Test
+  fun `remove detaches the download of its own copy only`() {
+    val gate = server.hold()
+    val removed = fetch(source(server.url("/a.pdf")))
+    val kept = fetch(source(server.url("/b.pdf")))
+    server.awaitRequests(2)
+    cache.remove(source(server.url("/a.pdf")))
+    server.body = pdf("v2")
+    val again = fetch(source(server.url("/a.pdf")))
+    server.awaitRequests(3)
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), removed.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), again.ready().copy.file.readBytes())
+    kept.ready()
+    assertArrayEquals(pdf("v2"), cache.find(source(server.url("/a.pdf")))!!.file.readBytes())
+    assertArrayEquals(pdf("v1"), cache.find(source(server.url("/b.pdf")))!!.file.readBytes())
+  }
+
+  // endregion
+
   // region Keys and storage
 
   @Test
@@ -638,6 +743,7 @@ class DocumentCacheTest {
     assertTrue(cache.contains(File(sessionDirectory, "a.pdf")))
     assertTrue(cache.contains(File(persistentDirectory, "a.pdf")))
     assertTrue(cache.contains(File(partialDirectory, "a.1.part")))
+    assertTrue(cache.contains(File(detachedDirectory, "a.1.pdf")))
     assertTrue(cache.contains(File(sessionDirectory, "sub/a.pdf")))
     assertTrue(cache.contains(File(link, "a.pdf")))
     assertTrue(cache.contains(File(exports, "../cache/BetterPdf/session/a.pdf")))
@@ -760,10 +866,12 @@ class DocumentCacheTest {
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }
           .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
         val ifNoneMatch = headers["if-none-match"]
-        requests += Request(path, headers)
-        gate?.await(5, TimeUnit.SECONDS)
+        // Read when the request arrives, so a held request keeps its answer.
         val forced = status
         val currentEtag = etag
+        val bytes = body
+        requests += Request(path, headers)
+        gate?.await(5, TimeUnit.SECONDS)
         val location = redirects[path]
         val setCookie = setCookies[path]
         val output = client.getOutputStream()
@@ -772,7 +880,6 @@ class DocumentCacheTest {
           location != null -> output.write(head(302, null, 0, location, setCookie))
           currentEtag != null && ifNoneMatch == currentEtag -> output.write(head(304, currentEtag, null, setCookie = setCookie))
           else -> {
-            val bytes = body
             output.write(head(200, currentEtag, bytes.size, setCookie = setCookie))
             output.write(bytes)
           }

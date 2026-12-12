@@ -21,6 +21,8 @@ internal class DocumentCacheStore(
   private val sessionDirectory: File,
   private val persistentDirectory: File,
   private val partialDirectory: File,
+  /** Results of detached downloads; emptied by [clear] and on first use. */
+  private val detachedDirectory: File,
   private val legacyDirectory: File?,
   /** Creates a hard link; throws when the file system cannot. */
   private val link: (existing: File, link: File) -> Unit,
@@ -45,11 +47,18 @@ internal class DocumentCacheStore(
   /**
    * Makes [partial] the copy of [key], replacing any previous one (open
    * descriptors keep reading the old file). A persistent copy replaces the
-   * session one too.
+   * session one too. When [isDetached], [partial] becomes a detached copy
+   * instead, and the store is left as it is.
    */
   @Synchronized
-  fun commit(key: String, partial: File, mode: PdfCacheMode, metadata: CacheMetadata): CachedCopy {
+  fun commit(key: String, partial: File, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: () -> Boolean): CachedCopy {
     prepare()
+    if (isDetached()) {
+      detachedDirectory.mkdirs()
+      val target = File(detachedDirectory, "${partial.nameWithoutExtension}.pdf")
+      if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path} to ${target.path}")
+      return CachedCopy(target, PdfCacheMode.SESSION, metadata, isDetached = true)
+    }
     val directory = directoryFor(mode)
     directory.mkdirs()
     val target = pdfFile(directory, key)
@@ -59,10 +68,11 @@ internal class DocumentCacheStore(
     return CachedCopy(target, mode, metadata)
   }
 
-  /** Records that the server confirmed [copy] unchanged. */
+  /** Records that the server confirmed [copy] unchanged; null when [isDetached], as the copy is gone. */
   @Synchronized
-  fun markValidated(copy: CachedCopy, metadata: CacheMetadata): CachedCopy {
+  fun markValidated(copy: CachedCopy, metadata: CacheMetadata, isDetached: () -> Boolean): CachedCopy? {
     prepare()
+    if (isDetached()) return null
     writeMetadata(copy.file.parentFile!!, copy.file.nameWithoutExtension, metadata)
     return copy.copy(metadata = metadata)
   }
@@ -75,7 +85,7 @@ internal class DocumentCacheStore(
   @Synchronized
   fun promote(copy: CachedCopy): CachedCopy {
     prepare()
-    if (copy.mode == PdfCacheMode.PERSISTENT) return copy
+    if (copy.mode == PdfCacheMode.PERSISTENT || copy.isDetached) return copy
     val key = copy.file.nameWithoutExtension
     persistentDirectory.mkdirs()
     val target = pdfFile(persistentDirectory, key)
@@ -110,12 +120,13 @@ internal class DocumentCacheStore(
     return isCurrent(current.file) && remove(key)
   }
 
-  /** Deletes every copy. Downloads in progress still store their result. */
+  /** Deletes every copy, detached ones too. */
   @Synchronized
   fun clear() {
     prepare()
     sessionDirectory.deleteRecursively()
     persistentDirectory.deleteRecursively()
+    detachedDirectory.deleteRecursively()
   }
 
   /** Bytes of all current copies; a session copy linked to a persistent one counts once. */
@@ -135,7 +146,7 @@ internal class DocumentCacheStore(
    */
   fun contains(file: File): Boolean {
     val canonical = file.canonicalFile
-    return listOf(sessionDirectory, persistentDirectory, partialDirectory).any { canonical.startsWith(it.canonicalFile) }
+    return listOf(sessionDirectory, persistentDirectory, partialDirectory, detachedDirectory).any { canonical.startsWith(it.canonicalFile) }
   }
 
   private fun prepare() {
@@ -143,6 +154,7 @@ internal class DocumentCacheStore(
     isPrepared = true
     sessionDirectory.deleteRecursively()
     partialDirectory.deleteRecursively()
+    detachedDirectory.deleteRecursively()
     legacyDirectory?.listFiles()?.forEach { file ->
       if (file.isFile && LEGACY_FILE.matches(file.name)) file.delete()
     }

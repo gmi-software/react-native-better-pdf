@@ -46,6 +46,7 @@ internal class DocumentCache(
   class Subscriber internal constructor(
     val source: NativePdfSource,
     val allowStale: Boolean,
+    val acceptsDetached: Boolean,
     val listener: Listener,
   ) {
     // Guarded by the cache's lock.
@@ -61,10 +62,11 @@ internal class DocumentCache(
   /**
    * Delivers the copy of the `http(s)://` [source] to [listener]. With
    * [allowStale], an existing copy is delivered (as stale) when the server
-   * cannot be reached to revalidate it.
+   * cannot be reached to revalidate it. Without [acceptsDetached], a copy
+   * that `clear` or `remove` kept out of the store fails instead.
    */
-  fun fetch(source: NativePdfSource, allowStale: Boolean, listener: Listener): Subscription {
-    val subscriber = Subscriber(source, allowStale, listener)
+  fun fetch(source: NativePdfSource, allowStale: Boolean, listener: Listener, acceptsDetached: Boolean = true): Subscription {
+    val subscriber = Subscriber(source, allowStale, acceptsDetached, listener)
     executor.execute { start(subscriber) }
     return Subscription { cancel(subscriber) }
   }
@@ -72,15 +74,29 @@ internal class DocumentCache(
   /** The stored copy of [source], without network access. Blocking. */
   fun find(source: NativePdfSource): CachedCopy? = store.find(source.storeKey())
 
-  /** Blocking; see [DocumentCacheStore.remove]. */
-  fun remove(source: NativePdfSource): Boolean = store.remove(source.storeKey())
+  /**
+   * Blocking; see [DocumentCacheStore.remove]. A download of the copy in
+   * progress is detached: later requests start a new one, and its result
+   * goes only to the requests already waiting for it.
+   */
+  fun remove(source: NativePdfSource): Boolean {
+    val key = source.storeKey()
+    synchronized(lock) { inFlight.remove(key)?.isDetached = true }
+    return store.remove(key)
+  }
 
   /** Removes [copy] unless a newer copy has replaced it. Blocking. */
   fun discard(copy: CachedCopy, isOpened: (File) -> Boolean): Boolean =
     store.remove(copy.file.nameWithoutExtension, isOpened)
 
-  /** Blocking; see [DocumentCacheStore.clear]. */
-  fun clear() = store.clear()
+  /** Blocking; see [DocumentCacheStore.clear]. Detaches every download in progress, as [remove] does. */
+  fun clear() {
+    synchronized(lock) {
+      inFlight.values.forEach { it.isDetached = true }
+      inFlight.clear()
+    }
+    store.clear()
+  }
 
   /** Blocking; see [DocumentCacheStore.byteSize]. */
   fun byteSize(): Long = store.byteSize()
@@ -132,7 +148,10 @@ internal class DocumentCache(
       val download = subscriber.download ?: return
       subscriber.download = null
       download.subscribers -= subscriber
-      if (download.subscribers.isEmpty() && inFlight.remove(download.key, download)) download.cancel()
+      if (download.subscribers.isEmpty()) {
+        inFlight.remove(download.key, download)
+        download.cancel()
+      }
     }
   }
 
@@ -151,9 +170,17 @@ internal class DocumentCache(
     }
     for (subscriber in subscribers) {
       when (outcome) {
-        is DownloadOutcome.Stored -> deliverReady(subscriber, outcome.copy, isStale = false, isDownloaded = outcome.isDownloaded)
+        is DownloadOutcome.Stored -> if (outcome.copy.isDetached && !subscriber.acceptsDetached) {
+          deliverFailure(
+            subscriber,
+            PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading ${subscriber.source.uri.redactedUri()} failed: the copy was removed meanwhile"),
+          )
+        } else {
+          deliverReady(subscriber, outcome.copy, isStale = false, isDownloaded = outcome.isDownloaded)
+        }
         is DownloadOutcome.Failed -> {
-          val stale = if (subscriber.allowStale && outcome.isServerUnreachable) store.find(download.key) else null
+          // A detached download's key may already hold a newer request's copy.
+          val stale = if (subscriber.allowStale && outcome.isServerUnreachable && !download.isDetached) store.find(download.key) else null
           if (stale != null) {
             deliverReady(subscriber, stale, isStale = true, isDownloaded = false)
           } else {
@@ -200,6 +227,7 @@ internal class DocumentCache(
             // can be downloaded again.
             persistentDirectory = File(context.noBackupFilesDir, "BetterPdf/documents"),
             partialDirectory = File(root, "partial"),
+            detachedDirectory = File(root, "detached"),
             legacyDirectory = root,
             link = { existing, link -> Os.link(existing.path, link.path) },
           )

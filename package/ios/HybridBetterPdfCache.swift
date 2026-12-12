@@ -17,7 +17,7 @@ final class HybridBetterPdfCache: HybridBetterPdfCacheSpec {
   ) throws -> Promise<PdfDownloadResult> {
     let promise = Promise<PdfDownloadResult>()
     let throttle = ProgressThrottle()
-    let subscription = DocumentCache.shared.fetch(source: source, allowStale: false, listener: .init(
+    let subscription = DocumentCache.shared.fetch(source: source, allowStale: false, acceptsDetached: false, listener: .init(
       onProgress: { loadedBytes, totalBytes, isComplete in
         guard let onProgress else { return }
         let nowMs = DispatchTime.now().uptimeNanoseconds / 1_000_000
@@ -54,13 +54,13 @@ final class HybridBetterPdfCache: HybridBetterPdfCacheSpec {
 
   func remove(source: NativePdfSource) throws -> Promise<Bool> {
     return Promise.parallel(Self.queue) {
-      DocumentCache.shared.store.remove(key: source.storeKey())
+      DocumentCache.shared.remove(source: source)
     }
   }
 
   func clear() throws -> Promise<Void> {
     return Promise.parallel(Self.queue) {
-      try DocumentCache.shared.store.clear()
+      try DocumentCache.shared.clear()
     }
   }
 

@@ -74,7 +74,8 @@ export const PdfCache = {
    *
    * Unlike `PdfView`, never falls back to an outdated copy: when the server
    * cannot be reached the promise rejects with a {@linkcode PdfDownloadError}
-   * and the existing copy stays stored.
+   * and the existing copy stays stored. It also rejects (`'network-error'`)
+   * when `remove()` or `clear()` deletes the copy during the download.
    *
    * @throws {PdfDownloadError} when the download fails.
    */
@@ -123,7 +124,9 @@ export const PdfCache = {
   /**
    * Deletes the stored copy of `source`, whether session or persistent.
    * Resolves `false` when there was none. A `PdfView` showing the document
-   * keeps showing it; a download in progress still stores its result.
+   * keeps showing it. A download of it in progress is not stored: views
+   * already waiting for it still get its file, `download()` calls waiting
+   * for it reject, and later requests download again.
    *
    * @throws {PdfMethodError} `'invalid-argument'` for an invalid source.
    */
@@ -133,9 +136,9 @@ export const PdfCache = {
 
   /**
    * Deletes every stored copy, session and persistent — e.g. when the user
-   * signs out. Open documents stay on screen; downloads in progress still
-   * store their result (cancel them first). Page images from
-   * `renderPage()` are not affected.
+   * signs out. Open documents stay on screen. Downloads in progress are not
+   * stored, as with `remove()`. Page images from `renderPage()` are not
+   * affected.
    */
   clear(): Promise<void> {
     return withMethodErrors(() => getNativeCache().clear());

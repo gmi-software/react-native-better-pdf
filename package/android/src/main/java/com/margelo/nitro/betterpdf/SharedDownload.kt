@@ -32,6 +32,12 @@ internal class SharedDownload(
   /** Guarded by the [DocumentCache]'s lock. */
   val subscribers = mutableListOf<DocumentCache.Subscriber>()
 
+  /**
+   * Set by the [DocumentCache] when `clear` or `remove` deleted the copy:
+   * new requests no longer join, and the result is not stored.
+   */
+  @Volatile var isDetached = false
+
   private val shownUrl = url.redactedUri()
 
   @Volatile private var cancelled = false
@@ -76,7 +82,12 @@ internal class SharedDownload(
           etag = connection.getHeaderField("ETag") ?: existing.metadata.etag,
           lastModified = connection.getHeaderField("Last-Modified") ?: existing.metadata.lastModified,
         )
-        return DownloadOutcome.Stored(store.markValidated(existing, validated), isDownloaded = false)
+        val copy = store.markValidated(existing, validated) { isDetached }
+          ?: return DownloadOutcome.Failed(
+            PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed: the stored copy was removed meanwhile"),
+            isServerUnreachable = false,
+          )
+        return DownloadOutcome.Stored(copy, isDownloaded = false)
       }
       if (status !in 200..299) {
         val reason = if (status in RedirectPolicy.STATUSES) ": the redirect is not followed" else ""
@@ -103,7 +114,7 @@ internal class SharedDownload(
           isServerUnreachable = false,
         )
       }
-      return DownloadOutcome.Stored(store.commit(key, partial, mode, metadata), isDownloaded = true)
+      return DownloadOutcome.Stored(store.commit(key, partial, mode, metadata) { isDetached }, isDownloaded = true)
     } catch (e: PdfFailure) {
       return DownloadOutcome.Failed(e, isServerUnreachable = false)
     } catch (_: MalformedURLException) {

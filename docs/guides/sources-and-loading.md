@@ -108,13 +108,12 @@ platforms (Android since 1.4; before, it sent none):
 
 The stored copy is identified by the URL and `headers` (or `cacheKey`),
 not by cookies. When another user can sign in on the same device, put the
-user in `cacheKey`, or at sign-out close the PDF screens, abort
-`PdfCache.download` calls still running, and then call `PdfCache.clear()`.
-Otherwise the next user may get the previous user's copy while it is fresh
-enough (by default, a copy is never asked about again) or offline. A
-download still running is shared by every request for the same copy, and
-`clear()` does not stop it: a viewer or `download` call that is still
-waiting keeps it going, and it stores its result.
+user in `cacheKey`, or at sign-out call `PdfCache.clear()` and wait for it
+before the next user signs in. Otherwise the next user may get the previous user's copy while it is fresh enough (by
+default, a copy is never asked about again) or offline. Since 1.4,
+`clear()` also covers downloads still running: a later request never joins
+one, and none of them stores its result. Before 1.4, close the PDF screens
+and abort `PdfCache.download` calls before `clear()`.
 
 ## `content://` URIs on Android
 

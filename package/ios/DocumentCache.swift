@@ -23,14 +23,16 @@ final class DocumentCache {
   final class Subscriber {
     let source: NativePdfSource
     let allowStale: Bool
+    let acceptsDetached: Bool
     let listener: Listener
     // Guarded by the cache's lock.
     fileprivate var isCancelled = false
     fileprivate var download: SharedDownload?
 
-    fileprivate init(source: NativePdfSource, allowStale: Bool, listener: Listener) {
+    fileprivate init(source: NativePdfSource, allowStale: Bool, acceptsDetached: Bool, listener: Listener) {
       self.source = source
       self.allowStale = allowStale
+      self.acceptsDetached = acceptsDetached
       self.listener = listener
     }
   }
@@ -61,11 +63,31 @@ final class DocumentCache {
 
   /// Delivers the copy of the `http(s)://` `source` to `listener`. With
   /// `allowStale`, an existing copy is delivered (as stale) when the server
-  /// cannot be reached to revalidate it.
-  func fetch(source: NativePdfSource, allowStale: Bool, listener: Listener) -> Subscription {
-    let subscriber = Subscriber(source: source, allowStale: allowStale, listener: listener)
+  /// cannot be reached to revalidate it. Without `acceptsDetached`, a copy
+  /// that `clear` or `remove` kept out of the store fails instead.
+  func fetch(source: NativePdfSource, allowStale: Bool, acceptsDetached: Bool = true, listener: Listener) -> Subscription {
+    let subscriber = Subscriber(source: source, allowStale: allowStale, acceptsDetached: acceptsDetached, listener: listener)
     workQueue.async { self.start(subscriber) }
     return Subscription { [weak self] in self?.cancel(subscriber) }
+  }
+
+  /// Deletes the copy of `source`; false when there was none. A download of
+  /// it in progress is detached: later requests start a new one, and its
+  /// result goes only to the requests already waiting for it.
+  func remove(source: NativePdfSource) -> Bool {
+    let key = source.storeKey()
+    lock.withLock { inFlight.removeValue(forKey: key)?.isDetached = true }
+    return store.remove(key: key)
+  }
+
+  /// Deletes every copy, and detaches every download in progress, as
+  /// `remove` does.
+  func clear() throws {
+    lock.withLock {
+      inFlight.values.forEach { $0.isDetached = true }
+      inFlight.removeAll()
+    }
+    try store.clear()
   }
 
   private func start(_ subscriber: Subscriber) {
@@ -116,8 +138,8 @@ final class DocumentCache {
       guard let download = subscriber.download else { return nil }
       subscriber.download = nil
       download.subscribers.removeAll { $0 === subscriber }
-      guard download.subscribers.isEmpty, inFlight[download.key] === download else { return nil }
-      inFlight[download.key] = nil
+      guard download.subscribers.isEmpty else { return nil }
+      if inFlight[download.key] === download { inFlight[download.key] = nil }
       return download
     }
     abandoned?.cancel()
@@ -140,10 +162,16 @@ final class DocumentCache {
     }
     for subscriber in subscribers {
       switch outcome {
+      case .stored(let copy, _) where copy.isDetached && !subscriber.acceptsDetached:
+        deliverFailure(subscriber, PdfLoadFailure(
+          code: .networkError,
+          message: "Downloading \(subscriber.source.uri.redactedUri) failed: the copy was removed meanwhile"
+        ))
       case .stored(let copy, let isDownloaded):
         deliverReady(subscriber, copy, isStale: false, isDownloaded: isDownloaded)
       case .failed(let failure, let isServerUnreachable):
-        if subscriber.allowStale, isServerUnreachable, let stale = store.find(key: download.key) {
+        // A detached download's key may already hold a newer request's copy.
+        if subscriber.allowStale, isServerUnreachable, !download.isDetached, let stale = store.find(key: download.key) {
           deliverReady(subscriber, stale, isStale: true, isDownloaded: false)
         } else {
           deliverFailure(subscriber, failure)

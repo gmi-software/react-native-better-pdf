@@ -83,8 +83,12 @@ await PdfCache.clear();          // e.g. on sign-out
   starts like a PDF. A damaged file is stored and returned as an entry,
   until `PdfView` or `PdfDocument.open` finds it unreadable (see above).
 - Cancelling stops the download unless a `PdfView` is waiting for it too.
-- `remove` and `clear` do not disturb documents on screen and do not stop
-  downloads in progress (those still store their result). Page images from
+- `remove` and `clear` do not disturb documents on screen. Since 1.4, a
+  download of a removed copy that is still running is no longer joined or
+  stored: views already waiting for it still get its file, kept outside the
+  cache until the next `clear` or launch (or `network-error`, when it was
+  revalidating the removed copy); `download` calls waiting for it reject
+  with `network-error`; a later request downloads again. Page images from
   `renderPage` are not affected.
 - Session copies from the previous launch are deleted on first use.
 - There is no list of stored copies (it would mean keeping URLs and
