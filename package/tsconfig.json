@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "include": ["src", "test", "nitrogen/generated/shared/json/*.json"],
+  "exclude": ["test/jest/app"],
   "compilerOptions": {
     "noEmit": true,
     "types": ["bun"],

@@ -1,0 +1,22 @@
+{
+  "name": "better-pdf-jest-mock-app",
+  "private": true,
+  "description": "Runs the Jest mock (react-native-better-pdf/jest) from the packed library under @react-native/jest-preset and jest-expo.",
+  "scripts": {
+    "test": "jest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.86.3",
+    "@react-native/jest-preset": "0.86.3",
+    "@testing-library/react-native": "14.1.0",
+    "expo": "~57.0.31",
+    "jest": "29.7.0",
+    "jest-expo": "~57.0.6",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-nitro-modules": "0.37.2",
+    "test-renderer": "1.2.0",
+    "typescript": "~6.0.3"
+  }
+}

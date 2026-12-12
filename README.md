@@ -133,6 +133,7 @@ export function Reader() {
 | [Page images and documents without a view](docs/guides/page-images-and-documents.md) | Page images, covers and metadata with `PdfDocument` |
 | [Printing](docs/guides/printing.md) | The system print dialog |
 | [Accessibility](docs/guides/accessibility.md) | VoiceOver and TalkBack read each page's text (on Android below 15 without SDK extension 13, its label only) |
+| [Testing with Jest](docs/guides/testing.md) | The Jest mock, load and error events, ref methods |
 | [Compatibility](docs/compatibility.md) | Requirements, tested versions and what each Android version supports |
 | [Migrating from react-native-pdf](docs/migrating-from-react-native-pdf.md) | Every prop, callback and method, what changes silently, and common migrations |
 | [Limitations](docs/limitations.md) | Known platform constraints and what's next |
