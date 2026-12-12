@@ -459,6 +459,8 @@ class PdfDocumentView(context: Context) :
 
   private val gestureDetector = GestureDetector(context, gestureListener)
   private val longPressRearm = LongPressRearm(ViewConfiguration.get(context).scaledTouchSlop)
+  private val ambiguousGestureMultiplier =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ViewConfiguration.get(context).scaledAmbiguousGestureMultiplier else 1f
 
   private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
@@ -1188,6 +1190,13 @@ class PdfDocumentView(context: Context) :
     }
   }
 
+  private fun slopMultiplier(event: MotionEvent): Float =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && event.classification == MotionEvent.CLASSIFICATION_AMBIGUOUS_GESTURE) {
+      ambiguousGestureMultiplier
+    } else {
+      1f
+    }
+
   @SuppressLint("ClickableViewAccessibility") // No click semantics; this is a scroll surface.
   override fun onTouchEvent(event: MotionEvent): Boolean {
     // Before the return below: the document may have gone away, or become a
@@ -1210,7 +1219,7 @@ class PdfDocumentView(context: Context) :
     // A gesture that starts on a selection handle is a handle drag throughout.
     if (textSelection.onTouchEvent(event)) return true
     scaleDetector.onTouchEvent(event)
-    if (event.actionMasked == MotionEvent.ACTION_MOVE && longPressRearm.shouldRearm(event.x, event.y)) {
+    if (event.actionMasked == MotionEvent.ACTION_MOVE && longPressRearm.shouldRearm(event.x, event.y, slopMultiplier(event))) {
       val down = MotionEvent.obtain(event.eventTime, event.eventTime, MotionEvent.ACTION_DOWN, longPressRearm.downX, longPressRearm.downY, event.metaState)
       down.source = event.source
       gestureDetector.onTouchEvent(down)

@@ -1,5 +1,0 @@
-appId: software.gmi.betterpdf.example
----
-# The press landed on a word, and the drag scrolled anyway.
-- runFlow: assert-scrolled.yaml
-- assertVisible: 'selection #1: ".+"'

@@ -32,6 +32,14 @@ class LongPressRearmTest {
   }
 
   @Test
+  fun `an ambiguous move needs the detector's raised slop`() {
+    rearm.longPressed()
+    assertFalse(rearm.shouldRearm(530f, 1000f, slopMultiplier = 2f))
+    assertFalse(rearm.shouldRearm(540f, 1000f, slopMultiplier = 2f))
+    assertTrue(rearm.shouldRearm(541f, 1000f, slopMultiplier = 2f))
+  }
+
+  @Test
   fun `the next gesture starts without a long press`() {
     rearm.longPressed()
     rearm.down(100f, 100f)
