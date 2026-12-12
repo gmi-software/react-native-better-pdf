@@ -24,6 +24,8 @@ export const FIXTURES = [
   'single-page',
   'links',
   'links-all',
+  'link-destinations',
+  'link-destinations-encrypted',
   'outline',
   'outline-compressed',
   'outline-large',

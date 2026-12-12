@@ -56,7 +56,8 @@ For an overview of what each platform supports, see the
   - Links work on every Android version, in every form (read from the
     file). In password-protected documents they come from `PdfRenderer`
     instead: Android 15+ (or 12–14 with SDK extension 13), and of the
-    internal links only GoTo actions with an XYZ destination; other links
+    internal links only GoTo actions with an XYZ destination (followed to
+    its point, which is off on rotated or cropped pages); other links
     there behave like the rest of the page and are reported through
     `onPageTap`.
   - `PdfRenderer` renders one page at a time per *process*, so several

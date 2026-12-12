@@ -24,6 +24,14 @@ class PdfPageGeometry(val number: Int, val box: FloatArray, val quarterTurns: In
     }
   }
 
+  /** [topLeft] of a point that may lack either coordinate; a quarter turn swaps which displayed axis is missing. */
+  fun topLeftOrNull(x: Float?, y: Float?): Pair<Float?, Float?> {
+    val (left, top) = topLeft(x ?: box[0], y ?: box[3])
+    val turned = quarterTurns % 2 == 1
+    return (if (turned) left.takeIf { y != null } else left.takeIf { x != null }) to
+      (if (turned) top.takeIf { x != null } else top.takeIf { y != null })
+  }
+
   /** `[left, top, right, bottom]` from the displayed page's top-left corner, of a page-space rectangle. */
   fun topLeftRect(rect: FloatArray): FloatArray {
     val (x1, y1) = topLeft(rect[0], rect[3])

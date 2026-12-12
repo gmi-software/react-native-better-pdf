@@ -900,11 +900,34 @@ class PdfDocumentView(context: Context) :
       null
     }
     when {
-      link is PageLink.Goto -> goToPage(link.page, animated = true)
+      link is PageLink.Goto -> followLink(link)
       link is PageLink.Url -> listener?.onLinkPressed(link.url)
       widget != null -> listener?.onFormWidgetTapped(point.page, widget)
       else -> listener?.onPageTapped(point)
     }
+  }
+
+  /** Like [goToViewport] at the current zoom, animated; a missing coordinate keeps the offset across, or starts the page along. */
+  private fun followLink(link: PageLink.Goto) {
+    val layout = layout ?: return
+    val page = link.page
+    if (link.x == null && link.y == null || page !in 0 until layout.pageCount) return goToPage(page, animated = true)
+    val point = layout.clampToPage(PagePoint(page, link.x ?: 0f, link.y ?: 0f))
+    readingPage = page
+    motion.beforeScroll()
+    if (isSinglePage) shownPage = page
+    if (isHorizontal) {
+      setOffsets(offsetX, link.y?.let { layout.contentY(point) * scale } ?: offsetY)
+    } else {
+      setOffsets(link.x?.let { layout.contentX(point) * scale } ?: offsetX, offsetY)
+    }
+    var target = when {
+      (if (isHorizontal) link.x else link.y) == null -> layout.slotStart(page)
+      isHorizontal -> layout.contentX(point)
+      else -> layout.contentY(point)
+    }
+    if (isPaged && !isZoomedIn) target = target.coerceIn(pageScrollStart(page), pageScrollEnd(page))
+    scrollToMain(target, animated = !isSinglePage)
   }
 
   /** Scrolls so unzoomed main-axis [contentPosition] starts the area between the clearances. */

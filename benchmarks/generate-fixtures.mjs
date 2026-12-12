@@ -898,6 +898,12 @@ const FIXTURES = {
   // lower-left = GoTo a string of the /Dests name tree (to page 4),
   // upper-right = a JavaScript action (a page tap), lower-right = plain.
   'links-all': () => linksAllDocument(),
+  // Every destination form with a position (ISO 32000-1 §12.3.2.2), to the
+  // middle of a page; see PdfLinkReaderTest and e2e viewer-links.
+  'link-destinations': () => linkDestinationsDocument(),
+  // The same through PdfRenderer on Android (the parser does not decrypt);
+  // password "secret".
+  'link-destinations-encrypted': () => linkDestinationsDocument({ password: 'secret' }),
 
   'page-boxes': () => pageBoxesDocument(),
   // Same pages: the parser's object-stream path, and the renderer fallback
@@ -1154,6 +1160,92 @@ function linksAllDocument() {
       `/Dests << /chapter2 [${r[1]} 0 R /FitH 842] >> ` +
       // Name-tree keys sorted; values an array or a dictionary with /D.
       `/Names << /Dests << /Names [(appendix) [${r[3]} 0 R /XYZ 0 842 0] (intro) << /D [${r[2]} 0 R /Fit] >>] >> >>`,
+  });
+}
+
+function linkDestinationsDocument(options = {}) {
+  const link = (rect, rest) => `<< /Type /Annot /Subtype /Link /Rect [${rect}] /Border [0 0 0] ${rest} >>`;
+  const label = (x, y, size, text) => `BT /F1 ${size} Tf ${x} ${y} Td (${text}) Tj ET`;
+  // Pages 3 to 5 are the targets: 3 plain, 4 rotated, 5 with a crop box.
+  const rows = [
+    { dest: (r) => `[${r[2]} 0 R /XYZ 100 null 0]`, text: 'XYZ 100 null: page 3, left 100' },
+    { dest: (r) => `[${r[2]} 0 R /FitB]`, text: 'FitB: page 3 top' },
+    { dest: (r) => `[${r[2]} 0 R /FitBH 400]`, text: 'FitBH 400: page 3 at 442' },
+    { dest: (r) => `[${r[2]} 0 R /FitV 200]`, text: 'FitV 200: page 3, left 200' },
+    { dest: (r) => `[${r[2]} 0 R /FitBV 200]`, text: 'FitBV 200: page 3, left 200' },
+    { action: (r) => `[${r[2]} 0 R /FitR 150 300 450 600]`, text: 'FitR: page 3 at 150, 242' },
+    { action: (r) => `[${r[3]} 0 R /XYZ 100 500 0]`, text: 'XYZ, rotated page 4: 500, 100' },
+    { dest: (r) => `[${r[3]} 0 R /FitH 400]`, text: 'FitH, rotated page 4: left 400' },
+    { action: (r) => `[${r[4]} 0 R /XYZ 100 500 0]`, text: 'XYZ, crop box page 5: 50, 242' },
+    { dest: (r) => `[${r[2]} 0 R /XYZ 0 2000 0]`, text: 'XYZ above page 3: its top' },
+    { dest: () => '/corners', text: 'Catalog name, FitR corners swapped' },
+    { dest: (r) => `[${r[2]} 0 R /XYZ]`, text: 'XYZ without numbers: page 3 top' },
+    { action: (r) => `[${r[2]} 0 R /XYZ 100 500 2]`, text: 'XYZ zoom 2: page 3 at 342' },
+  ].map((row, index) => ({ ...row, y: 780 - index * 55 }));
+  const rule = (y, text) => `0.8 0 0 RG 1 w 0 ${y} m 595 ${y} l S 0.8 0 0 rg ${label(460, y + 4, 12, text)}`;
+  return buildDocument({
+    ...options,
+    pageCount: 7,
+    pageBoxes: (i) =>
+      ({
+        3: '/MediaBox [0 0 595 842] /Rotate 90',
+        4: '/MediaBox [0 0 595 842] /CropBox [50 100 545 742]',
+      })[i],
+    pageContent: (i) => {
+      switch (i) {
+        case 0:
+          // Laid out like `links`, for e2e: four areas, all to page 3.
+          return {
+            content: [
+              '0.85 0.92 1 rg 0 421 357 421 re f',
+              '0.9 1 0.9 rg 0 0 357 421 re f',
+              '1 0.92 0.85 rg 357 421 238 421 re f',
+              '0 g',
+              label(30, 620, 16, 'XYZ 100 500: page 3 at 342'),
+              label(30, 200, 16, 'FitH 300: page 3 at 542'),
+              label(370, 620, 12, 'Name: page 3 at 242'),
+              label(370, 200, 12, 'Fit: page 3 top'),
+            ].join('\n'),
+            annotations: (r) => [
+              link('0 421 357 842', `/A << /S /GoTo /D [${r[2]} 0 R /XYZ 100 500 0] >>`),
+              link('0 0 357 421', `/Dest [${r[2]} 0 R /FitH 300]`),
+              link('357 421 595 842', '/Dest (middle)'),
+              link('357 0 595 421', `/Dest [${r[2]} 0 R /Fit]`),
+            ],
+          };
+        case 1:
+          return {
+            content: rows.map((row) => label(44, row.y + 14, 12, row.text)).join('\n'),
+            annotations: (r) =>
+              rows.map((row) =>
+                link(
+                  `40 ${row.y} 400 ${row.y + 40}`,
+                  row.action ? `/A << /S /GoTo /D ${row.action(r)} >>` : `/Dest ${row.dest(r)}`,
+                ),
+              ),
+          };
+        case 2:
+          // Lines at the destinations, labelled from the top as displayed.
+          return {
+            content: [
+              label(40, 800, 14, 'Page 3: destinations'),
+              rule(600, 'top 242'),
+              rule(500, 'top 342'),
+              rule(400, 'top 442'),
+              rule(300, 'top 542'),
+            ].join('\n'),
+          };
+        case 3:
+          return { content: [label(100, 500, 14, 'Page 4, rotated: XYZ 100 500 here'), rule(400, 'FitH 400')].join('\n') };
+        case 4:
+          return { content: [label(100, 500, 14, 'Page 5, crop box: XYZ 100 500 here')].join('\n') };
+        default:
+          return { content: textPage(i, { fontSize: 10 }) };
+      }
+    },
+    catalogEntries: (_, r) =>
+      `/Dests << /corners << /D [${r[2]} 0 R /FitR 450 600 150 300] >> >> ` +
+      `/Names << /Dests << /Names [(middle) [${r[2]} 0 R /XYZ null 600 null]] >> >>`,
   });
 }
 
