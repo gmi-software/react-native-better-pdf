@@ -12,6 +12,8 @@ export const SCROLL_WINDOW_MS = 10_000;
 export interface PageJump {
   target: number;
   latencyMs: number | null;
+  /** `goToPage` → the target page's first pixels (Better PDF on Android); null if not tracked or not within 5 s. */
+  pixelsMs: number | null;
 }
 
 export interface BenchResult {
@@ -33,6 +35,10 @@ export interface BenchResult {
   /** Viewer → JS callbacks received during the scroll window (page changes). */
   jsCallbacksDuringScroll: number;
   nativeStats: PdfViewStats | null;
+  /** Read as the scroll window starts, to tell the window's counts from the jumps'. */
+  nativeStatsAtScrollStart: PdfViewStats | null;
+  /** Read as the scroll window ends; `nativeStats` may be read later, once pages settle. */
+  nativeStatsAtScrollEnd: PdfViewStats | null;
   error: string | null;
 }
 
@@ -49,11 +55,27 @@ export interface ScenarioHooks {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The time to pixels of the jump after `jumpsBefore` timed jumps. */
+async function jumpPixelsMs(
+  hooks: ScenarioHooks,
+  jumpsBefore: number,
+  timeoutMs: number,
+): Promise<number | null> {
+  if (jumpsBefore < 0) return null;
+  const deadline = performance.now() + timeoutMs;
+  for (;;) {
+    const stats = hooks.viewer()?.getStats();
+    if (stats && stats.pageJumps > jumpsBefore) return stats.lastPageJumpMs;
+    if (performance.now() > deadline) return null;
+    await sleep(16);
+  }
+}
+
 /**
  * The scenario, identical for both libraries:
  * 1. load → time to load event
  * 2. idle 1.5 s → JS activity with a static document
- * 3. five non-animated page jumps → latency until the page-change event
+ * 3. five non-animated page jumps → latency until the page-change event, and until the page's pixels
  * 4. zoom to 2.5x and back → JS activity during zoom
  * 5. window for host-driven swipes (10 s, or the soak duration) → JS activity while scrolling,
  *    at `zoom` (1 unless a variant asks for another)
@@ -80,14 +102,17 @@ export async function runScenario(
   monitor.begin();
   for (const fraction of [0.5, 0.9, 0.1, 0.75, 0.25]) {
     const target = Math.min(pageCount - 1, Math.floor(pageCount * fraction));
+    const jumpsBefore = hooks.viewer()?.getStats()?.pageJumps ?? -1;
     const started = performance.now();
     hooks.viewer()?.goToPage(target);
     const reached = await hooks.waitForPage(target, 5000);
+    const latencyMs = reached ? Math.round(performance.now() - started) : null;
+    await sleep(700);
     jumps.push({
       target,
-      latencyMs: reached ? Math.round(performance.now() - started) : null,
+      latencyMs,
+      pixelsMs: await jumpPixelsMs(hooks, jumpsBefore, 5000),
     });
-    await sleep(700);
   }
   const jumpStats = monitor.end();
 
@@ -106,11 +131,13 @@ export async function runScenario(
     await sleep(1000);
   }
 
+  const nativeStatsAtScrollStart = hooks.viewer()?.getStats() ?? null;
   hooks.log(`${LOG_PREFIX}_SCROLL_START ${scrollWindowMs}`);
   const callbacksBefore = hooks.callbackCount();
   monitor.begin();
   await sleep(scrollWindowMs);
   const scroll = monitor.end();
+  const nativeStatsAtScrollEnd = hooks.viewer()?.getStats() ?? null;
   const jsCallbacksDuringScroll = hooks.callbackCount() - callbacksBefore;
   hooks.log(`${LOG_PREFIX}_SCROLL_END`);
   // Zoomed out, dozens of pages are still rendering when the swipes stop:
@@ -128,6 +155,8 @@ export async function runScenario(
     js: { idle, jumps: jumpStats, zoom: zoomFrames, scroll },
     jsCallbacksDuringScroll,
     nativeStats: hooks.viewer()?.getStats() ?? null,
+    nativeStatsAtScrollStart,
+    nativeStatsAtScrollEnd,
     error: null,
   };
 }

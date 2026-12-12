@@ -41,4 +41,24 @@ export interface PdfViewStats {
   rendersCancelled: number;
   /** Mean wall time of a native page render in milliseconds, -1 if not tracked. */
   meanRenderMs: number;
+  /**
+   * Times a visible page was drawn blank because none of its pixels were
+   * ready, counted when it first is (Android); -1 on iOS. Unlike
+   * `cacheMisses`, a page drawn from a low-resolution copy is not blank.
+   */
+  placeholderPages: number;
+  /**
+   * Milliseconds those pages were on screen blank: until they showed pixels
+   * of any resolution or left the screen, up to now for pages still blank
+   * (Android); -1 on iOS.
+   */
+  placeholderMs: number;
+  /** `goToPage` calls whose page has shown pixels since (Android); -1 on iOS. */
+  pageJumps: number;
+  /**
+   * Milliseconds from the latest of those `goToPage` calls until its page
+   * showed pixels of any resolution (Android); -1 before the first, and on
+   * iOS. A newer call replaces one still waiting.
+   */
+  lastPageJumpMs: number;
 }

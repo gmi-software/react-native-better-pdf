@@ -85,6 +85,25 @@ class MemoryBudgetsTest {
     assertTrue(caps.poolBytes <= MB * 16 / 3)
   }
 
+  @Test
+  fun `low-res copies hold twice the cache's colour pages in an eighth of its bytes`() {
+    val page = bytes(1080, 1528)
+    val cache = 12 * page
+    val cap = MemoryBudgets.lowResCopies(cache)
+    assertEquals(cache / 8, cap)
+    assertTrue(cap / bytes(1080 / 4, 1528 / 4) >= 2 * 12)
+  }
+
+  @Test
+  fun `no cache budget, no low-res copies`() {
+    assertEquals(0L, MemoryBudgets.lowResCopies(0L))
+  }
+
+  @Test
+  fun `no low-res copies while bitmaps are on the Java heap`() {
+    assertEquals(0L, MemoryBudgets.lowResCopies(MB * 40, bitmapsOnJavaHeap = true))
+  }
+
   private fun bytes(width: Int, height: Int): Long = width.toLong() * height * 4
 
   private companion object {

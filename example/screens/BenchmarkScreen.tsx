@@ -117,6 +117,8 @@ export function BenchmarkScreen({ autoRun }: { autoRun: BenchRequest | null }) {
         },
         jsCallbacksDuringScroll: 0,
         nativeStats: null,
+        nativeStatsAtScrollStart: null,
+        nativeStatsAtScrollEnd: null,
         error: String(error),
       };
     }

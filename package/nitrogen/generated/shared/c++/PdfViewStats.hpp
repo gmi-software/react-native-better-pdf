@@ -49,10 +49,14 @@ namespace margelo::nitro::betterpdf {
     double pagesRendered     SWIFT_PRIVATE;
     double rendersCancelled     SWIFT_PRIVATE;
     double meanRenderMs     SWIFT_PRIVATE;
+    double placeholderPages     SWIFT_PRIVATE;
+    double placeholderMs     SWIFT_PRIVATE;
+    double pageJumps     SWIFT_PRIVATE;
+    double lastPageJumpMs     SWIFT_PRIVATE;
 
   public:
     PdfViewStats() = default;
-    explicit PdfViewStats(double pageCount, double residentPages, double cacheBytes, double cacheBudgetBytes, double cacheHits, double cacheMisses, double bitmapAllocations, double pagesRendered, double rendersCancelled, double meanRenderMs): pageCount(pageCount), residentPages(residentPages), cacheBytes(cacheBytes), cacheBudgetBytes(cacheBudgetBytes), cacheHits(cacheHits), cacheMisses(cacheMisses), bitmapAllocations(bitmapAllocations), pagesRendered(pagesRendered), rendersCancelled(rendersCancelled), meanRenderMs(meanRenderMs) {}
+    explicit PdfViewStats(double pageCount, double residentPages, double cacheBytes, double cacheBudgetBytes, double cacheHits, double cacheMisses, double bitmapAllocations, double pagesRendered, double rendersCancelled, double meanRenderMs, double placeholderPages, double placeholderMs, double pageJumps, double lastPageJumpMs): pageCount(pageCount), residentPages(residentPages), cacheBytes(cacheBytes), cacheBudgetBytes(cacheBudgetBytes), cacheHits(cacheHits), cacheMisses(cacheMisses), bitmapAllocations(bitmapAllocations), pagesRendered(pagesRendered), rendersCancelled(rendersCancelled), meanRenderMs(meanRenderMs), placeholderPages(placeholderPages), placeholderMs(placeholderMs), pageJumps(pageJumps), lastPageJumpMs(lastPageJumpMs) {}
 
   public:
     friend bool operator==(const PdfViewStats& lhs, const PdfViewStats& rhs) = default;
@@ -77,7 +81,11 @@ namespace margelo::nitro {
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bitmapAllocations"))),
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "pagesRendered"))),
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "rendersCancelled"))),
-        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "meanRenderMs")))
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "meanRenderMs"))),
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "placeholderPages"))),
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "placeholderMs"))),
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "pageJumps"))),
+        JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "lastPageJumpMs")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::betterpdf::PdfViewStats& arg) {
@@ -92,6 +100,10 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "pagesRendered"), JSIConverter<double>::toJSI(runtime, arg.pagesRendered));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "rendersCancelled"), JSIConverter<double>::toJSI(runtime, arg.rendersCancelled));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "meanRenderMs"), JSIConverter<double>::toJSI(runtime, arg.meanRenderMs));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "placeholderPages"), JSIConverter<double>::toJSI(runtime, arg.placeholderPages));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "placeholderMs"), JSIConverter<double>::toJSI(runtime, arg.placeholderMs));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "pageJumps"), JSIConverter<double>::toJSI(runtime, arg.pageJumps));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "lastPageJumpMs"), JSIConverter<double>::toJSI(runtime, arg.lastPageJumpMs));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -112,6 +124,10 @@ namespace margelo::nitro {
       if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "pagesRendered")))) return false;
       if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "rendersCancelled")))) return false;
       if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "meanRenderMs")))) return false;
+      if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "placeholderPages")))) return false;
+      if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "placeholderMs")))) return false;
+      if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "pageJumps")))) return false;
+      if (!JSIConverter<double>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "lastPageJumpMs")))) return false;
       return true;
     }
   };

@@ -57,6 +57,8 @@ Scenario, per run (fresh mount, app cold-started by the host driver):
 | --- | --- | --- |
 | Time to load | JS: mount → load event | Not "first pixel". Better PDF emits `onLoad` once the document is open (Android: after page 0's size, before the first render; iOS: after `PDFDocument` parsing). react-native-pdf emits after its own load. |
 | Page jump | JS: `goToPage`/`setPage` → matching page-change event | Measures navigation + event delivery, **not** time until the target page's pixels are on screen. On iOS PDFKit posts the page-change notification synchronously inside `go(to:)`. |
+| Jump to pixels | Android, Better PDF: `getStats().lastPageJumpMs`, from the `goToPage` call (native side, JS thread) to the first frame that draws the target page from a bitmap of any resolution | Not tracked for react-native-pdf or on iOS. Read after the 0.7 s dwell, or up to 5 s later |
+| Blank pages / blank page time while scrolling | Android, Better PDF: change of `getStats().placeholderPages` / `placeholderMs` over the scroll window | A page counts from the first frame that draws it blank until a frame draws it with pixels (a low-resolution copy counts) or no longer draws it. `cacheMisses` counts pages whose base bitmap was missing, so it does not fall when copies cover them |
 | JS dropped frames | `requestAnimationFrame` intervals > 1.5× median | Measures JS-thread availability, not UI smoothness |
 | JS thread CPU | Android: `/proc/<pid>/task/<tid>/stat` of `mqt_v_js`/`mqt_js` during the scroll window | percent of one core |
 | Total / render-thread CPU | same source, all threads / `BetterPdf-render` | |
@@ -193,7 +195,10 @@ libraries in one session (2026-10-18, results §22):
 | large (500 p) | 47 / 417 ms | 592 / 1202 ms | 104.2 / 549.6 MB | 104.8 / 564.1 MB | 28.5 / 110.9% |
 | extreme (1000 p) | 56 / 622 ms | — | 142.1 / 897.9 MB | — | 33.8 / 110.7% |
 
-Page jumps: 0 ms vs 34–50 ms to the page-change event. JS-thread CPU
+Page jumps: 0 ms vs 34–50 ms to the page-change event; to the target
+page's first pixels Better PDF takes 100 ms (50–226, 15 jumps; results §23).
+In a 5-minute soak 0.1% of the pages coming into view are drawn blank
+(results §23, emulator; react-native-pdf not measured). JS-thread CPU
 while scrolling is equal (under 1%) and so is the number of JS callbacks.
 Janky-frame percentages on this emulator image say nothing about either
 library (results §13); they need a device. With its default
