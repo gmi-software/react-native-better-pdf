@@ -30,17 +30,12 @@ internal class LongPressRearm(private val touchSlop: Int) {
     isLongPressed = false
   }
 
-  /**
-   * True once per long press, for the move that should be preceded by a down
-   * at [downX], [downY]. [slopMultiplier]: the detector's ambiguous-gesture
-   * multiplier when the move is classified ambiguous; it raises its slop by it.
-   */
-  fun shouldRearm(x: Float, y: Float, slopMultiplier: Float = 1f): Boolean {
+  /** True once per long press, for the move that should be preceded by a down at [downX], [downY]. */
+  fun shouldRearm(x: Float, y: Float): Boolean {
     if (!isLongPressed) return false
     val dx = (x - downX).toInt()
     val dy = (y - downY).toInt()
-    val slopSquare = (touchSlop * touchSlop * (slopMultiplier * slopMultiplier)).toInt()
-    if (dx * dx + dy * dy <= slopSquare) return false
+    if (dx * dx + dy * dy <= touchSlop * touchSlop) return false
     isLongPressed = false
     return true
   }
