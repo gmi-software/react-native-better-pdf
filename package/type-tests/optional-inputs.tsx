@@ -131,6 +131,7 @@ export async function calls() {
   await PdfCache.download(uriSource, { signal, onProgress: undefined });
   ref.goToPage(1, { animated: config.animated });
   ref.zoomTo(2, { animated: config.animated });
+  ref.reload();
   await ref.renderPage(0, { width: 300, format: config.format });
   await ref.print({ jobName: config.jobName });
   await ref.exportDocument({ filePath: config.exportPath });

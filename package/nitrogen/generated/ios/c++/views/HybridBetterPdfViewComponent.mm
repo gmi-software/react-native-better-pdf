@@ -242,6 +242,12 @@ using namespace margelo::nitro::betterpdf::views;
           : !newViewProps.searchCurrentHighlightColor.hasSameValue(oldViewProps->searchCurrentHighlightColor)) {
       swiftPart.setSearchCurrentHighlightColor(newViewProps.searchCurrentHighlightColor.get());
     }
+    // onLoadStart: optional
+    if (oldViewProps == nullptr
+          ? newViewProps.onLoadStart.isProvided()
+          : !newViewProps.onLoadStart.hasSameValue(oldViewProps->onLoadStart)) {
+      swiftPart.setOnLoadStart(newViewProps.onLoadStart.get());
+    }
     // onLoad: optional
     if (oldViewProps == nullptr
           ? newViewProps.onLoad.isProvided()

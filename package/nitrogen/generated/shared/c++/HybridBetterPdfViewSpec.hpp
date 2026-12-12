@@ -80,8 +80,8 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "NativeContentInset.hpp"
 #include <string>
 #include "PdfOverlayPlacement.hpp"
-#include "PdfLoadEvent.hpp"
 #include <functional>
+#include "PdfLoadEvent.hpp"
 #include "PdfLoadProgressEvent.hpp"
 #include "PdfError.hpp"
 #include "PdfPageChangeEvent.hpp"
@@ -179,6 +179,8 @@ namespace margelo::nitro::betterpdf {
       virtual void setSearchHighlightColor(std::optional<double> searchHighlightColor) = 0;
       virtual std::optional<double> getSearchCurrentHighlightColor() = 0;
       virtual void setSearchCurrentHighlightColor(std::optional<double> searchCurrentHighlightColor) = 0;
+      virtual std::optional<std::function<void()>> getOnLoadStart() = 0;
+      virtual void setOnLoadStart(const std::optional<std::function<void()>>& onLoadStart) = 0;
       virtual std::optional<std::function<void(const PdfLoadEvent& /* event */)>> getOnLoad() = 0;
       virtual void setOnLoad(const std::optional<std::function<void(const PdfLoadEvent& /* event */)>>& onLoad) = 0;
       virtual std::optional<std::function<void(const PdfLoadProgressEvent& /* event */)>> getOnLoadProgress() = 0;
@@ -219,6 +221,7 @@ namespace margelo::nitro::betterpdf {
       virtual void searchNext() = 0;
       virtual void searchPrevious() = 0;
       virtual void clearSearch() = 0;
+      virtual void reload() = 0;
 
     protected:
       // Hybrid Setup

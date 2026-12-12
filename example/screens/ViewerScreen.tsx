@@ -246,6 +246,14 @@ export function ViewerScreen() {
     setAttempt((current) => current + 1);
   };
 
+  const retry = () => {
+    if (state.kind !== 'failed' || state.source == null) return;
+    setProgress(null);
+    setState({ kind: 'loading', source: state.source });
+    // The same source again: only reload() can retry it.
+    ref.current?.reload();
+  };
+
   const source =
     state.kind === 'loading' ||
     state.kind === 'loaded' ||
@@ -685,6 +693,12 @@ export function ViewerScreen() {
                       {error.nativeDescription}
                     </Text>
                   )}
+                  {error.code !== 'password-required' &&
+                    error.code !== 'invalid-password' && (
+                      <View style={styles.passwordRow}>
+                        <Button title="Retry" onPress={retry} />
+                      </View>
+                    )}
                   {(error.code === 'password-required' ||
                     error.code === 'invalid-password') && (
                     <View style={styles.passwordRow}>

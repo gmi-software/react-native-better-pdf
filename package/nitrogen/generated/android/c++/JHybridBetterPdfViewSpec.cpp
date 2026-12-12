@@ -98,10 +98,11 @@ namespace margelo::nitro::betterpdf { struct NativePdfFormValue; }
 #include "JNativeContentInset.hpp"
 #include "PdfOverlayPlacement.hpp"
 #include "JPdfOverlayPlacement.hpp"
-#include "PdfLoadEvent.hpp"
 #include <functional>
-#include "JFunc_void_PdfLoadEvent.hpp"
+#include "JFunc_void.hpp"
 #include <NitroModules/JNICallable.hpp>
+#include "PdfLoadEvent.hpp"
+#include "JFunc_void_PdfLoadEvent.hpp"
 #include "JPdfLoadEvent.hpp"
 #include "PdfLoadedSource.hpp"
 #include "JPdfLoadedSource.hpp"
@@ -448,6 +449,23 @@ namespace margelo::nitro::betterpdf {
   void JHybridBetterPdfViewSpec::setSearchCurrentHighlightColor(std::optional<double> searchCurrentHighlightColor) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JDouble> /* searchCurrentHighlightColor */)>("setSearchCurrentHighlightColor");
     method(_javaPart, searchCurrentHighlightColor.has_value() ? jni::JDouble::valueOf(searchCurrentHighlightColor.value()) : nullptr);
+  }
+  std::optional<std::function<void()>> JHybridBetterPdfViewSpec::getOnLoadStart() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFunc_void::javaobject>()>("getOnLoadStart_cxx");
+    auto __result = method(_javaPart);
+    return __result != nullptr ? std::make_optional([&]() -> std::function<void()> {
+      if (__result->isInstanceOf(JFunc_void_cxx::javaClassStatic())) [[likely]] {
+        auto downcast = jni::static_ref_cast<JFunc_void_cxx::javaobject>(__result);
+        return downcast->cthis()->getFunction();
+      } else {
+        auto __resultRef = jni::make_global(__result);
+        return JNICallable<JFunc_void, void()>(std::move(__resultRef));
+      }
+    }()) : std::nullopt;
+  }
+  void JHybridBetterPdfViewSpec::setOnLoadStart(const std::optional<std::function<void()>>& onLoadStart) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JFunc_void::javaobject> /* onLoadStart */)>("setOnLoadStart_cxx");
+    method(_javaPart, onLoadStart.has_value() ? JFunc_void_cxx::fromCpp(onLoadStart.value()) : nullptr);
   }
   std::optional<std::function<void(const PdfLoadEvent& /* event */)>> JHybridBetterPdfViewSpec::getOnLoad() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JFunc_void_PdfLoadEvent::javaobject>()>("getOnLoad_cxx");
@@ -816,6 +834,10 @@ namespace margelo::nitro::betterpdf {
   }
   void JHybridBetterPdfViewSpec::clearSearch() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("clearSearch");
+    method(_javaPart);
+  }
+  void JHybridBetterPdfViewSpec::reload() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("reload");
     method(_javaPart);
   }
 

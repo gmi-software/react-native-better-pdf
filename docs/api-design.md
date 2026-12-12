@@ -249,6 +249,7 @@ Navigation after load is imperative (`goToPage`).
 | `getStats()`                              | Diagnostics (cache bytes, hits, renders). Synchronous, cheap. |
 | `getOutline()`                            | `Promise<PdfOutlineItem[]>`; see "Outline". |
 | `search(query)` / `searchNext()` / `searchPrevious()` / `clearSearch()` | See "Search". |
+| `reload()`                                | Loads the current sources again; see "Reloading". |
 
 `resetZoom()` was dropped: it is `zoomTo(1)` (or `zoomTo(minScale)`), and
 one fewer method keeps the surface small.
@@ -2102,6 +2103,42 @@ every gesture to the list.
   the full suites pass on iOS and Android (35 flows each, the stress flows
   included), and so do the three Android 14 flows and `viewer-links`
   there.
+
+## Reloading
+
+```ts
+ref.reload(): void;
+```
+
+- **Why `reload()`.** An equal `source` keeps its identity in the wrapper,
+  Nitro sends nothing for an unchanged prop, and native code reloads only
+  when the sources differ by the same-source rule. A Retry button after a
+  failed load had no way to load the same source again except a new `key`,
+  which remounts the native view. `reload()` runs the private load both
+  platforms already use for a changed `sources` prop, on the main thread
+  like the other void methods: the current sources with their cache
+  options, positioned from `initialPosition`. It replaces a load in
+  progress, and is ignored without a source (an empty list included) and
+  after the view is dropped (a load would pin a cached copy, or keep an
+  Android session open, that nothing releases).
+- **Development warnings.** `goToPage`, `zoomTo`, `goToViewport` and
+  `search` are ignored natively before `onLoad`. In development the wrapper
+  subscribes to `onLoad` (as it does to `onError`) and to an internal
+  `onLoadStart` view event, sent once per load attempt from the path that
+  starts the load, to know whether the current sources have loaded, and
+  warns once per method and view. The event is not a public prop. The flag
+  is set before the app's `onLoad` handler runs, so calls from that
+  handler do not warn, and cleared by the load start, `reload()` and an
+  unmounted native view. A source change is only seen at its load start,
+  so a call in between does not warn: the warning never fires for a call
+  that works. `search('')` clears and never warns. Release builds
+  subscribe to neither event for this and do no extra work.
+- **Tests.** Bun tests cover the method and the warnings (development
+  only, once per method and view, not after `onLoad` or from its handler,
+  again after `reload()` or a load start, no subscription in release).
+  The e2e flow `viewer-offline` opens a document while the server is
+  offline, gets `network-error`, and loads the same source with `reload()`
+  once the server is back.
 
 ## Open questions
 

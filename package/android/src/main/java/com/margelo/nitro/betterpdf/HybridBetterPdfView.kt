@@ -65,6 +65,7 @@ class HybridBetterPdfView(
   private var needsReload = false
   private var lastLoadFailed = false
   private var loadingSources: Array<NativePdfSource>? = null
+  private var isDropped = false
   private var needsScaleUpdate = false
   private var needsLayoutModeUpdate = false
 
@@ -195,6 +196,7 @@ class HybridBetterPdfView(
       field = value
       documentView.isTextSelectionEnabled = value ?: true
     }
+  override var onLoadStart: (() -> Unit)? = null
   override var onLoad: ((event: PdfLoadEvent) -> Unit)? = null
   override var onLoadProgress: ((event: PdfLoadProgressEvent) -> Unit)? = null
   override var onError: ((error: PdfError) -> Unit)? = null
@@ -214,7 +216,7 @@ class HybridBetterPdfView(
     // reports no page; setDocument lays out the incoming one in the new mode.
     if (needsReload) {
       needsReload = false
-      reload()
+      load()
     }
     if (needsLayoutModeUpdate) {
       needsLayoutModeUpdate = false
@@ -242,6 +244,7 @@ class HybridBetterPdfView(
   }
 
   override fun onDropView() {
+    isDropped = true
     // No events into JS for a dropped view (clearing the document would
     // report a cleared text selection), as on iOS.
     documentView.listener = null
@@ -262,6 +265,7 @@ class HybridBetterPdfView(
    * it was created in.
    */
   private fun releaseCallbacks() {
+    onLoadStart = null
     onLoad = null
     onLoadProgress = null
     onError = null
@@ -317,6 +321,13 @@ class HybridBetterPdfView(
 
   override fun clearSearch() {
     mainHandler.post { searchController.clear() }
+  }
+
+  override fun reload() {
+    mainHandler.post {
+      // A session would keep the document and the view's context open after onDropView.
+      if (!isDropped && !sources.isNullOrEmpty()) load()
+    }
   }
 
   /**
@@ -481,11 +492,14 @@ class HybridBetterPdfView(
   private var isOpening = false
   private var heldPageChange: PdfPageChangeEvent? = null
 
-  private fun reload() {
+  private fun load() {
     lastLoadFailed = false
     loadingSources = sources
     closeSession()
     val sources = sources ?: return
+    // An empty list fails with invalid-source, which the wrapper also
+    // reports without a load start.
+    if (sources.isNotEmpty()) onLoadStart?.invoke()
     session = PdfDocumentSession(context, sources.toList(), documentView.bitmapPool, this).also { it.start() }
   }
 
@@ -541,7 +555,7 @@ class HybridBetterPdfView(
   override fun onFailed(failure: PdfFailure) {
     if (loaded == null) {
       // The sources changed while this load ran (a new token): its error is stale.
-      if (sources.needsLoad(loadingSources, lastLoadFailed = true)) return reload()
+      if (sources.needsLoad(loadingSources, lastLoadFailed = true)) return load()
       lastLoadFailed = true
     }
     onError?.invoke(failure.toPdfError())
