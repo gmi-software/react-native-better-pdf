@@ -18,9 +18,27 @@ internal fun NativePdfSource.isSameSource(other: NativePdfSource): Boolean {
 }
 
 /** Whether two lists of sources show the same documents, in order. */
-internal fun Array<NativePdfSource>?.isSameSources(other: Array<NativePdfSource>?): Boolean {
+internal fun Array<NativePdfSource>?.isSameSources(other: Array<NativePdfSource>?): Boolean =
+  allPairs(other, NativePdfSource::isSameSource)
+
+/**
+ * Whether these sources, replacing [previous], need a load: they show another
+ * document, or the last load failed and any field changed (a new token under
+ * the same `cacheKey` retries it).
+ */
+internal fun Array<NativePdfSource>?.needsLoad(previous: Array<NativePdfSource>?, lastLoadFailed: Boolean): Boolean =
+  !isSameSources(previous) || (lastLoadFailed && !allPairs(previous, NativePdfSource::isEqualSource))
+
+private fun NativePdfSource.isEqualSource(other: NativePdfSource): Boolean =
+  isSameSource(other) && uri == other.uri && headers.orEmpty() == other.headers.orEmpty() &&
+    cacheKey == other.cacheKey && cache == other.cache && maxAgeMs == other.maxAgeMs
+
+private inline fun Array<NativePdfSource>?.allPairs(
+  other: Array<NativePdfSource>?,
+  same: (NativePdfSource, NativePdfSource) -> Boolean,
+): Boolean {
   if (this == null || other == null) return this == null && other == null
-  return size == other.size && indices.all { this[it].isSameSource(other[it]) }
+  return size == other.size && indices.all { same(this[it], other[it]) }
 }
 
 private fun isSameBuffer(lhs: ArrayBuffer?, rhs: ArrayBuffer?): Boolean =
