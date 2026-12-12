@@ -13,6 +13,10 @@ on:
         description: Expo SDK major version to build the example on instead of its own.
         type: string
         default: ''
+      android-compile-sdk:
+        description: compileSdkVersion to build the Android example with instead of its own.
+        type: string
+        default: ''
 
 jobs:
   ios:
@@ -238,10 +242,18 @@ jobs:
       # tasks do not depend on it, so it has to be named to be compiled at all.
       - name: Compile the library and run the Kotlin unit tests
         working-directory: example/android
+        env:
+          ANDROID_COMPILE_SDK: ${{ inputs.android-compile-sdk }}
         run: |
+          # Expo's root project plugin turns this into rootProject.ext.compileSdkVersion.
+          compile_sdk=()
+          if [ -n "$ANDROID_COMPILE_SDK" ]; then
+            compile_sdk=("-Pandroid.compileSdkVersion=$ANDROID_COMPILE_SDK")
+          fi
           ./gradlew \
             :react-native-better-pdf:assembleDebug \
             :react-native-better-pdf:testDebugUnitTest \
             :content-fixtures:assembleDebug \
             -PreactNativeArchitectures=arm64-v8a \
+            "${compile_sdk[@]}" \
             --no-daemon --console=plain
