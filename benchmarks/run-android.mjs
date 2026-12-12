@@ -360,7 +360,9 @@ function summarize(results) {
 
 /** A Better PDF counter's change over the scroll window; null when not tracked. */
 function scrollDelta(result, field) {
-  const end = result.app.nativeStats?.[field];
+  const end = (result.app.nativeStatsAtScrollEnd ?? result.app.nativeStats)?.[
+    field
+  ];
   const start = result.app.nativeStatsAtScrollStart?.[field];
   return end == null || start == null || end < 0 || start < 0
     ? null

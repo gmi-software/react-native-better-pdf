@@ -304,7 +304,7 @@ class PdfDocumentView(context: Context) :
 
   /** Never holds a page that is in [cache]. */
   private val lowResCopies = LowResCopies<Bitmap>(
-    capBytes = MemoryBudgets.lowResCopies(cache.budgetBytes),
+    capBytes = MemoryBudgets.lowResCopies(cache.budgetBytes, BITMAPS_ON_JAVA_HEAP),
     sizeOf = { it.allocationByteCount.toLong() },
     onDrop = ::recycleAfterFrame,
   )
@@ -743,8 +743,8 @@ class PdfDocumentView(context: Context) :
     setOffsets(layout.contentX(target) * this.scale, layout.contentY(target) * this.scale - clearTop)
   }
 
-  fun timePageJump(id: Long) {
-    val target = if (layout != null) readingPage else pendingInitialPage ?: return
+  fun timePageJump(id: Long, page: Int) {
+    val target = if (pageCount > 0) page.coerceIn(0, pageCount - 1) else page
     placeholderStats.setJumpTarget(id, target)
     // A jump to where the viewport already is draws no frame of its own.
     invalidate()
@@ -1190,7 +1190,7 @@ class PdfDocumentView(context: Context) :
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     cache.updateBudget(defaultCacheBudget(), visiblePages().toSet())
-    lowResCopies.setCap(MemoryBudgets.lowResCopies(cache.budgetBytes))
+    lowResCopies.setCap(MemoryBudgets.lowResCopies(cache.budgetBytes, BITMAPS_ON_JAVA_HEAP))
     if (isAttachedToWindow) bitmapPool.setMaxBytes(poolBudget())
     if (w != oldw || (layoutDependsOnHeight && h != oldh)) {
       // A fling or zoom animation would go on in the old layout's coordinates (rotation).
@@ -1627,7 +1627,7 @@ class PdfDocumentView(context: Context) :
     )
     if (fit.budgetBytes != cache.budgetBytes) {
       cache.updateBudget(fit.budgetBytes, visible.toSet())
-      lowResCopies.setCap(MemoryBudgets.lowResCopies(fit.budgetBytes))
+      lowResCopies.setCap(MemoryBudgets.lowResCopies(fit.budgetBytes, BITMAPS_ON_JAVA_HEAP))
       updateCacheStats()
     }
     plannedBaseBytes = argbBytes.take(fit.keep).maxOrNull() ?: 0L
@@ -1708,7 +1708,7 @@ class PdfDocumentView(context: Context) :
   private fun releaseOffscreen() {
     val visible = visiblePages().toSet()
     withoutLowResCopies { cache.trimTo(0, visible) }
-    lowResCopies.removeIf { it !in visible }
+    lowResCopies.clear()
     bitmapPool.clear()
     updateCacheStats()
   }

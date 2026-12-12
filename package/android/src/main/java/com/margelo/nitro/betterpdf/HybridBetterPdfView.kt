@@ -295,7 +295,7 @@ class HybridBetterPdfView(
     val jump = documentView.placeholderStats.beginJump(SystemClock.uptimeMillis())
     mainHandler.post {
       documentView.goToPage(index, animated)
-      documentView.timePageJump(jump)
+      documentView.timePageJump(jump, index)
     }
   }
 
@@ -476,7 +476,7 @@ class HybridBetterPdfView(
 
   override fun getStats(): PdfViewStats {
     val session = session
-    val placeholders = documentView.placeholderStats.read(SystemClock.uptimeMillis())
+    val placeholders = documentView.placeholderStats.read(SystemClock::uptimeMillis)
     return PdfViewStats(
       pageCount = documentView.pageCount.toDouble(),
       residentPages = documentView.statResidentPages.toDouble(),

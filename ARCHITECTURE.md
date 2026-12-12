@@ -278,7 +278,7 @@ position first and is re-anchored after that page is measured.
 | Layer        | What                                             | Bound                                                   |
 | ------------ | ------------------------------------------------ | ------------------------------------------------------- |
 | Base cache   | one bitmap per page, ≤ fit width (`LruByteCache`)| `clamp(maxHeap / 6, 24 MB, 128 MB)`, ≥ 4 viewports, counting every page at 4 bytes per pixel |
-| Low-res copies | a quarter-scale copy of each base bitmap the cache evicted, drawn until the page renders again (`LowResCopies`) | an eighth of the base cache's budget (`MemoryBudgets.lowResCopies`), counted in real bytes; emptied with the cache (detach, new document, memory pressure) and per page when its size or form content changes |
+| Low-res copies | a quarter-scale copy of each base bitmap the cache evicted, drawn until the page renders again (`LowResCopies`) | an eighth of the base cache's budget (`MemoryBudgets.lowResCopies`), counted in real bytes; none before Android 8, where the Java heap share has no room for them; emptied with the cache (detach, new document, memory pressure) and per page when its size or form content changes |
 | Zoom tiles   | one viewport-sized full-res crop per visible page| visible pages × 1 viewport                              |
 | Bitmap pool  | free bitmaps for reuse                           | `max(8 MB, 1 viewport, 1 base page)`, or base page + 1 viewport when tiles are drawn at zoom 1; a quarter of that + a 1 MB band for grey pages; 0 while detached |
 

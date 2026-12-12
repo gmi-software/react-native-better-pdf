@@ -99,6 +99,11 @@ class MemoryBudgetsTest {
     assertEquals(0L, MemoryBudgets.lowResCopies(0L))
   }
 
+  @Test
+  fun `no low-res copies while bitmaps are on the Java heap`() {
+    assertEquals(0L, MemoryBudgets.lowResCopies(MB * 40, bitmapsOnJavaHeap = true))
+  }
+
   private fun bytes(width: Int, height: Int): Long = width.toLong() * height * 4
 
   private companion object {

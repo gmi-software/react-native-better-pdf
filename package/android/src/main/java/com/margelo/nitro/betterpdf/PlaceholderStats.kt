@@ -100,7 +100,9 @@ class PlaceholderStats {
     }
   }
 
-  fun read(nowMs: Long): Snapshot = synchronized(lock) {
+  /** [now] is read under the lock, after any blank page opened before it. */
+  fun read(now: () -> Long): Snapshot = synchronized(lock) {
+    val nowMs = now()
     Snapshot(pages, closedMs + openCount * nowMs - openSinceSum, jumps, lastJumpMs)
   }
 

@@ -21,8 +21,12 @@ object MemoryBudgets {
     return if (greyPages) argb / BYTES_PER_PIXEL + BAND_BYTES else argb
   }
 
-  /** A copy has a sixteenth of its page's pixels: room for twice the pages the cache keeps. */
-  fun lowResCopies(cacheBudgetBytes: Long): Long = cacheBudgetBytes / 8
+  /**
+   * A copy has a sixteenth of its page's pixels: room for twice the pages the
+   * cache keeps. None on the Java heap: [javaHeapCaps] has no room left for them.
+   */
+  fun lowResCopies(cacheBudgetBytes: Long, bitmapsOnJavaHeap: Boolean = false): Long =
+    if (bitmapsOnJavaHeap) 0L else cacheBudgetBytes / 8
 
   data class HeapCaps(val cacheBytes: Long, val poolBytes: Long)
 

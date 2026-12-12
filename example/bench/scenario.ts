@@ -37,6 +37,8 @@ export interface BenchResult {
   nativeStats: PdfViewStats | null;
   /** Read as the scroll window starts, to tell the window's counts from the jumps'. */
   nativeStatsAtScrollStart: PdfViewStats | null;
+  /** Read as the scroll window ends; `nativeStats` may be read later, once pages settle. */
+  nativeStatsAtScrollEnd: PdfViewStats | null;
   error: string | null;
 }
 
@@ -135,6 +137,7 @@ export async function runScenario(
   monitor.begin();
   await sleep(scrollWindowMs);
   const scroll = monitor.end();
+  const nativeStatsAtScrollEnd = hooks.viewer()?.getStats() ?? null;
   const jsCallbacksDuringScroll = hooks.callbackCount() - callbacksBefore;
   hooks.log(`${LOG_PREFIX}_SCROLL_END`);
   // Zoomed out, dozens of pages are still rendering when the swipes stop:
@@ -153,6 +156,7 @@ export async function runScenario(
     jsCallbacksDuringScroll,
     nativeStats: hooks.viewer()?.getStats() ?? null,
     nativeStatsAtScrollStart,
+    nativeStatsAtScrollEnd,
     error: null,
   };
 }
