@@ -1,0 +1,6 @@
+appId: software.gmi.betterpdf.example
+---
+# Checked with the finger still down: the drag alone brings page 2 to the
+# middle of the view.
+- waitForAnimationToEnd
+- assertNotVisible: "1 / 100"

@@ -1,0 +1,5 @@
+appId: software.gmi.betterpdf.example
+---
+- runFlow: open.yaml
+- tapOn: "Sel on"
+- extendedWaitUntil: { visible: "Sel off", timeout: 5000 }

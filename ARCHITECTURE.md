@@ -86,6 +86,8 @@ package/
     RenderQueue.kt                 pure: replace-on-submit work queue (cancellation)
     PdfDocumentView.kt             the viewer View: gestures, drawing, cache, tiles
     ViewportMotion.kt              pure: finger, scroller and zoom animation; when the viewport has settled
+    DragOwner.kt                   pure: whether a drag is the document's or its parents' (pagers)
+    LongPressRearm.kt              pure: when a drag after a long press re-arms the gesture detector
     TextSelectionController.kt     long press, handles, highlight, floating Copy / Select all toolbar
     PageTextSelection.kt           pure: selection ends, handle anchors, drags
     SearchController.kt            search(), next/previous, onSearchChange throttling

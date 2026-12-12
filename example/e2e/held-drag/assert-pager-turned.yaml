@@ -1,0 +1,4 @@
+appId: software.gmi.betterpdf.example
+---
+# Checked with the finger still down: the pager follows the drag.
+- extendedWaitUntil: { visible: "Parent page 2 / 4", timeout: 5000 }

@@ -1,0 +1,36 @@
+# Viewers as pages of a horizontal paging ScrollView (#67): a drag the
+# document can't scroll turns the parent's page; one it can stays with it.
+appId: software.gmi.betterpdf.example
+---
+- runFlow: _start.yaml
+- openLink: betterpdfexample://pager
+- extendedWaitUntil: { visible: "vertical 1/3", timeout: 30000 }
+
+# Across an unzoomed vertical document: the parent's drag.
+- swipe: { start: "85%, 50%", end: "15%, 50%", duration: 300 }
+- extendedWaitUntil: { visible: "Parent page 2 / 4", timeout: 5000 }
+
+# Along a horizontal document: its own drags until the last page's end, then
+# the parent's.
+- extendedWaitUntil: { visible: "horizontal 1/3", timeout: 10000 }
+- swipe: { start: "85%, 50%", end: "15%, 50%", duration: 300 }
+- waitForAnimationToEnd
+- assertVisible: "Parent page 2 / 4"
+- assertNotVisible: "horizontal 1/3"
+- repeat:
+    while: { notVisible: "Parent page 3 / 4" }
+    times: 6
+    commands:
+      - swipe: { start: "85%, 50%", end: "15%, 50%", duration: 300 }
+      - waitForAnimationToEnd
+- assertVisible: "Parent page 3 / 4"
+- takeScreenshot: viewer-pager
+
+# Paged vertical document: vertical swipes turn its pages, horizontal ones
+# the parent's.
+- extendedWaitUntil: { visible: "paged 1/3", timeout: 10000 }
+- swipe: { start: "50%, 75%", end: "50%, 30%", duration: 250 }
+- extendedWaitUntil: { visible: "paged 2/3", timeout: 5000 }
+- assertVisible: "Parent page 3 / 4"
+- swipe: { start: "85%, 50%", end: "15%, 50%", duration: 300 }
+- extendedWaitUntil: { visible: "Parent page 4 / 4", timeout: 5000 }

@@ -48,7 +48,8 @@ import kotlin.math.roundToInt
  *   the scroll direction, then behind. The queue is replaced on every change.
  * - **Gestures**: scroll, fling, pinch and double-tap are handled here, on the
  *   UI thread, with no JS involvement. Long press and selection handles
- *   belong to [TextSelectionController].
+ *   belong to [TextSelectionController]. Drags the document can't scroll go
+ *   to the parents ([isDocumentDrag]).
  * - **Scroll indicators**: the platform's own fading scroll bars, fed from the
  *   viewport state via `computeVertical/HorizontalScroll*`. The ScrollView
  *   style is the only public way to have `View` initialize its scroll bar
@@ -225,6 +226,8 @@ class PdfDocumentView(context: Context) :
   private var shownPage = 0
   /** Set when a fling in paged mode was turned into a page snap. */
   private var pagingFlingHandled = false
+  /** Set once the gesture's first scroll decided who takes the drag ([isDocumentDrag]). */
+  private var isDragDecided = false
   private var currentPage = -1
   /**
    * The page a layout switch keeps: [currentPage], except that with facing
@@ -372,6 +375,19 @@ class PdfDocumentView(context: Context) :
     override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
       if (scaleDetector.isInProgress) return true
       if (!isUserScrollEnabled) return false
+      if (!isDragDecided) {
+        isDragDecided = true
+        val bounds = scrollBounds()
+        // A pinch may move before it is detected as one; it stays ours.
+        if (e2.pointerCount == 1 &&
+          !isDocumentDrag(distanceX, distanceY, offsetX, offsetY, bounds.left, bounds.top, bounds.right, bounds.bottom)
+        ) {
+          // A pager parent intercepts on the next move and we get
+          // ACTION_CANCEL; without one, the drag goes on scrolling here.
+          parent?.requestDisallowInterceptTouchEvent(false)
+          return false
+        }
+      }
       scrollByContent(distanceX, distanceY)
       return true
     }
@@ -430,6 +446,7 @@ class PdfDocumentView(context: Context) :
     }
 
     override fun onLongPress(e: MotionEvent) {
+      longPressRearm.longPressed()
       if (!scaleDetector.isInProgress) textSelection.onLongPress(e.x, e.y)
     }
 
@@ -441,11 +458,13 @@ class PdfDocumentView(context: Context) :
   }
 
   private val gestureDetector = GestureDetector(context, gestureListener)
+  private val longPressRearm = LongPressRearm(ViewConfiguration.get(context).scaledTouchSlop)
 
   private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
       // Pinches are ours even when drags go to the parents.
       parent?.requestDisallowInterceptTouchEvent(true)
+      isDragDecided = true
       return true
     }
 
@@ -1178,15 +1197,29 @@ class PdfDocumentView(context: Context) :
     if (layout == null || isSinglePage) return false
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        // Keep drags from scrolling parents — unless drags are theirs.
+        // Keep drags from scrolling parents — unless drags are theirs. The
+        // first scroll gives back the drags the document can't use.
         if (isUserScrollEnabled) parent?.requestDisallowInterceptTouchEvent(true)
         pagingFlingHandled = false
+        isDragDecided = false
+        longPressRearm.down(event.x, event.y)
+        gestureDetector.setIsLongpressEnabled(true)
         motion.touchDown()
       }
+      MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> longPressRearm.end()
     }
     // A gesture that starts on a selection handle is a handle drag throughout.
     if (textSelection.onTouchEvent(event)) return true
     scaleDetector.onTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_MOVE && longPressRearm.shouldRearm(event.x, event.y)) {
+      // No second long press in this gesture: a pending one would fire on a
+      // deep-press move, and would raise the slop on an ambiguous one.
+      gestureDetector.setIsLongpressEnabled(false)
+      val down = MotionEvent.obtain(event.eventTime, event.eventTime, MotionEvent.ACTION_DOWN, longPressRearm.downX, longPressRearm.downY, event.metaState)
+      down.source = event.source
+      gestureDetector.onTouchEvent(down)
+      down.recycle()
+    }
     gestureDetector.onTouchEvent(event)
     if (event.actionMasked == MotionEvent.ACTION_UP && isPaged && !isZoomedIn && !pagingFlingHandled) {
       settleOnPage()
