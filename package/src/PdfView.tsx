@@ -107,6 +107,26 @@ function warnUnhandledError(error: PdfError, sources: object): void {
   warnUnhandled(error.code, error.page === undefined ? 'load' : 'page');
 }
 
+type NavigationMethod = 'goToPage' | 'zoomTo' | 'goToViewport' | 'search';
+
+const POSITION_PROPS: Record<NavigationMethod, string | undefined> = {
+  goToPage: 'initialPage',
+  zoomTo: 'initialScale',
+  goToViewport: 'initialViewport',
+  search: undefined,
+};
+
+function warnNotLoaded(method: NavigationMethod): void {
+  const prop = POSITION_PROPS[method];
+  const hint =
+    prop === undefined
+      ? 'Call it from onLoad.'
+      : `Use ${prop}, or call it from onLoad.`;
+  console.warn(
+    `[react-native-better-pdf] ${method}() was ignored: the document has not loaded yet. ${hint}`,
+  );
+}
+
 /** `rgba(255, 214, 0, 0.4)` and `rgba(255, 140, 0, 0.6)` as ARGB. */
 const DEFAULT_SEARCH_HIGHLIGHT_COLOR = 0x66ffd600;
 const DEFAULT_SEARCH_CURRENT_HIGHLIGHT_COLOR = 0x99ff8c00;
@@ -233,6 +253,15 @@ export interface PdfViewRef {
   searchPrevious(): void;
   /** Ends the search and removes its highlights. */
   clearSearch(): void;
+  /**
+   * Loads the current `source` again, with its cache options, e.g. for a
+   * Retry button after {@linkcode PdfViewProps.onError}: an equal `source`
+   * does not reload by itself. Ends with {@linkcode PdfViewProps.onLoad} or
+   * `onError`, and opens the document at `initialPage` / `initialScale` /
+   * `initialViewport`. Also after a successful load, and during one (which
+   * it replaces). Ignored without a source.
+   */
+  reload(): void;
 }
 
 export interface PdfViewProps extends ViewProps {
@@ -453,7 +482,7 @@ export interface PdfViewProps extends ViewProps {
    * - {@linkcode PdfPageError}, with `page`, Android only: it comes after
    *   {@linkcode PdfViewProps.onLoad}, and the document stays open.
    *   `page-render-failed`: the page stays blank until the document is
-   *   loaded again (e.g. a new `key`); each page is reported once.
+   *   loaded again (e.g. `ref.reload()`); each page is reported once.
    *   `out-of-memory`: the viewer frees memory and tries the page again
    *   later; reported once per document.
    *
@@ -702,14 +731,29 @@ export function PdfView({
   useLayoutEffect(() => {
     handlers.current = renderedHandlers;
   });
+  // Development only: the navigation methods warn until onLoad.
+  const isLoaded = useRef(false);
+  const warnedMethods = useRef<Set<NavigationMethod> | null>(null);
+  const warnBeforeLoad = (method: NavigationMethod) => {
+    if (!isDevelopment() || isLoaded.current) return;
+    warnedMethods.current ??= new Set();
+    if (warnedMethods.current.has(method)) return;
+    warnedMethods.current.add(method);
+    warnNotLoaded(method);
+  };
   // Nitro's `callback()` only wraps a function and never calls it; the
   // compiler cannot tell, so it reports the ref reads inside as render reads.
   /* eslint-disable react-hooks/refs, react-hooks/preserve-manual-memoization */
   const nativeCallbacks = useMemo(
     () => ({
-      onLoad: callback((event: PdfLoadEvent) =>
-        handlers.current.onLoad?.(event),
-      ),
+      onLoadStart: callback(() => {
+        isLoaded.current = false;
+      }),
+      // Before the handler, which may navigate.
+      onLoad: callback((event: PdfLoadEvent) => {
+        isLoaded.current = true;
+        handlers.current.onLoad?.(event);
+      }),
       onLoadProgress: callback((event: PdfLoadProgressEvent) =>
         handlers.current.onLoadProgress?.(event),
       ),
@@ -767,10 +811,12 @@ export function PdfView({
       // the same way.
       goToPage(page, options) {
         if (!Number.isFinite(page)) return;
+        warnBeforeLoad('goToPage');
         nativeRef.current?.goToPage(page, options?.animated ?? true);
       },
       zoomTo(scale, options) {
         if (!Number.isFinite(scale)) return;
+        warnBeforeLoad('zoomTo');
         nativeRef.current?.zoomTo(scale, options?.animated ?? true);
       },
       getOutline() {
@@ -781,6 +827,7 @@ export function PdfView({
       goToViewport(viewport) {
         const { page, x, y, scale } = viewport;
         if (![page, x, y, scale].every(Number.isFinite) || scale <= 0) return;
+        warnBeforeLoad('goToViewport');
         nativeRef.current?.goToViewport({ page, x, y, scale });
       },
       getPageSizes() {
@@ -820,6 +867,7 @@ export function PdfView({
         return nativeRef.current?.getStats() ?? null;
       },
       search(query) {
+        if (query !== '') warnBeforeLoad('search');
         nativeRef.current?.search(query);
       },
       searchNext() {
@@ -831,6 +879,13 @@ export function PdfView({
       clearSearch() {
         nativeRef.current?.clearSearch();
       },
+      reload() {
+        const native = nativeRef.current;
+        if (native == null) return;
+        // Native code drops the document before the next main-thread task.
+        isLoaded.current = false;
+        native.reload();
+      },
     }),
     [],
   );
@@ -839,9 +894,10 @@ export function PdfView({
   // entirely for the others. Once subscribed, an event stays subscribed (the
   // handler ref makes a removed handler a no-op): unsubscribing would send
   // `null`, which Nitro rejects. That takes reading the set during render.
-  // In development `onError` is always subscribed, to warn when it is missing.
+  // In development `onError` is always subscribed, to warn when it is
+  // missing, and the load events, to warn about navigation before onLoad.
   const subscribed = useRef(
-    new Set<keyof Handlers>(isDevelopment() ? ['onError'] : []),
+    new Set<keyof Handlers>(isDevelopment() ? ['onError', 'onLoad'] : []),
   );
   const subscription = <K extends keyof Handlers>(name: K) => {
     if (renderedHandlers[name] !== undefined) subscribed.current.add(name);
@@ -880,6 +936,7 @@ export function PdfView({
   useEffect(() => {
     if (inspection.status !== 'valid') {
       nativeRef.current = null;
+      isLoaded.current = false;
     }
   }, [inspection.status]);
 
@@ -933,6 +990,9 @@ export function PdfView({
           )}
           // `subscription` reads its set during render (see above).
           /* eslint-disable react-hooks/refs */
+          onLoadStart={
+            isDevelopment() ? nativeCallbacks.onLoadStart : undefined
+          }
           onLoad={subscription('onLoad')}
           onLoadProgress={subscription('onLoadProgress')}
           onError={subscription('onError')}

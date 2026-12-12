@@ -172,6 +172,20 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   @set:Keep
   abstract var searchCurrentHighlightColor: Double?
   
+  abstract var onLoadStart: (() -> Unit)?
+  
+  private var onLoadStart_cxx: Func_void?
+    @Keep
+    @DoNotStrip
+    get() {
+      return onLoadStart?.let { Func_void_java(it) }
+    }
+    @Keep
+    @DoNotStrip
+    set(value) {
+      onLoadStart = value?.let { it }
+    }
+  
   abstract var onLoad: ((event: PdfLoadEvent) -> Unit)?
   
   private var onLoad_cxx: Func_void_PdfLoadEvent?
@@ -386,6 +400,10 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   @DoNotStrip
   @Keep
   abstract fun clearSearch(): Unit
+  
+  @DoNotStrip
+  @Keep
+  abstract fun reload(): Unit
 
   // Default implementation of `HybridObject.toString()`
   override fun toString(): String {

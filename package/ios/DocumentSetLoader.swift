@@ -59,7 +59,7 @@ final class DocumentSetLoader {
     }
     guard !sources.isEmpty else {
       let failure = PdfLoadFailure(code: .invalidSource, message: "No PDF source was given")
-      DispatchQueue.main.async { [self] in finish(.failure(failure)) }
+      DispatchQueue.main.async { [self] in if !task.isCancelled { finish(.failure(failure)) } }
       return
     }
     for (index, source) in sources.enumerated() {

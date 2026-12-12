@@ -98,6 +98,8 @@ namespace margelo::nitro::betterpdf {
     void setSearchHighlightColor(std::optional<double> searchHighlightColor) override;
     std::optional<double> getSearchCurrentHighlightColor() override;
     void setSearchCurrentHighlightColor(std::optional<double> searchCurrentHighlightColor) override;
+    std::optional<std::function<void()>> getOnLoadStart() override;
+    void setOnLoadStart(const std::optional<std::function<void()>>& onLoadStart) override;
     std::optional<std::function<void(const PdfLoadEvent& /* event */)>> getOnLoad() override;
     void setOnLoad(const std::optional<std::function<void(const PdfLoadEvent& /* event */)>>& onLoad) override;
     std::optional<std::function<void(const PdfLoadProgressEvent& /* event */)>> getOnLoadProgress() override;
@@ -138,6 +140,7 @@ namespace margelo::nitro::betterpdf {
     void searchNext() override;
     void searchPrevious() override;
     void clearSearch() override;
+    void reload() override;
 
   private:
     jni::global_ref<JHybridBetterPdfViewSpec::JavaPart> _javaPart;

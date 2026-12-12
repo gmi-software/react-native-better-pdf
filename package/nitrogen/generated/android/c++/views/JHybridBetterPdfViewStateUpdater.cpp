@@ -174,6 +174,11 @@ void JHybridBetterPdfViewStateUpdater::updateViewProps(jni::alias_ref<jni::JClas
     hybridView->setSearchCurrentHighlightColor(newProps->searchCurrentHighlightColor.get());
   }
   if (oldProps == nullptr
+        ? newProps->onLoadStart.isProvided()
+        : !newProps->onLoadStart.hasSameValue(oldProps->onLoadStart)) {
+    hybridView->setOnLoadStart(newProps->onLoadStart.get());
+  }
+  if (oldProps == nullptr
         ? newProps->onLoad.isProvided()
         : !newProps->onLoad.hasSameValue(oldProps->onLoad)) {
     hybridView->setOnLoad(newProps->onLoad.get());

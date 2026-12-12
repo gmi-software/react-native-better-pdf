@@ -34,6 +34,7 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   var enableFormFilling: Bool? { get set }
   var searchHighlightColor: Double? { get set }
   var searchCurrentHighlightColor: Double? { get set }
+  var onLoadStart: (() -> Void)? { get set }
   var onLoad: ((_ event: PdfLoadEvent) -> Void)? { get set }
   var onLoadProgress: ((_ event: PdfLoadProgressEvent) -> Void)? { get set }
   var onError: ((_ error: PdfError) -> Void)? { get set }
@@ -62,6 +63,7 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   func searchNext() throws -> Void
   func searchPrevious() throws -> Void
   func clearSearch() throws -> Void
+  func reload() throws -> Void
 }
 
 public extension HybridBetterPdfViewSpec_protocol {

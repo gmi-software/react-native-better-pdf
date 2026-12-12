@@ -97,8 +97,8 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "PdfColorScheme.hpp"
 #include "NativeContentInset.hpp"
 #include "PdfOverlayPlacement.hpp"
-#include "PdfLoadEvent.hpp"
 #include <functional>
+#include "PdfLoadEvent.hpp"
 #include "PdfLoadedSource.hpp"
 #include "PdfLoadProgressEvent.hpp"
 #include "PdfError.hpp"
@@ -340,6 +340,13 @@ namespace margelo::nitro::betterpdf {
     inline void setSearchCurrentHighlightColor(std::optional<double> searchCurrentHighlightColor) noexcept override {
       _swiftPart.setSearchCurrentHighlightColor(searchCurrentHighlightColor);
     }
+    inline std::optional<std::function<void()>> getOnLoadStart() noexcept override {
+      auto __result = _swiftPart.getOnLoadStart();
+      return __result;
+    }
+    inline void setOnLoadStart(const std::optional<std::function<void()>>& onLoadStart) noexcept override {
+      _swiftPart.setOnLoadStart(onLoadStart);
+    }
     inline std::optional<std::function<void(const PdfLoadEvent& /* event */)>> getOnLoad() noexcept override {
       auto __result = _swiftPart.getOnLoad();
       return __result;
@@ -522,6 +529,12 @@ namespace margelo::nitro::betterpdf {
     }
     inline void clearSearch() override {
       auto __result = _swiftPart.clearSearch();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
+    inline void reload() override {
+      auto __result = _swiftPart.reload();
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

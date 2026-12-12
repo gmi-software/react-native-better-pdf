@@ -19,6 +19,7 @@
 #include "JFunc_void_PdfLoadProgressEvent.hpp"
 #include "JHybridBetterPdfDocumentSpec.hpp"
 #include "JHybridBetterPdfViewSpec.hpp"
+#include "JFunc_void.hpp"
 #include "JFunc_void_PdfLoadEvent.hpp"
 #include "JFunc_void_PdfError.hpp"
 #include "JFunc_void_PdfPageChangeEvent.hpp"
@@ -74,6 +75,7 @@ void registerAllNatives() {
   margelo::nitro::betterpdf::JFunc_void_PdfLoadProgressEvent_cxx::registerNatives();
   margelo::nitro::betterpdf::JHybridBetterPdfDocumentSpec::CxxPart::registerNatives();
   margelo::nitro::betterpdf::JHybridBetterPdfViewSpec::CxxPart::registerNatives();
+  margelo::nitro::betterpdf::JFunc_void_cxx::registerNatives();
   margelo::nitro::betterpdf::JFunc_void_PdfLoadEvent_cxx::registerNatives();
   margelo::nitro::betterpdf::JFunc_void_PdfError_cxx::registerNatives();
   margelo::nitro::betterpdf::JFunc_void_PdfPageChangeEvent_cxx::registerNatives();

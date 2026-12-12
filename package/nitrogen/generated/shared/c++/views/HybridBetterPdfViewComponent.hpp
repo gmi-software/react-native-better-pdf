@@ -27,8 +27,8 @@
 #include "NativeContentInset.hpp"
 #include <string>
 #include "PdfOverlayPlacement.hpp"
-#include "PdfLoadEvent.hpp"
 #include <functional>
+#include "PdfLoadEvent.hpp"
 #include "PdfLoadProgressEvent.hpp"
 #include "PdfError.hpp"
 #include "PdfPageChangeEvent.hpp"
@@ -86,6 +86,7 @@ namespace margelo::nitro::betterpdf::views {
     nitro::ReactProp<std::optional<bool>> enableFormFilling;
     nitro::ReactProp<std::optional<double>> searchHighlightColor;
     nitro::ReactProp<std::optional<double>> searchCurrentHighlightColor;
+    nitro::ReactProp<std::optional<std::function<void()>>> onLoadStart;
     nitro::ReactProp<std::optional<std::function<void(const PdfLoadEvent& /* event */)>>> onLoad;
     nitro::ReactProp<std::optional<std::function<void(const PdfLoadProgressEvent& /* event */)>>> onLoadProgress;
     nitro::ReactProp<std::optional<std::function<void(const PdfError& /* error */)>>> onError;
@@ -125,6 +126,7 @@ namespace margelo::nitro::betterpdf::views {
              enableFormFilling.hasSameValue(other.enableFormFilling) &&
              searchHighlightColor.hasSameValue(other.searchHighlightColor) &&
              searchCurrentHighlightColor.hasSameValue(other.searchCurrentHighlightColor) &&
+             onLoadStart.hasSameValue(other.onLoadStart) &&
              onLoad.hasSameValue(other.onLoad) &&
              onLoadProgress.hasSameValue(other.onLoadProgress) &&
              onError.hasSameValue(other.onError) &&
@@ -165,6 +167,7 @@ namespace margelo::nitro::betterpdf::views {
              enableFormFilling.isProvided() ||
              searchHighlightColor.isProvided() ||
              searchCurrentHighlightColor.isProvided() ||
+             onLoadStart.isProvided() ||
              onLoad.isProvided() ||
              onLoadProgress.isProvided() ||
              onError.isProvided() ||

@@ -266,3 +266,39 @@ onError={(error) => {
 ```
 
 See the [API reference](../api.md#errors) for the error codes.
+
+### Retrying a failed load
+
+An equal `source` does not load again, so a Retry button calls
+`ref.reload()` (1.4+). It loads the current source again with its cache
+options and opens the document at `initialPage`, `initialScale` or
+`initialViewport`; a load in progress is replaced. It ends with `onLoad` or
+`onError` like the first load, so set your loading state yourself:
+
+```tsx
+const pdf = useRef<PdfViewRef>(null);
+const [error, setError] = useState<PdfLoadError | null>(null);
+
+<PdfView
+  ref={pdf}
+  source={source}
+  onLoad={() => setError(null)}
+  onError={(e) => {
+    if (e.page === undefined) setError(e);
+  }}
+/>;
+{error != null && (
+  <Button
+    title="Retry"
+    onPress={() => {
+      setError(null);
+      pdf.current?.reload();
+    }}
+  />
+)}
+```
+
+`goToPage`, `zoomTo`, `goToViewport` and `search` are ignored until
+`onLoad`, also while `reload()` or a new `source` loads. Development builds
+warn once per method and view when one of them is called earlier; call
+them from `onLoad`, or pass the `initial*` props.

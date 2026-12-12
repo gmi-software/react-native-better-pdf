@@ -59,6 +59,7 @@ const nativeInstance = {
   searchNext: () => nativeCalls.push('searchNext()'),
   searchPrevious: () => nativeCalls.push('searchPrevious()'),
   clearSearch: () => nativeCalls.push('clearSearch()'),
+  reload: () => nativeCalls.push('reload()'),
   getPageSizes: () => Promise.resolve([{ width: 595, height: 842 }]),
   renderPage: (page: number, options: { width: number }) =>
     Promise.resolve({
@@ -439,6 +440,20 @@ describe('PdfView', () => {
     ]);
   });
 
+  test('reload() reaches the native view once it is mounted', () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    ref.current?.reload();
+    expect(nativeCalls).toEqual([]);
+
+    const hybridRef = lastHost().hybridRef as {
+      f: (instance: typeof nativeInstance) => void;
+    };
+    hybridRef.f(nativeInstance);
+    ref.current?.reload();
+    expect(nativeCalls).toEqual(['reload()']);
+  });
+
   test('forwards load and page errors, typed apart by page', () => {
     const received: string[] = [];
     // Handlers typed with PdfError, written before the split, still compile.
@@ -471,6 +486,7 @@ describe('PdfView', () => {
     expect(lastHost().onPageChange).toBeUndefined();
     expect(lastHost().onError).toBeUndefined();
     expect(lastHost().onLoadProgress).toBeUndefined();
+    expect(lastHost().onLoadStart).toBeUndefined();
     expect(lastHost().onLinkPress).toBeUndefined();
     expect(lastHost().onPageTap).toBeUndefined();
     expect(lastHost().onScaleChange).toBeUndefined();
@@ -1656,5 +1672,164 @@ describe('PdfView with contradictory sources', () => {
     globals.__DEV__ = false;
     render(<PdfView source={{ filePath: '/a.pdf', cache: 'persistent' }} />);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe('PdfView navigation before load', () => {
+  const globals = globalThis as { __DEV__?: boolean };
+  const warn = console.warn;
+  let warnings: string[] = [];
+
+  beforeEach(() => {
+    warnings = [];
+    console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+  });
+
+  afterEach(() => {
+    console.warn = warn;
+    delete globals.__DEV__;
+  });
+
+  const loadEvent = {
+    pageCount: 3,
+    firstPageWidth: 595,
+    firstPageHeight: 842,
+    isStale: false,
+    sources: [{ pageCount: 3, firstPage: 0, isStale: false }],
+  };
+  const emitLoad = () =>
+    (lastHost().onLoad as { f: (event: typeof loadEvent) => void }).f(
+      loadEvent,
+    );
+  const emitLoadStart = () => (lastHost().onLoadStart as { f: () => void }).f();
+  const viewport = { page: 1, x: 0, y: 0, scale: 1 };
+
+  function mounted(element: React.ReactElement) {
+    const renderer = render(element);
+    const hybridRef = lastHost().hybridRef as {
+      f: (instance: typeof nativeInstance) => void;
+    };
+    hybridRef.f(nativeInstance);
+    return renderer;
+  }
+
+  const navigate = (view: PdfViewRef | null) => {
+    view?.goToPage(1);
+    view?.zoomTo(2);
+    view?.goToViewport(viewport);
+    view?.search('lorem');
+  };
+
+  test('warns in development once per method, and still forwards the call', () => {
+    globals.__DEV__ = true;
+    const ref = createRef<PdfViewRef>();
+    mounted(<PdfView ref={ref} source={{ uri: 'file:///a.pdf' }} />);
+    navigate(ref.current);
+    navigate(ref.current);
+    expect(warnings).toEqual([
+      '[react-native-better-pdf] goToPage() was ignored: the document has not loaded yet. Use initialPage, or call it from onLoad.',
+      '[react-native-better-pdf] zoomTo() was ignored: the document has not loaded yet. Use initialScale, or call it from onLoad.',
+      '[react-native-better-pdf] goToViewport() was ignored: the document has not loaded yet. Use initialViewport, or call it from onLoad.',
+      '[react-native-better-pdf] search() was ignored: the document has not loaded yet. Call it from onLoad.',
+    ]);
+    expect(nativeCalls).toHaveLength(8);
+  });
+
+  test('warns once per view', () => {
+    globals.__DEV__ = true;
+    const first = createRef<PdfViewRef>();
+    const second = createRef<PdfViewRef>();
+    mounted(<PdfView ref={first} source={{ uri: 'file:///a.pdf' }} />);
+    mounted(<PdfView ref={second} source={{ uri: 'file:///b.pdf' }} />);
+    first.current?.goToPage(1);
+    second.current?.goToPage(1);
+    second.current?.goToPage(2);
+    expect(warnings).toHaveLength(2);
+  });
+
+  test('does not warn after onLoad, also from the onLoad handler', () => {
+    globals.__DEV__ = true;
+    const ref = createRef<PdfViewRef>();
+    mounted(
+      <PdfView
+        ref={ref}
+        source={{ uri: 'file:///a.pdf' }}
+        onLoad={() => navigate(ref.current)}
+      />,
+    );
+    emitLoadStart();
+    emitLoad();
+    navigate(ref.current);
+    // A page error leaves the document open.
+    (lastHost().onError as { f: (error: PdfError) => void }).f({
+      code: 'page-render-failed',
+      message: 'Rendering page 2 failed',
+      page: 1,
+    });
+    navigate(ref.current);
+    expect(warnings.filter((w) => w.includes('was ignored'))).toEqual([]);
+  });
+
+  test('warns again while a new load runs, after reload() or a source change', () => {
+    globals.__DEV__ = true;
+    const ref = createRef<PdfViewRef>();
+    mounted(<PdfView ref={ref} source={{ uri: 'file:///a.pdf' }} />);
+    emitLoadStart();
+    emitLoad();
+    ref.current?.reload();
+    ref.current?.goToPage(1);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toStartWith('[react-native-better-pdf] goToPage()');
+
+    emitLoadStart();
+    emitLoad();
+    emitLoadStart();
+    ref.current?.zoomTo(2);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[1]).toStartWith('[react-native-better-pdf] zoomTo()');
+  });
+
+  test('warns for a view whose source was removed and brought back', () => {
+    globals.__DEV__ = true;
+    const ref = createRef<PdfViewRef>();
+    const renderer = mounted(
+      <PdfView ref={ref} source={{ uri: 'file:///a.pdf' }} />,
+    );
+    emitLoadStart();
+    emitLoad();
+    act(() => renderer.update(<PdfView ref={ref} source={null} />));
+    act(() =>
+      renderer.update(<PdfView ref={ref} source={{ uri: 'file:///b.pdf' }} />),
+    );
+    ref.current?.goToPage(1);
+    expect(warnings).toHaveLength(1);
+  });
+
+  test('does not warn for clearing a search', () => {
+    globals.__DEV__ = true;
+    const ref = createRef<PdfViewRef>();
+    mounted(<PdfView ref={ref} source={{ uri: 'file:///a.pdf' }} />);
+    ref.current?.search('');
+    ref.current?.clearSearch();
+    ref.current?.searchNext();
+    expect(warnings).toEqual([]);
+  });
+
+  test('development builds subscribe to the load events without handlers', () => {
+    globals.__DEV__ = true;
+    render(<PdfView source={{ uri: 'file:///a.pdf' }} />);
+    expect(lastHost().onLoad).toBeDefined();
+    expect(lastHost().onLoadStart).toBeDefined();
+  });
+
+  test('release builds neither subscribe to the load events nor warn', () => {
+    globals.__DEV__ = false;
+    const ref = createRef<PdfViewRef>();
+    mounted(<PdfView ref={ref} source={{ uri: 'file:///a.pdf' }} />);
+    expect(lastHost().onLoad).toBeUndefined();
+    expect(lastHost().onLoadStart).toBeUndefined();
+    navigate(ref.current);
+    expect(warnings).toEqual([]);
+    expect(nativeCalls).toHaveLength(4);
   });
 });

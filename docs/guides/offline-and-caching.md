@@ -32,7 +32,13 @@ const source: PdfUriSource = {
 - **`cacheKey`** identifies the copy instead of `uri` and `headers`. Set it
   when they change between opens — signed URLs, rotating tokens — or the
   copy is not found again. Sources with the same `cacheKey` are the same
-  document: a new URL or token does not reload the view.
+  document: a new URL or token does not reload the view. After a failed
+  load (a `401` for an expired token, say), it does: the view loads again
+  with the new URL or headers, also when the token changed while the
+  failing load ran (that load reports no error). So keep the source the
+  same between renders: a URL or header made anew on every render (a
+  timestamp, a URL signed during render) would load again after every
+  failure.
 - A response that is not a PDF (a login page, a captive portal) fails with
   `invalid-pdf` and is never stored.
 - A response that starts like a PDF but cannot be opened (cut short, or
