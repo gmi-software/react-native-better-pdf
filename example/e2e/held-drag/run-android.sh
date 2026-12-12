@@ -11,30 +11,42 @@ out="${MAESTRO_OUT:-/tmp/better-pdf-e2e}"
 size=$(adb -s "$device" shell wm size | awk '/Physical/ {print $3}')
 width=${size%x*}
 height=${size#*x}
-# DOWN at ($1%, $2%), 1.2 s still, then ten moves to ($3%, $4%) and UP.
-held_drag() {
+finger_down=0
+# DOWN at ($1%, $2%), 1.2 s still, then ten moves to ($3%, $4%). The finger
+# stays down, so a check before release() sees the drag alone, never a fling.
+hold_and_drag() {
   local x0=$((width * $1 / 100)) y0=$((height * $2 / 100))
-  local x1=$((width * $3 / 100)) y1=$((height * $4 / 100))
+  last_x=$((width * $3 / 100)) last_y=$((height * $4 / 100))
   local moves="" i
   for i in $(seq 1 10); do
-    moves+="input motionevent MOVE $((x0 + (x1 - x0) * i / 10)) $((y0 + (y1 - y0) * i / 10)); "
+    moves+="input motionevent MOVE $((x0 + (last_x - x0) * i / 10)) $((y0 + (last_y - y0) * i / 10)); "
   done
-  adb -s "$device" shell "input motionevent DOWN $x0 $y0; sleep 1.2; $moves input motionevent UP $x1 $y1"
+  finger_down=1
+  adb -s "$device" shell "input motionevent DOWN $x0 $y0; sleep 1.2; $moves"
+}
+release() {
+  adb -s "$device" shell input motionevent UP "$last_x" "$last_y"
+  finger_down=0
 }
 step() {
   if ! maestro --device "$device" test "$1" --test-output-dir "$out"; then
     echo "FAILED at $1"
+    [ "$finger_down" = 0 ] || release
     exit 1
   fi
 }
 step open.yaml
-held_drag 50 85 50 15 # selection on, on text: selects a word, then scrolls
-step assert-scrolled-selected.yaml
-step open-selection-off.yaml
-held_drag 50 85 50 15
+hold_and_drag 50 85 50 15 # selection on, on text: selects a word, then scrolls
 step assert-scrolled.yaml
+release
+step assert-selected.yaml
+step open-selection-off.yaml
+hold_and_drag 50 85 50 15
+step assert-scrolled.yaml
+release
 step open-pager.yaml
-# Sideways on text; the pager snaps back unless it gets over half a page.
-held_drag 85 46 5 46
+# Sideways on text; the parent counts the page once it is past half way.
+hold_and_drag 85 46 5 46
 step assert-pager-turned.yaml
+release
 echo "PASS  held-drag (android)"
