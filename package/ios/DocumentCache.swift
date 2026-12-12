@@ -83,6 +83,8 @@ final class DocumentCache {
   /// Deletes every copy, and detaches every download in progress, as
   /// `remove` does.
   func clear() throws {
+    // First, so the results of the downloads detached below survive it.
+    try store.clearDetached()
     lock.withLock {
       inFlight.values.forEach { $0.isDetached = true }
       inFlight.removeAll()
@@ -153,25 +155,29 @@ final class DocumentCache {
   }
 
   private func finish(_ download: SharedDownload, _ outcome: DownloadOutcome) {
-    let subscribers = lock.withLock { () -> [Subscriber] in
+    // Read as the download leaves inFlight: clear() and remove() reach it until then, also after its commit.
+    let (subscribers, isDetached) = lock.withLock { () -> ([Subscriber], Bool) in
       if inFlight[download.key] === download { inFlight[download.key] = nil }
       let waiting = download.subscribers
       waiting.forEach { $0.download = nil }
       download.subscribers = []
-      return waiting
+      return (waiting, download.isDetached)
     }
     for subscriber in subscribers {
       switch outcome {
-      case .stored(let copy, _) where copy.isDetached && !subscriber.acceptsDetached:
-        deliverFailure(subscriber, PdfLoadFailure(
-          code: .networkError,
-          message: "Downloading \(subscriber.source.uri.redactedUri) failed: the copy was removed meanwhile"
-        ))
-      case .stored(let copy, let isDownloaded):
-        deliverReady(subscriber, copy, isStale: false, isDownloaded: isDownloaded)
+      case .stored(var copy, let isDownloaded):
+        if isDetached { copy.isDetached = true }
+        if copy.isDetached && !subscriber.acceptsDetached {
+          deliverFailure(subscriber, PdfLoadFailure(
+            code: .networkError,
+            message: "Downloading \(subscriber.source.uri.redactedUri) failed: the copy was removed meanwhile"
+          ))
+        } else {
+          deliverReady(subscriber, copy, isStale: false, isDownloaded: isDownloaded)
+        }
       case .failed(let failure, let isServerUnreachable):
         // A detached download's key may already hold a newer request's copy.
-        if subscriber.allowStale, isServerUnreachable, !download.isDetached, let stale = store.find(key: download.key) {
+        if subscriber.allowStale, isServerUnreachable, !isDetached, let stale = store.find(key: download.key) {
           deliverReady(subscriber, stale, isStale: true, isDownloaded: false)
         } else {
           deliverFailure(subscriber, failure)

@@ -12,7 +12,7 @@ import Foundation
 /// - Pins: `Caches/BetterPdf/open`, links that keep a displayed copy's file
 ///   reachable by path after it was replaced or removed.
 /// - Detached: `Caches/BetterPdf/detached`, results of downloads that
-///   `clear` or `remove` detached; emptied by `clear`.
+///   `clear` or `remove` detached; emptied by `clearDetached`.
 ///
 /// The first use in a process deletes the previous process's session copies,
 /// unfinished copies and pins, and the flat layout of earlier versions in
@@ -139,14 +139,22 @@ final class DocumentCacheStore {
     }
   }
 
-  /// Deletes every copy, detached ones too. Displayed documents keep their
-  /// pins.
+  /// Deletes every copy, but not the detached ones. Displayed documents
+  /// keep their pins.
   func clear() throws {
     try lock.withLock {
       prepare()
-      for directory in [sessionDirectory, persistentDirectory, detachedDirectory] where fileManager.fileExists(atPath: directory.path) {
+      for directory in [sessionDirectory, persistentDirectory] where fileManager.fileExists(atPath: directory.path) {
         try fileManager.removeItem(at: directory)
       }
+    }
+  }
+
+  /// Deletes every detached copy.
+  func clearDetached() throws {
+    try lock.withLock {
+      prepare()
+      if fileManager.fileExists(atPath: detachedDirectory.path) { try fileManager.removeItem(at: detachedDirectory) }
     }
   }
 

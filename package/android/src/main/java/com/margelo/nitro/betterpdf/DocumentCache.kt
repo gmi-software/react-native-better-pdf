@@ -91,6 +91,8 @@ internal class DocumentCache(
 
   /** Blocking; see [DocumentCacheStore.clear]. Detaches every download in progress, as [remove] does. */
   fun clear() {
+    // First, so the results of the downloads detached below survive it.
+    store.clearDetached()
     synchronized(lock) {
       inFlight.values.forEach { it.isDetached = true }
       inFlight.clear()
@@ -161,26 +163,30 @@ internal class DocumentCache(
   }
 
   private fun onFinished(download: SharedDownload, outcome: DownloadOutcome) {
-    val subscribers = synchronized(lock) {
+    // Read as the download leaves inFlight: clear() and remove() reach it until then, also after its commit.
+    val (subscribers, isDetached) = synchronized(lock) {
       inFlight.remove(download.key, download)
-      download.subscribers.toList().also { waiting ->
-        waiting.forEach { it.download = null }
-        download.subscribers.clear()
-      }
+      val waiting = download.subscribers.toList()
+      waiting.forEach { it.download = null }
+      download.subscribers.clear()
+      waiting to download.isDetached
     }
     for (subscriber in subscribers) {
       when (outcome) {
-        is DownloadOutcome.Stored -> if (outcome.copy.isDetached && !subscriber.acceptsDetached) {
-          deliverFailure(
-            subscriber,
-            PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading ${subscriber.source.uri.redactedUri()} failed: the copy was removed meanwhile"),
-          )
-        } else {
-          deliverReady(subscriber, outcome.copy, isStale = false, isDownloaded = outcome.isDownloaded)
+        is DownloadOutcome.Stored -> {
+          val copy = if (isDetached) outcome.copy.copy(isDetached = true) else outcome.copy
+          if (copy.isDetached && !subscriber.acceptsDetached) {
+            deliverFailure(
+              subscriber,
+              PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading ${subscriber.source.uri.redactedUri()} failed: the copy was removed meanwhile"),
+            )
+          } else {
+            deliverReady(subscriber, copy, isStale = false, isDownloaded = outcome.isDownloaded)
+          }
         }
         is DownloadOutcome.Failed -> {
           // A detached download's key may already hold a newer request's copy.
-          val stale = if (subscriber.allowStale && outcome.isServerUnreachable && !download.isDetached) store.find(download.key) else null
+          val stale = if (subscriber.allowStale && outcome.isServerUnreachable && !isDetached) store.find(download.key) else null
           if (stale != null) {
             deliverReady(subscriber, stale, isStale = true, isDownloaded = false)
           } else {

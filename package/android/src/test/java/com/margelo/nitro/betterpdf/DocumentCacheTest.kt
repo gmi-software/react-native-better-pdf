@@ -16,6 +16,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -38,6 +39,9 @@ class DocumentCacheTest {
   /** Another origin, for redirects. */
   private lateinit var other: TestServer
   private lateinit var executor: ExecutorService
+
+  /** Tasks the cache's executor has finished: each request's start, then each download. */
+  private val finishedTasks = AtomicInteger()
   private lateinit var cache: DocumentCache
   private var cookies: CookieHandler = CookieManager()
   private val clock = AtomicLong(1_000_000)
@@ -64,7 +68,12 @@ class DocumentCacheTest {
   }
 
   /** A cache over the same directories, as after an app restart. */
-  private fun newCache() = DocumentCache(createStore = ::newStore, executor = executor, clock = clock::get, cookies = cookies)
+  private fun newCache() = DocumentCache(
+    createStore = ::newStore,
+    executor = { task -> executor.execute { task.run().also { finishedTasks.incrementAndGet() } } },
+    clock = clock::get,
+    cookies = cookies,
+  )
 
   private fun newStore() =
     DocumentCacheStore(
@@ -618,6 +627,7 @@ class DocumentCacheTest {
     val gate = server.hold()
     val session = fetch(source())
     val persistent = fetch(source(cache = PdfCacheMode.PERSISTENT))
+    awaitFinishedTasks(2)
     server.awaitRequests(1)
     cache.clear()
     gate.countDown()
@@ -651,6 +661,7 @@ class DocumentCacheTest {
     val gate = server.hold()
     val viewer = fetch(source(), allowStale = true)
     val download = fetch(source(), acceptsDetached = false)
+    awaitFinishedTasks(2)
     server.awaitRequests(1)
     cache.clear()
     gate.countDown()
@@ -778,6 +789,15 @@ class DocumentCacheTest {
   }
 
   // endregion
+
+  /** Waits until [count] tasks finished, e.g. the starts of [count] requests that join one held download. */
+  private fun awaitFinishedTasks(count: Int) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (finishedTasks.get() < count) {
+      if (System.nanoTime() > deadline) throw AssertionError("Expected $count finished tasks, got ${finishedTasks.get()}")
+      Thread.sleep(5)
+    }
+  }
 
   private fun awaitIdle() {
     executor.shutdown()

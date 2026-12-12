@@ -21,7 +21,7 @@ internal class DocumentCacheStore(
   private val sessionDirectory: File,
   private val persistentDirectory: File,
   private val partialDirectory: File,
-  /** Results of detached downloads; emptied by [clear] and on first use. */
+  /** Results of detached downloads; emptied by [clearDetached] and on first use. */
   private val detachedDirectory: File,
   private val legacyDirectory: File?,
   /** Creates a hard link; throws when the file system cannot. */
@@ -120,12 +120,18 @@ internal class DocumentCacheStore(
     return isCurrent(current.file) && remove(key)
   }
 
-  /** Deletes every copy, detached ones too. */
+  /** Deletes every copy, but not the detached ones. */
   @Synchronized
   fun clear() {
     prepare()
     sessionDirectory.deleteRecursively()
     persistentDirectory.deleteRecursively()
+  }
+
+  /** Deletes every detached copy. */
+  @Synchronized
+  fun clearDetached() {
+    prepare()
     detachedDirectory.deleteRecursively()
   }
 
