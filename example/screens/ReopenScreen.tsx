@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PdfView, type PdfSource } from 'react-native-better-pdf';
 import { ensureFixture, FIXTURE_SERVER } from '../documents';
+import { report } from '../launchArguments';
 import { colors } from '../ui';
 
 export type ReopenSource = 'bundled' | 'file' | 'remote';
@@ -56,6 +57,8 @@ export function ReopenScreen({
   if (isDone) status = `Reopened ${count} / ${count}`;
   else if (error != null) status = `Failed at ${opened + 1}: ${error}`;
   else if (stalled) status = `Stalled: open ${opened + 1} never loaded`;
+
+  useEffect(() => report(status), [status]);
 
   return (
     <View style={styles.fill}>

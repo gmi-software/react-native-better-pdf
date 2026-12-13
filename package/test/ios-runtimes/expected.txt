@@ -1,0 +1,23 @@
+annotations.pdf: 1 pages, delegate separate
+  page 0: ColorSchemePage [Square=PDFAnnotation, Circle=PDFAnnotation, Line=PDFAnnotation, Polygon=PDFAnnotation, Ink=PDFAnnotation, Highlight=ColorSchemeAnnotation, Underline=ColorSchemeAnnotation, StrikeOut=ColorSchemeAnnotation, FreeText=PDFAnnotation, Text=PDFAnnotation, Stamp=PDFAnnotation, Widget=FormWidgetAnnotation]
+  released: true
+forms.pdf: 2 pages, delegate separate
+  page 0: ColorSchemePage [Square=PDFAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation]
+  page 1: ColorSchemePage [Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation]
+  released: true
+sample.pdf: 3 pages, delegate separate
+  page 0: ColorSchemePage []
+  page 1: ColorSchemePage []
+  page 2: ColorSchemePage []
+  released: true
+assembled: 6 pages, delegate separate
+  page 0: ColorSchemePage [Square=PDFAnnotation, Circle=PDFAnnotation, Line=PDFAnnotation, Polygon=PDFAnnotation, Ink=PDFAnnotation, Highlight=ColorSchemeAnnotation, Underline=ColorSchemeAnnotation, StrikeOut=ColorSchemeAnnotation, FreeText=PDFAnnotation, Text=PDFAnnotation, Stamp=PDFAnnotation, Widget=FormWidgetAnnotation]
+  page 1: ColorSchemePage [Square=PDFAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation]
+  page 2: ColorSchemePage [Widget=FormWidgetAnnotation, Widget=FormWidgetAnnotation]
+  page 3: ColorSchemePage []
+  page 4: ColorSchemePage []
+  page 5: ColorSchemePage []
+  dark page darker: true
+  released: true
+forms: changes ["name"], read-only while filling is off: true
+done

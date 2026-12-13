@@ -38,6 +38,17 @@ a local HTTP server):
 cd example/android && ./gradlew :react-native-better-pdf:testDebugUnitTest
 ```
 
+iOS on several iOS versions: PDFKit changes between them, and a crash can
+hit only some (#115 crashed every document on iOS 16 and 17.0). Each script
+makes a new simulator per version given; a version that is not installed
+fails, and `app.sh` skips one older than the app's deployment target.
+
+```sh
+package/test/ios-runtimes/install-runtime.sh 15.5  # no Apple ID; 16–18 need Xcode 26 or older (DEVELOPER_DIR)
+package/test/ios-runtimes/run.sh 15.5 16.4 17.0    # the classes that subclass PDFKit's, against expected.txt
+package/test/ios-runtimes/app.sh <BetterPDF.app> 16.4 27.2   # a Release build of the example opens documents
+```
+
 ## Running the example
 
 ```sh
@@ -152,10 +163,12 @@ perf(android): build the library with hidden symbols
 three checks have to pass: `quality`, `commitlint` and `native-gate`.
 
 `native-gate` runs on every pull request. When the change touches a native
-path, it waits for the iOS and Android builds and the Kotlin unit tests;
-otherwise it passes within a minute. The native paths are listed in
-`.github/workflows/native.yml`. The same builds run on the minimum supported
-Expo SDK weekly (`.github/workflows/native-minimum.yml`).
+path, it waits for the iOS and Android builds, the Kotlin unit tests and
+both iOS scripts above on iOS 16.4 and 27.2; otherwise it passes within a
+minute. The native paths are listed in `.github/workflows/native.yml`. After
+a merge, and for a release, the scripts also run on iOS 15.5, 17.0, 18.0 and
+26.5. The same builds run on the minimum supported Expo SDK weekly
+(`.github/workflows/native-minimum.yml`).
 
 ## Releasing
 

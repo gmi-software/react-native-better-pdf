@@ -4,6 +4,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MAX_SCALE, type Library } from './bench/BenchViewer';
 import { FIXTURES, type FixtureName } from './documents';
+import { launchLink } from './launchArguments';
 import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
@@ -119,7 +120,7 @@ export default function App() {
       setTab('benchmark');
       setAutoRun(request);
     };
-    Linking.getInitialURL().then(handle);
+    Linking.getInitialURL().then((url) => handle(url ?? launchLink));
     const subscription = Linking.addEventListener('url', (event) =>
       handle(event.url),
     );

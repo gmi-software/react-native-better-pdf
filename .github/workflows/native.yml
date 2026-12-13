@@ -57,6 +57,12 @@ jobs:
             'example/modules/**'
             'example/app.json'
             'example/package.json'
+            # What package/test/ios-runtimes drives in the example app.
+            'example/App.tsx'
+            'example/launchArguments.ts'
+            'example/screens/ReopenScreen.tsx'
+            'example/screens/ShowcaseScreen.tsx'
+            'example/assets/**'
             'bun.lock'
           )
 
@@ -105,6 +111,9 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/native-build.yml
+    with:
+      # Every iOS version after a merge; a pull request waits for two.
+      ios-versions: ${{ github.event_name == 'push' && 'all' || 'few' }}
 
   native-gate:
     needs: [changes, native]

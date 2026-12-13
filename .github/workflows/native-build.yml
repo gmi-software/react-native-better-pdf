@@ -13,6 +13,10 @@ on:
         description: Expo SDK major version to build the example on instead of its own.
         type: string
         default: ''
+      ios-versions:
+        description: '`few` for pull requests, `all` after a merge, weekly and for a release.'
+        type: string
+        default: few
       android-compile-sdk:
         description: compileSdkVersion to build the Android example with instead of its own.
         type: string
@@ -133,6 +137,89 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             | xcbeautify --renderer github-actions
+
+      # Release, so the JS is bundled and the app runs without Metro.
+      - name: Build the example app
+        run: |
+          set -o pipefail
+          NSUnbufferedIO=YES xcodebuild build \
+            -workspace example/ios/BetterPDF.xcworkspace \
+            -scheme BetterPDF \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | xcbeautify --renderer github-actions
+          ditto -c -k --keepParent \
+            "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator/BetterPDF.app" \
+            "$RUNNER_TEMP/BetterPDF.app.zip"
+
+      - name: Upload the example app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-example-app-${{ inputs.expo-sdk || 'default' }}
+          path: ${{ runner.temp }}/BetterPDF.app.zip
+          retention-days: 3
+          if-no-files-found: error
+
+  # PDFKit differs between iOS versions: #115 crashed every document on 16
+  # and 17.0, not on 15.5 or 17.5 and later. An image ships only its own
+  # iOS; install-runtime.sh fetches the others without an Apple ID.
+  ios-runtimes:
+    name: iOS ${{ matrix.ios }}
+    needs: ios
+    # The macos-26 image cannot install iOS 27.
+    runs-on: ${{ startsWith(matrix.ios, '27.') && 'xcode-27' || 'macos-26' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # `few`: the oldest the example runs on (16.4, also one #115 crashed
+        # on) and the newest. `all` adds the last 15 there is a simulator of
+        # (the app needs 16.4 unless built on an older Expo SDK), the other
+        # #115 crashed on, 18 and the image's own.
+        ios: ${{ fromJSON(inputs.ios-versions == 'all' && '["15.5", "16.4", "17.0", "18.0", "26.5", "27.2"]' || '["16.4", "27.2"]') }}
+    env:
+      IOS: ${{ matrix.ios }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the iOS simulator
+        run: package/test/ios-runtimes/install-runtime.sh "$IOS"
+
+      - name: Run the classes that subclass PDFKit's
+        run: package/test/ios-runtimes/run.sh "$IOS"
+
+      - name: Download the example app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-example-app-${{ inputs.expo-sdk || 'default' }}
+          path: ${{ runner.temp }}
+
+      - name: Open documents in the example app
+        env:
+          SCREENSHOTS: ${{ runner.temp }}/screenshots
+        run: |
+          ditto -x -k "$RUNNER_TEMP/BetterPDF.app.zip" "$RUNNER_TEMP"
+          package/test/ios-runtimes/app.sh "$RUNNER_TEMP/BetterPDF.app" "$IOS"
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-${{ matrix.ios }}-screenshots-${{ inputs.expo-sdk || 'default' }}
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 7
+          if-no-files-found: ignore
 
   android:
     name: Android

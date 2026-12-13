@@ -63,6 +63,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/native-build.yml
+    with:
+      ios-versions: all
 
   release:
     needs: [on-main, native]

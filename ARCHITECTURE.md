@@ -56,6 +56,7 @@ package/
     nativeSource.ts                base64 text → native-owned ArrayBuffer (once per distinct text)
   test/base64/                     the C++ and Swift base64 decoders against shared cases, and each other
   test/loader/                     iOS's loader, cache and downloads, built for macOS, against a local server
+  test/ios-runtimes/               PDFKit subclasses and the example app on simulators of several iOS versions
   nitrogen/generated/              Nitrogen output (committed; regenerate with `bun run specs`)
   ios/
     HybridBetterPdfView.swift      PDFView host, scale mapping, events, lifecycle

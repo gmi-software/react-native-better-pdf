@@ -28,4 +28,5 @@ jobs:
     uses: ./.github/workflows/native-build.yml
     with:
       expo-sdk: '55'
+      ios-versions: all
       android-compile-sdk: '35'

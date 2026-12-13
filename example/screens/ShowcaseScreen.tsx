@@ -7,6 +7,7 @@ import {
   type PdfSource,
   type PdfViewRef,
 } from 'react-native-better-pdf';
+import { report } from '../launchArguments';
 
 export type ShowcaseFeature =
   'search' | 'forms' | 'overlays' | 'dark' | 'print';
@@ -89,6 +90,10 @@ export function ShowcaseScreen({ feature }: { feature: ShowcaseFeature }) {
         }
         await type('launch', '1 March 2027');
         await view()?.setFormFieldValues({ nda: true });
+        const name = (await view()?.getFormFields())?.find(
+          (field) => field.name === 'name',
+        );
+        report(`name: ${name?.type === 'text' ? name.value : ''}`);
         break;
       }
       case 'overlays':
