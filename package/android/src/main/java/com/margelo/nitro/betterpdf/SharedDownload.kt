@@ -1,5 +1,6 @@
 package com.margelo.nitro.betterpdf
 
+import java.io.File
 import java.io.IOException
 import java.net.CookieHandler
 import java.net.HttpURLConnection
@@ -27,16 +28,21 @@ internal class SharedDownload(
   private val clock: () -> Long,
   private val cookies: CookieHandler? = null,
   private val onProgress: (download: SharedDownload, loadedBytes: Long, totalBytes: Long?, isComplete: Boolean) -> Unit,
-  private val onFinished: (download: SharedDownload, outcome: DownloadOutcome) -> Unit,
+  /**
+   * Gets the outcome by calling `settle`, which stores the result unless
+   * [isDetached] and must be called before `onFinished` returns.
+   */
+  private val onFinished: (download: SharedDownload, settle: (isDetached: Boolean) -> DownloadOutcome) -> Unit,
 ) : Runnable {
   /** Guarded by the [DocumentCache]'s lock. */
   val subscribers = mutableListOf<DocumentCache.Subscriber>()
 
   /**
    * Set by the [DocumentCache] when `clear` or `remove` deleted the copy:
-   * new requests no longer join, and the result is not stored.
+   * new requests no longer join, and the result is not stored. Guarded by
+   * the [DocumentCache]'s lock.
    */
-  @Volatile var isDetached = false
+  var isDetached = false
 
   private val shownUrl = url.redactedUri()
 
@@ -44,13 +50,24 @@ internal class SharedDownload(
 
   @Volatile private var connection: HttpURLConnection? = null
 
+  private var partial: File? = null
+
   fun cancel() {
     cancelled = true
     connection?.disconnect()
   }
 
   override fun run() {
-    val outcome = try {
+    try {
+      finish()
+    } finally {
+      // Never leave a partial file behind; a no-op once committed.
+      partial?.delete()
+    }
+  }
+
+  private fun finish() {
+    val settle = try {
       download()
     } catch (_: InterruptedException) {
       return
@@ -66,13 +83,13 @@ internal class SharedDownload(
       } else {
         PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e)
       }
-      DownloadOutcome.Failed(failure, isServerUnreachable = false)
+      failed(failure)
     }
-    onFinished(this, outcome)
+    onFinished(this, settle)
   }
 
-  private fun download(): DownloadOutcome {
-    val partial = store.newPartialFile(key)
+  private fun download(): (isDetached: Boolean) -> DownloadOutcome {
+    val partial = store.newPartialFile(key).also { this.partial = it }
     try {
       val connection = connect()
       val status = connection.responseCode
@@ -82,16 +99,20 @@ internal class SharedDownload(
           etag = connection.getHeaderField("ETag") ?: existing.metadata.etag,
           lastModified = connection.getHeaderField("Last-Modified") ?: existing.metadata.lastModified,
         )
-        val copy = store.markValidated(existing, validated) { isDetached }
-          ?: return DownloadOutcome.Failed(
-            PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed: the stored copy was removed meanwhile"),
-            isServerUnreachable = false,
-          )
-        return DownloadOutcome.Stored(copy, isDownloaded = false)
+        return { isDetached ->
+          if (isDetached) {
+            DownloadOutcome.Failed(
+              PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed: the stored copy was removed meanwhile"),
+              isServerUnreachable = false,
+            )
+          } else {
+            storing(isDownloaded = false) { store.markValidated(existing, validated) }
+          }
+        }
       }
       if (status !in 200..299) {
         val reason = if (status in RedirectPolicy.STATUSES) ": the redirect is not followed" else ""
-        return DownloadOutcome.Failed(
+        return failed(
           PdfFailure(PdfErrorCode.HTTP_ERROR, "Downloading $shownUrl failed with HTTP $status$reason", httpStatus = status),
           isServerUnreachable = status >= 500,
         )
@@ -109,31 +130,30 @@ internal class SharedDownload(
       val metadata = CacheMetadata(clock(), connection.getHeaderField("ETag"), connection.getHeaderField("Last-Modified"))
       if (cancelled) throw InterruptedException()
       if (!partial.hasPdfHeader()) {
-        return DownloadOutcome.Failed(
-          PdfFailure(PdfErrorCode.INVALID_PDF, "The server did not return a PDF document for $shownUrl"),
-          isServerUnreachable = false,
-        )
+        return failed(PdfFailure(PdfErrorCode.INVALID_PDF, "The server did not return a PDF document for $shownUrl"))
       }
-      return DownloadOutcome.Stored(store.commit(key, partial, mode, metadata) { isDetached }, isDownloaded = true)
+      return { isDetached -> storing(isDownloaded = true) { store.commit(key, partial, mode, metadata, isDetached) } }
     } catch (e: PdfFailure) {
-      return DownloadOutcome.Failed(e, isServerUnreachable = false)
+      return failed(e)
     } catch (_: MalformedURLException) {
-      return DownloadOutcome.Failed(
-        PdfFailure(PdfErrorCode.INVALID_SOURCE, "Unsupported PDF source: $shownUrl"),
-        isServerUnreachable = false,
-      )
+      return failed(PdfFailure(PdfErrorCode.INVALID_SOURCE, "Unsupported PDF source: $shownUrl"))
     } catch (e: IOException) {
       if (cancelled) throw InterruptedException()
-      return DownloadOutcome.Failed(
-        PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e),
-        isServerUnreachable = true,
-      )
+      return failed(PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e), isServerUnreachable = true)
     } finally {
       this.connection?.disconnect()
       this.connection = null
-      // Never leave a partial file behind; a no-op once committed.
-      partial.delete()
     }
+  }
+
+  private fun failed(failure: PdfFailure, isServerUnreachable: Boolean = false): (isDetached: Boolean) -> DownloadOutcome =
+    { DownloadOutcome.Failed(failure, isServerUnreachable) }
+
+  /** A store write that fails (e.g. a full disk) counts as unreachable, so a view can still show an existing copy. */
+  private fun storing(isDownloaded: Boolean, write: () -> CachedCopy): DownloadOutcome = try {
+    DownloadOutcome.Stored(write(), isDownloaded)
+  } catch (e: IOException) {
+    DownloadOutcome.Failed(PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e), isServerUnreachable = true)
   }
 
   /**

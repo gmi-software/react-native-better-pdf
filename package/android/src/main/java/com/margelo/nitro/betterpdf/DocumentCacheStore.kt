@@ -51,9 +51,9 @@ internal class DocumentCacheStore(
    * instead, and the store is left as it is.
    */
   @Synchronized
-  fun commit(key: String, partial: File, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: () -> Boolean): CachedCopy {
+  fun commit(key: String, partial: File, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: Boolean): CachedCopy {
     prepare()
-    if (isDetached()) {
+    if (isDetached) {
       detachedDirectory.mkdirs()
       val target = File(detachedDirectory, "${partial.nameWithoutExtension}.pdf")
       if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path} to ${target.path}")
@@ -68,11 +68,10 @@ internal class DocumentCacheStore(
     return CachedCopy(target, mode, metadata)
   }
 
-  /** Records that the server confirmed [copy] unchanged; null when [isDetached], as the copy is gone. */
+  /** Records that the server confirmed [copy] unchanged. */
   @Synchronized
-  fun markValidated(copy: CachedCopy, metadata: CacheMetadata, isDetached: () -> Boolean): CachedCopy? {
+  fun markValidated(copy: CachedCopy, metadata: CacheMetadata): CachedCopy {
     prepare()
-    if (isDetached()) return null
     writeMetadata(copy.file.parentFile!!, copy.file.nameWithoutExtension, metadata)
     return copy.copy(metadata = metadata)
   }

@@ -233,7 +233,7 @@ class DocumentCacheTest {
       store = newStore(),
       clock = clock::get,
       onProgress = { _, _, _, _ -> },
-      onFinished = { _, finished -> outcome = finished },
+      onFinished = { _, settle -> outcome = settle(false) },
     ).run()
 
     val failed = outcome as DownloadOutcome.Failed

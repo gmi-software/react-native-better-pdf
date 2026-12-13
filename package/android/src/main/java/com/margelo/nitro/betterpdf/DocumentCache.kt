@@ -162,26 +162,27 @@ internal class DocumentCache(
     for (subscriber in subscribers) subscriber.listener.onProgress(loadedBytes, totalBytes, isComplete)
   }
 
-  private fun onFinished(download: SharedDownload, outcome: DownloadOutcome) {
-    // Read as the download leaves inFlight: clear() and remove() reach it until then, also after its commit.
-    val (subscribers, isDetached) = synchronized(lock) {
+  private fun onFinished(download: SharedDownload, settle: (isDetached: Boolean) -> DownloadOutcome) {
+    // Stored as the download leaves inFlight: clear() and remove() either detach it first or run after it.
+    val (subscribers, outcome, isDetached) = synchronized(lock) {
       inFlight.remove(download.key, download)
       val waiting = download.subscribers.toList()
+      // Cancelled by its last waiter.
+      if (waiting.isEmpty()) return
       waiting.forEach { it.download = null }
       download.subscribers.clear()
-      waiting to download.isDetached
+      Triple(waiting, settle(download.isDetached), download.isDetached)
     }
     for (subscriber in subscribers) {
       when (outcome) {
         is DownloadOutcome.Stored -> {
-          val copy = if (isDetached) outcome.copy.copy(isDetached = true) else outcome.copy
-          if (copy.isDetached && !subscriber.acceptsDetached) {
+          if (outcome.copy.isDetached && !subscriber.acceptsDetached) {
             deliverFailure(
               subscriber,
               PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading ${subscriber.source.uri.redactedUri()} failed: the copy was removed meanwhile"),
             )
           } else {
-            deliverReady(subscriber, copy, isStale = false, isDownloaded = outcome.isDownloaded)
+            deliverReady(subscriber, outcome.copy, isStale = false, isDownloaded = outcome.isDownloaded)
           }
         }
         is DownloadOutcome.Failed -> {

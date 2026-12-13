@@ -152,7 +152,7 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
     func commit(_ text: String) -> CachedCopy {
       let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       try! Data(text.utf8).write(to: file)
-      return try! store.commit(key: key, file: file, mode: .session, metadata: CacheMetadata(validatedAtMs: 0), isDetached: { false })
+      return try! store.commit(key: key, file: file, mode: .session, metadata: CacheMetadata(validatedAtMs: 0), isDetached: false)
     }
     let opened = try! store.pin(commit("%PDF-opened"))
     let newer = try! store.pin(commit("%PDF-newer"))

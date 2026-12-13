@@ -13,11 +13,9 @@ final class SharedDownload {
   var subscribers: [DocumentCache.Subscriber] = []
 
   /// Set by the `DocumentCache` when `clear` or `remove` deleted the copy:
-  /// new requests no longer join, and the result is not stored.
-  var isDetached: Bool {
-    get { lock.withLock { detached } }
-    set { lock.withLock { detached = newValue } }
-  }
+  /// new requests no longer join, and the result is not stored. Guarded by
+  /// the `DocumentCache`'s lock.
+  var isDetached = false
 
   private let url: URL
   private let headers: [String: String]
@@ -27,11 +25,12 @@ final class SharedDownload {
   private let store: DocumentCacheStore
   private let clock: () -> Int64
   private let onProgress: (SharedDownload, Int64, Int64?, Bool) -> Void
-  private let onFinished: (SharedDownload, DownloadOutcome) -> Void
+  /// Gets the outcome by calling `settle`, which stores the result unless
+  /// `isDetached` and must be called before `onFinished` returns.
+  private let onFinished: (_ download: SharedDownload, _ settle: (_ isDetached: Bool) -> DownloadOutcome) -> Void
 
   private let lock = NSLock()
   private var isCancelled = false
-  private var detached = false
   private var task: URLSessionDownloadTask?
   private var progressObservation: NSKeyValueObservation?
   // Used on URLSession's delegate queue only.
@@ -51,7 +50,7 @@ final class SharedDownload {
     store: DocumentCacheStore,
     clock: @escaping () -> Int64,
     onProgress: @escaping (SharedDownload, Int64, Int64?, Bool) -> Void,
-    onFinished: @escaping (SharedDownload, DownloadOutcome) -> Void
+    onFinished: @escaping (_ download: SharedDownload, _ settle: (_ isDetached: Bool) -> DownloadOutcome) -> Void
   ) {
     self.key = key
     self.url = url
@@ -136,23 +135,24 @@ final class SharedDownload {
     }
   }
 
-  private func outcome(tempURL: URL?, response: URLResponse?, error: Error?) -> DownloadOutcome {
+  /// `tempURL` must still exist when the result is called.
+  private func outcome(tempURL: URL?, response: URLResponse?, error: Error?) -> (_ isDetached: Bool) -> DownloadOutcome {
     let url = self.url.absoluteString.redactedUri
     if hasTooManyRedirects {
-      return .failed(PdfLoadFailure(
+      return failed(PdfLoadFailure(
         code: .networkError,
         message: "Downloading \(url) failed: more than \(RedirectPolicy.maxRedirects) redirects"
-      ), isServerUnreachable: false)
+      ))
     }
     if let error {
-      return .failed(PdfLoadFailure(
+      return failed(PdfLoadFailure(
         code: .networkError,
         message: "Downloading \(url) failed",
         nativeDescription: error.localizedDescription
       ), isServerUnreachable: true)
     }
     guard let http = response as? HTTPURLResponse else {
-      return .failed(PdfLoadFailure(code: .networkError, message: "Downloading \(url) produced no HTTP response"), isServerUnreachable: true)
+      return failed(PdfLoadFailure(code: .networkError, message: "Downloading \(url) produced no HTTP response"), isServerUnreachable: true)
     }
     if http.statusCode == 304, let existing {
       let metadata = CacheMetadata(
@@ -160,58 +160,63 @@ final class SharedDownload {
         etag: http.value(forHTTPHeaderField: "ETag") ?? existing.metadata.etag,
         lastModified: http.value(forHTTPHeaderField: "Last-Modified") ?? existing.metadata.lastModified
       )
-      do {
-        guard let copy = try store.markValidated(existing, metadata: metadata, isDetached: { isDetached }) else {
+      return { [self] isDetached in
+        if isDetached {
           return .failed(PdfLoadFailure(
             code: .networkError,
             message: "Downloading \(url) failed: the stored copy was removed meanwhile"
           ), isServerUnreachable: false)
         }
-        return .stored(copy, isDownloaded: false)
-      } catch {
-        return storeFailure(error)
+        return storing(isDownloaded: false) { try store.markValidated(existing, metadata: metadata) }
       }
     }
     guard (200..<300).contains(http.statusCode) else {
       let reason = RedirectPolicy.statuses.contains(http.statusCode) ? ": the redirect is not followed" : ""
-      return .failed(PdfLoadFailure(
+      return failed(PdfLoadFailure(
         code: .httpError,
         message: "Downloading \(url) failed with HTTP \(http.statusCode)\(reason)",
         httpStatus: http.statusCode
       ), isServerUnreachable: http.statusCode >= 500)
     }
     guard let tempURL else {
-      return .failed(PdfLoadFailure(code: .networkError, message: "Download produced no file"), isServerUnreachable: true)
+      return failed(PdfLoadFailure(code: .networkError, message: "Download produced no file"), isServerUnreachable: true)
     }
     let downloadedBytes = tempURL.fileSize()
     onProgress(self, downloadedBytes, Self.reportedTotalBytes(http.expectedContentLength, loaded: downloadedBytes), true)
     guard tempURL.hasPdfHeader() else {
-      return .failed(PdfLoadFailure(
+      return failed(PdfLoadFailure(
         code: .invalidPdf,
         message: "The server did not return a PDF document for \(url)"
-      ), isServerUnreachable: false)
+      ))
     }
     let metadata = CacheMetadata(
       validatedAtMs: clock(),
       etag: http.value(forHTTPHeaderField: "ETag"),
       lastModified: http.value(forHTTPHeaderField: "Last-Modified")
     )
-    do {
-      let copy = try store.commit(key: key, file: tempURL, mode: mode, metadata: metadata, isDetached: { isDetached })
-      return .stored(copy, isDownloaded: true)
-    } catch {
-      return storeFailure(error)
+    return { [self] isDetached in
+      storing(isDownloaded: true) {
+        try store.commit(key: key, file: tempURL, mode: mode, metadata: metadata, isDetached: isDetached)
+      }
     }
   }
 
-  /// A store write failed (e.g. a full disk): counts as unreachable, so a
+  private func failed(_ failure: PdfLoadFailure, isServerUnreachable: Bool = false) -> (_ isDetached: Bool) -> DownloadOutcome {
+    return { _ in .failed(failure, isServerUnreachable: isServerUnreachable) }
+  }
+
+  /// A store write that fails (e.g. a full disk) counts as unreachable, so a
   /// view can still show an existing copy.
-  private func storeFailure(_ error: Error) -> DownloadOutcome {
-    return .failed(PdfLoadFailure(
-      code: .networkError,
-      message: "Could not store the downloaded PDF",
-      nativeDescription: error.localizedDescription
-    ), isServerUnreachable: true)
+  private func storing(isDownloaded: Bool, _ write: () throws -> CachedCopy) -> DownloadOutcome {
+    do {
+      return .stored(try write(), isDownloaded: isDownloaded)
+    } catch {
+      return .failed(PdfLoadFailure(
+        code: .networkError,
+        message: "Could not store the downloaded PDF",
+        nativeDescription: error.localizedDescription
+      ), isServerUnreachable: true)
+    }
   }
 
   /// The server-reported size, unless unknown (-1) or already exceeded

@@ -123,7 +123,7 @@ final class DocumentCache {
         onProgress: { [weak self] download, loadedBytes, totalBytes, isComplete in
           self?.reportProgress(download, loadedBytes, totalBytes, isComplete)
         },
-        onFinished: { [weak self] download, outcome in self?.finish(download, outcome) }
+        onFinished: { [weak self] download, settle in self?.finish(download, settle) }
       )
       inFlight[key] = download
       download.subscribers.append(subscriber)
@@ -154,19 +154,22 @@ final class DocumentCache {
     }
   }
 
-  private func finish(_ download: SharedDownload, _ outcome: DownloadOutcome) {
-    // Read as the download leaves inFlight: clear() and remove() reach it until then, also after its commit.
-    let (subscribers, isDetached) = lock.withLock { () -> ([Subscriber], Bool) in
+  private func finish(_ download: SharedDownload, _ settle: (_ isDetached: Bool) -> DownloadOutcome) {
+    // Stored as the download leaves inFlight: clear() and remove() either detach it first or run after it.
+    let settled = lock.withLock { () -> ([Subscriber], DownloadOutcome, Bool)? in
       if inFlight[download.key] === download { inFlight[download.key] = nil }
       let waiting = download.subscribers
+      // Cancelled by its last waiter.
+      if waiting.isEmpty { return nil }
       waiting.forEach { $0.download = nil }
       download.subscribers = []
-      return (waiting, download.isDetached)
+      return (waiting, settle(download.isDetached), download.isDetached)
     }
+    guard let settled else { return }
+    let (subscribers, outcome, isDetached) = settled
     for subscriber in subscribers {
       switch outcome {
-      case .stored(var copy, let isDownloaded):
-        if isDetached { copy.isDetached = true }
+      case .stored(let copy, let isDownloaded):
         if copy.isDetached && !subscriber.acceptsDetached {
           deliverFailure(subscriber, PdfLoadFailure(
             code: .networkError,

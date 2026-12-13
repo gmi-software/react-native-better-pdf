@@ -56,11 +56,11 @@ final class DocumentCacheStore {
   /// copy replaces the session one too. When `isDetached`, `file` becomes a
   /// detached copy instead, and the store is left as it is.
   func commit(
-    key: String, file: URL, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: () -> Bool
+    key: String, file: URL, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: Bool
   ) throws -> CachedCopy {
     return try lock.withLock {
       prepare()
-      if isDetached() {
+      if isDetached {
         try fileManager.createDirectory(at: detachedDirectory, withIntermediateDirectories: true)
         let target = detachedDirectory.appendingPathComponent("\(key).\(UUID().uuidString)").appendingPathExtension("pdf")
         try moveReplacing(file, to: target)
@@ -75,12 +75,10 @@ final class DocumentCacheStore {
     }
   }
 
-  /// Records that the server confirmed `copy` unchanged; nil when
-  /// `isDetached`, as the copy is gone.
-  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata, isDetached: () -> Bool) throws -> CachedCopy? {
+  /// Records that the server confirmed `copy` unchanged.
+  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata) throws -> CachedCopy {
     return try lock.withLock {
       prepare()
-      if isDetached() { return nil }
       try writeMetadata(metadata, in: copy.fileURL.deletingLastPathComponent(), key: copy.key)
       return CachedCopy(fileURL: copy.fileURL, mode: copy.mode, metadata: metadata)
     }
