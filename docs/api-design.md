@@ -429,9 +429,9 @@ Platform limitations (measured, not assumed):
 - The links are read on a thread of their own once the document opens, so
   the first pages render meanwhile; a tap on a link before they arrive is
   a page tap. The forms are covered by `PdfLinkReaderTest` (`links`,
-  `links-all`, `link-destinations`), and `viewer-links` passes on
-  Android 17 and on iOS (on Android 14 without SDK extension 13 before
-  its `link-destinations` steps were added).
+  `links-all`, `link-destinations`), and the e2e link tests
+  (`interaction.e2e.ts`) pass on iOS, on Android 15 and on Android 14
+  without SDK extension 13.
 - The parser does not decrypt. In password-protected documents (and in a
   damaged file whose page tree the renderer repaired: the parser's pages
   could differ) links come from `PdfRenderer` as before, page by page. It
@@ -445,7 +445,7 @@ Platform limitations (measured, not assumed):
   name in the catalog's `/Dests` (PDF 1.1) is neither followed nor
   reported as a tap (`link-destinations`, iOS 26.5).
 - On both platforms a tap on an annotation whose action the viewer does
-  not perform (JavaScript, launching an app) is a page tap (`viewer-links`).
+  not perform (JavaScript, launching an app) is a page tap (`interaction.e2e.ts`).
 
 ## Load start
 
@@ -466,10 +466,10 @@ onLoadStart?: () => void;
   wrapper before native code sees them; neither sends `onLoadStart`, so
   the two cases look the same to apps. A source that fails while loading
   (e.g. an empty `uri`) sends it first, like any other failed load.
-- **Tests.** A Bun test covers the stable callback. E2e flows:
-  `viewer-event-order` expects `onLoadStart` before `onLoad` on mount and
-  after a source change; `viewer-password` expects it before `onError` and
-  `onLoad` for each password; `viewer-sources` expects neither event for a
+- **Tests.** A Bun test covers the stable callback. E2e tests:
+  `lifecycle.e2e.ts` expects `onLoadStart` before `onLoad` on mount and
+  after a source change; `errors.e2e.ts` expects it before `onError` and
+  `onLoad` for each password; `sources.e2e.ts` expects neither event for a
   `cacheKey` rotation.
 
 ## Load progress
@@ -515,7 +515,7 @@ enablePaging?: boolean; // default false
 - **Same axis on both platforms.** iOS pages with PDFKit's page view
   controller, which pages along `displayDirection` — vertically unless
   `horizontal` (verified in the view hierarchy and by the
-  `viewer-layout-modes` e2e flow on both platforms).
+  `layouts.e2e.ts` e2e test on both platforms).
 
 ## Fit policy
 
@@ -557,7 +557,7 @@ fitPolicy?: 'width' | 'height' | 'page';
   `page` prop); `ref.goToPage()` switches it without animation.
 - **Touches pass through** to React Native parents on both platforms, so a
   `Pressable` receives taps and a scrolling list scrolls from on top of the
-  thumbnails (e2e: `viewer-single-page` taps a thumbnail and scrolls a strip
+  thumbnails (e2e: `navigation.e2e.ts` taps a thumbnail and scrolls a strip
   of twelve by dragging on them). Consequently no `onPageTap`/`onLinkPress`,
   no zoom.
 - **Only that page is rendered** (Android skips prefetch entirely); measured
@@ -585,7 +585,7 @@ fitPolicy?: 'width' | 'height' | 'page';
   view controller (`enablePaging`); in a continuous horizontal layout it is
   ignored and pages stay left to right — the same as react-native-pdf on iOS.
   Mirroring the view ourselves would mirror the page content too. The e2e
-  flow (`viewer-rtl`) runs the continuous part on Android only.
+  test (`layouts.e2e.ts`) runs the continuous part on Android only.
 
 ## Android 12–14: `PdfRendererPreV`
 
@@ -611,7 +611,7 @@ deliver (SDK extension 13).
   annotation rendering matches `PdfRenderer`'s. The selection and fallback
   were verified on the API 34 emulator (extension 7): regular documents
   render through `PdfRenderer`, and an encrypted one reports the error
-  above (`e2e/android-legacy/encrypted-unsupported.yaml`). A real Android
+  above (`android/legacy-renderer.e2e.ts`). A real Android
   12–14 device with extension 13 has not been tested.
 - Android 7–11 (API 24–30) cannot be supported with the platform renderer.
 
@@ -622,7 +622,7 @@ deliver (SDK extension 13).
   to [`minScale`, `maxScale`], later zoom through `zoomTo`. It is the
   baseline for `onScaleChange`, not an event. The initial page starts at its
   top and, when zoomed wider than the view, horizontally centred — on both
-  platforms (e2e `viewer-initial`: at 2× a tap at the screen centre reports
+  platforms (e2e `navigation.e2e.ts`: at 2× a tap at the screen centre reports
   x ≈ 297 pt, the middle of an A4 page).
 - **`onLoad`'s `filePath`** replaces `onLoadComplete`'s `path`: the absolute
   path of the file actually displayed — the source itself for local files,
@@ -703,7 +703,7 @@ onScaleChange?: (event: { scale: number }) => void;
   own scroll view, which posts no scale notification, so it restarts the
   wait itself. Up to 1.2 `zoomTo` and the limits used the first page's fit,
   a rotation sent an event, and a paged `zoomTo` sent none.
-- **Tested** (`viewer-scale-change`): an animated `zoomTo(2.5)` yields exactly
+- **Tested** (`zoom.e2e.ts`): an animated `zoomTo(2.5)` yields exactly
   one event (a counter in the example app), scrolling while zoomed and
   repeating the same zoom yield none, double tap yields one, paging
   through pages of different sizes and rotating yield none, and in a paged
@@ -725,11 +725,11 @@ onScaleChange?: (event: { scale: number }) => void;
   `shouldRequireFailureOf`, so recognizers PDFKit creates later, e.g. for
   paging, are covered).
 - **Tested through `onPageTap` coordinates**: a tap at 85% of an A4 page's
-  width reports x ≈ 505 pt only when not zoomed (`viewer-double-tap`, with a
-  zoom-on control). Android runs it through adb (`double-tap/run-android.sh`):
-  Maestro's double tap leaves ~17 ms between taps, below GestureDetector's
-  40 ms minimum, so it never registers — and a Maestro-only "off" test would
-  pass even if the setting did nothing.
+  width reports x ≈ 505 pt only when not zoomed (`zoom.e2e.ts`, with a
+  zoom-on control). On Android the double tap goes through adb
+  (`doubleTapAt` in `example/tests/support/host.ts`): agent-device's double
+  tap does not register there as one, and an "off" test whose double tap
+  never registers would pass even if the setting did nothing.
 
 ## Scroll enabled
 
@@ -751,8 +751,8 @@ onScaleChange?: (event: { scale: number }) => void;
   the layout mode replaces them and on every page change: the page view
   controller creates a scroll view per page as pages show (measured: up to
   1.2 a page reached later panned once zoomed). The indicator props and the
-  inset adjustment are applied the same way. The e2e flow
-  `viewer-scroll-enabled` checks both directions: with `false` a drag on the
+  inset adjustment are applied the same way. The e2e test
+  `interaction.e2e.ts` checks both directions: with `false` a drag on the
   document scrolls the form, and a zoomed page reached after the prop was
   set does not pan; with `true` the same drag scrolls the document and not
   the form.
@@ -781,8 +781,8 @@ onScaleChange?: (event: { scale: number }) => void;
   vertical `ScrollView` passes the drag on, and the form scrolls.
 - **Checked** on an API 37 emulator with a horizontal `ScrollView`
   (`pagingEnabled`) and a vertical one; `react-native-pager-view` (and tab
-  views built on it) intercepts the same way but was not run. The e2e flow
-  `viewer-pager` covers the pager; `isDocumentDrag` has JVM tests.
+  views built on it) intercepts the same way but was not run. The e2e test
+  `pdf/pager.e2e.ts` covers the pager; `isDocumentDrag` has JVM tests.
 - **Before** (#67), Android kept every drag from touch down, so a document in
   a pager trapped the user on its page; `scrollEnabled={false}` was the only
   way out.
@@ -826,7 +826,7 @@ onTextSelectionChange?: (event: { text: string }) => void;
   under it (Android does not extend a selection by dragging on; use the
   handles). Before this fix, Android's `GestureDetector` ignored the rest of the
   gesture after its long press, so a finger held still for ~0.4 s and then
-  dragged did nothing. Covered by `held-drag/run-android.sh` (e2e, Android)
+  dragged did nothing. Covered by `pdf/pager.e2e.ts` (e2e, Android)
   and `LongPressRearmTest`.
 - **Disabling on iOS** uses public API only: the gesture recognizers every
   `UITextInteraction` in PDFKit's view tree lists in
@@ -863,7 +863,7 @@ onTextSelectionChange?: (event: { text: string }) => void;
   devices ignore long presses.
 - **Not yet on Android**: selections across pages, and scrolling while a
   handle is dragged to the view's edge.
-- **Tested** (`viewer-text-selection`, both platforms): a long press
+- **Tested** (`interaction.e2e.ts`, both platforms): a long press
   selects "Page" (event #1), dragging the stop handle over the next line
   produces exactly one event (#2), a tap clears (#3) and is still a page
   tap, and with selection off neither a long press in the continuous nor in
@@ -974,11 +974,11 @@ is null, expected a String"). This affected every optional prop and was
 found while cycling `fitPolicy` back to its default. The wrapper therefore
 sends concrete defaults for every configuration prop and keeps an event
 subscribed once it has been (a removed handler becomes a no-op). Covered by a
-unit test and the last step of the `viewer-fit-policy` e2e flow.
+unit test and the last step of the `layouts.e2e.ts` e2e test.
 
 ## Accessibility
 
-Measured first (the accessibility tree, as Maestro reads it on both
+Measured first (the accessibility tree, as UI automation reads it on both
 platforms — the same tree TalkBack and VoiceOver use):
 
 | Before | iOS (PDFKit) | Android |
@@ -1017,10 +1017,10 @@ Design:
   views without one; ours replaces it, so the helper sets the resource id
   itself. Found by the regression run (`viewer-scroll-enabled` could no
   longer find `embedded-pdf`).
-- **Tested:** `viewer-accessibility` asserts the page nodes with text on
-  Android (first and last page; Maestro is not a screen reader, so the text
-  is read on demand there), a localised label, and PDFKit's text on
-  iOS. Not tested automatically: speech itself, TalkBack's scroll actions
+- **Tested:** `features.e2e.ts` asserts the page nodes with text on
+  Android (first and last page; UI automation is not a screen reader, so
+  the text is read on demand there), a localised label, and PDFKit's text
+  on iOS. Not tested automatically: speech itself, TalkBack's scroll actions
   and the VoiceOver announcement (they need a real screen-reader session).
 
 ## Search
@@ -1093,7 +1093,7 @@ The most requested missing feature of react-native-pdf (7 issues, see
   when only a highlight's colour changes, so iOS resets
   `highlightedSelections` when colours or the current match change
   (measured: without it, the old colour stayed on screen).
-- **Tested:** `viewer-search` (both platforms) checks counts, next,
+- **Tested:** `features.e2e.ts` (both platforms) checks counts, next,
   previous, wrapping backwards, the page scrolled to, a query in different
   case, a custom highlight colour and the highlights on a 1,000-page
   document (checked on the screenshots), and no matches.
@@ -1160,7 +1160,7 @@ restore the position, scroll events, "read to the end"; see
   instead of the initial ones, without animation. In continuous layouts
   the initial zoom stays the baseline, so a different zoom is reported
   through `onScaleChange` then, as after any `zoomTo`. In 1.0.1 iOS showed
-  the initial position and zoom there instead (e2e `viewer-initial`, "Zero
+  the initial position and zoom there instead (e2e `navigation.e2e.ts`, "Zero
   width" entries).
   `search` is ignored the same way, with no `onSearchChange` event (in
   1.0.1 Android reported a finished search with no matches, and the
@@ -1210,7 +1210,7 @@ for every page: overlays, thumbnails and layouts for mixed-size documents).
 - **Tested** against PDFKit on a fixture with an inherited media box,
   rotations of 90°, 270°, 180° and −90°, a crop box, an offset origin and a
   crop box larger than the media box (`page-boxes`): unit tests for the
-  parser (classic xref and object streams), and `viewer-page-sizes` on both
+  parser (classic xref and object streams), and `features.e2e.ts` on both
   platforms, including the encrypted copy that takes Android's renderer
   path.
 - **Not used for layout yet.** Android's layout still starts from the first
@@ -1252,7 +1252,7 @@ Requested in react-native-pdf as thumbnail export (#998, #43, #457, #811).
 - **On the view's ref**, because the view owns the open document (and its
   password). `PdfDocument` renders without a view (see "Documents without
   a view").
-- **Tested:** `viewer-page-image` on both platforms checks pixel sizes for
+- **Tested:** `features.e2e.ts` on both platforms checks pixel sizes for
   a plain and a rotated page, PNG and JPEG, and the encrypted copy; the
   screenshots were checked for orientation and content against the viewer.
 
@@ -1387,9 +1387,9 @@ invalidation, prefetch and offline reading (#952, #964, #572, #566, #689,
 - **Tested:** JVM tests run the Android cache against a local HTTP server
   (reuse, 304, changed document, stale fallback, 5xx vs 4xx, non-PDF
   responses, invalid headers, shared and cancelled downloads, `cacheKey`,
-  promotion, restart, cleanup, redirects). `viewer-offline` runs the same
+  promotion, restart, cleanup, redirects). `offline.e2e.ts` runs the same
   story on both platforms with the fixture server's simulated outage
-  (`/__control/offline`), including an app restart; `viewer-redirects`
+  (`/__control/offline`), including an app restart; `loading.e2e.ts`
   checks the redirect policy on both.
 
 ## Short documents, rounded corners, safe area
@@ -1433,7 +1433,7 @@ under the iOS status bar (#513, #994) and removable padding (#520, already
   default and Android.
 - **Not included:** rounded corners on every page (not requested).
   Scrolling padding came later; see "Content inset".
-- **Tested:** `viewer-short-document` on both platforms (the view's top
+- **Tested:** `layouts.e2e.ts` on both platforms (the view's top
   within 9 PDF points of the page, also after zooming in and out), the
   corners on screenshots against a dark background, the box in a unit
   test, and the full e2e suite (the component tree changed).
@@ -1484,7 +1484,7 @@ uses it — and stress-tested.
   leaving documents while renders, a search, a page image, a download, the
   outline, a form fill and export run, and `PdfDocument` closed while it
   renders page images: no crash in logcat or the iOS crash reports),
-  `viewer-forms` (an export over the source is rejected), and the full
+  `forms.e2e.ts` (an export over the source is rejected), and the full
   suite on both.
 
 ## Content inset
@@ -1525,7 +1525,7 @@ Requested in react-native-pdf as padding pages scroll under (#520, PR
   pixels, so zoom does not scale it); the layout is untouched except for
   the height it fits pages into. The scroll bar counts the insets. The
   form editor is kept above the bottom inset too.
-- **Tested:** `viewer-inset` on both platforms (the `Inset` entry: 80 /
+- **Tested:** `inset.e2e.ts` on both platforms (the `Inset` entry: 80 /
   60 dp bars), a unit test for the prop, and the full suite on both.
 
 ## Forms
@@ -1657,7 +1657,7 @@ on iOS; Android showed them read-only.
   formatting), signing, XFA, flattening, resetting a form; on Android
   typing a choice's custom text by touch and screen-reader access to
   fields; on iOS several options in a list box.
-- **Tested:** `viewer-forms` on both platforms, a downloaded form included
+- **Tested:** `forms.e2e.ts` on both platforms, a downloaded form included
   (exports over and beside its copy rejected, reopened as served); JVM
   tests for the cache directories' check and the AcroForm
   reader (order, inherited types and flags, values, radio options from
@@ -1745,7 +1745,7 @@ scale and offset events.
   of overlays, not one per page of a long document.
 - **Not included:** clipping overlays to their page; overlays in page
   images or printing; a page-to-view conversion API.
-- **Tested:** `viewer-overlays` on both platforms (taps by testID at fit,
+- **Tested:** `interaction.e2e.ts` on both platforms (taps by testID at fit,
   after the page scrolls in, after a far jump and back with all hidden
   meanwhile, after a resize, zoomed in continuous and paged layouts, in
   paged RTL and pairs); unit tests for registration, unchanged
@@ -1811,9 +1811,9 @@ cross-platform theme that does not "distort document colours" (#1038).
   drawing each tile twice did not show. Android filters at draw time.
 - **Not included:** sepia or custom page colours; inverting annotation
   colours on iOS (would need annotations drawn offscreen and filtered).
-- **Tested:** `viewer-dark` on both platforms (the Embedded card switches
-  while shown; the screenshot is reviewed by hand — Maestro cannot check
-  colours), the prop mapping in a unit test, the `annotations` fixture
+- **Tested:** `features.e2e.ts` on both platforms (the Embedded card
+  switches while shown, and back; the inversion is measured in the
+  screenshot's pixels), the prop mapping in a unit test, the `annotations` fixture
   compared on both platforms, runtime toggles in paged layouts and on
   `page-boxes` (crop box ≠ media box), and the full suite on both.
 
@@ -1863,7 +1863,7 @@ Requested in react-native-pdf as two pages side by side on tablets
   `goToPage`, `goToViewport` and the initial page set it. iOS puts the kept
   page's spread at the top after a layout switch and after a resize that
   lost it (PDFKit's `go(to:)` left it anywhere on screen; a resize is what
-  rotation does — `viewer-spreads` resizes by opening the search bar).
+  rotation does — `layouts.e2e.ts` resizes by opening the search bar).
 - **Android:** `PdfDocumentLayout` now lays out rows of one or two pages;
   every lookup (`slotStart`, `pageAt`, `visibleRange`, `isEndVisible`,
   scroll order for accessibility) works on rows, and `pagePointAt` /
@@ -1873,7 +1873,7 @@ Requested in react-native-pdf as two pages side by side on tablets
   only), spreads in `singlePage` thumbnails.
 - **Tested:** 11 JVM layout tests (pairs, book, odd counts, unequal
   pages, fit policies, lookups, points by x, end, ignored in other
-  layouts); `viewer-spreads` on both platforms (goToPage lands on 11–12 in
+  layouts); `layouts.e2e.ts` on both platforms (goToPage lands on 11–12 in
   pairs and 10–11 in a book, the last page at the end, the reader's page
   kept); the full e2e suite on both platforms.
 
@@ -1959,7 +1959,7 @@ file path), and anchoring the dialog to the viewer on iPad.
   without its query), so native reads no metadata. `'Document'` when the
   source names no file — including bundled assets in development, which
   Metro serves from `/assets/?unstable_path=…`.
-- **Tested:** `viewer-print` on both platforms (dialog previews the
+- **Tested:** `print.e2e.ts` on both platforms (dialog previews the
   bundled sample and the unlocked protected fixture, closing resolves
   `false`); on Android the protected document saved through "Save as PDF"
   resolves `true`, and the saved file is unencrypted with both pages
@@ -2061,7 +2061,7 @@ showing the viewer.
   time-zone form, partial and invalid dates — the same 27 cases checked
   against the Swift port, which shares the regular expression and, like
   Foundation, the Julian calendar before 1582), and 500 corrupted files
-  through the reader. `pdf-document` on both platforms: the `metadata`
+  through the reader. `document.e2e.ts` on both platforms: the `metadata`
   fixtures (UTF-16 title, empty and padded values, offset and UTC dates) as
   file and download, the encrypted copy without, with a wrong and with the
   right password, rotated and cropped pages, the outline fixture, the
@@ -2184,7 +2184,7 @@ every gesture to the list.
   lists of sources compared for reloading, a session over several sources
   (each page from its source's renderer, at most three renderers open, a
   failed download, renderer or allocation named by its source's index) and
-  summed download progress (`SourcesProgress`). `viewer-sources` on both
+  summed download progress (`SourcesProgress`). `sources.e2e.ts` on both
   platforms: `links`, `outline` and `mixed-sizes` as one 20-page document —
   `onLoad`'s sources, a link within the first source, a paged swipe across
   a source's end, the outline at its pages, search across sources, page
@@ -2194,7 +2194,7 @@ every gesture to the list.
   files with its own password (an equal set in new objects does not reload,
   new base64 content does), and remote sources downloaded in parallel,
   left mid-download and opened again. On the
-  Android 14 image without SDK extension 13 (`android-legacy/sources`):
+  Android 14 image without SDK extension 13 (`android/legacy-renderer.e2e.ts`):
   links read from each source's file, and a protected source failing the
   set with its index. Dark pages of the second source checked on an iOS
   screenshot. After leaving mid-download, the fixture server's
@@ -2202,7 +2202,7 @@ every gesture to the list.
   left on iOS. Rebased on main of 2026-10-18 (base64 sources included),
   the full suites pass on iOS and Android (35 flows each, the stress flows
   included), and so do the three Android 14 flows and `viewer-links`
-  there.
+  there (Maestro, before the e2e.com migration).
 
 ## Reloading
 
@@ -2235,7 +2235,7 @@ ref.reload(): void;
 - **Tests.** Bun tests cover the method and the warnings (development
   only, once per method and view, not after `onLoad` or from its handler,
   again after `reload()` or a load start, no subscription in release).
-  The e2e flow `viewer-offline` opens a document while the server is
+  The e2e test `offline.e2e.ts` opens a document while the server is
   offline, gets `network-error`, and loads the same source with `reload()`
   once the server is back.
 

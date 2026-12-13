@@ -1,0 +1,218 @@
+# E2E test matrix
+
+What the e2e.com suite (`example/tests/`, see [E2E.md](E2E.md)) checks, on
+which platform, and what stays manual. Where each former Maestro flow went:
+[E2E_MIGRATION.md](E2E_MIGRATION.md).
+
+**Devices.** iPhone 17 Pro simulator, iOS 26.5 (Xcode 27.2); Pixel 7
+emulator (arm64, `google_apis`), API 35 for the default suite (as in CI)
+and API 34 (SDK extension 7) for the legacy-renderer tests. Release builds, no Metro.
+Results of the last runs: [Validation](#validation).
+
+**Legend.** ✅ automated and passing · ⚠️ automated as an expected failure
+(a library bug; `test.fail` turns it into `UNEXPECTED_PASS` once fixed) ·
+— not applicable on the platform · 🖐 manual.
+
+## Loading and sources (`pdf/loading`, `pdf/sources`, `android/content-sources`)
+
+| Scenario | Signal | iOS | Android |
+| --- | --- | --- | --- |
+| Bundled asset (`require`) | 3 pages, asset file path, drawn, `goToPage` both ways | ✅ | ✅ |
+| Local file, text + photos (100 p.) | `fixtures/medium.pdf`, drawn | ✅ | ✅ |
+| Large scan (500 image pages) | 500 pages, drawn | ✅ | ✅ |
+| Remote PDF (local fixture server) | `session/<hash>.pdf` cache copy, drawn | ✅ | ✅ |
+| Download progress | `Downloading N% (x / 19.1 MB)`, then loaded | ✅ | ✅ |
+| Base64 | 12 pages, no file, drawn | ✅ | ✅ |
+| Redirects: same origin keeps headers, other origin drops them, loop fails | loads (the server answers 401/403 otherwise); `network-error` + "more than 10 redirects" | ✅ | ✅ |
+| Cookies: the download sends what the app's `fetch` received (signed out, in, out) | `http-error`, 100 pages, `http-error` | ✅ | ✅ |
+| Several sources: page numbering, a source's link, paging across a boundary, the outline, search, sizes, images; printing refused | exact pages and events | ✅ | ✅ |
+| One source missing / locked / with its own password | `http-error` / `password-required` "source 2 of 2" / unlocked | ✅ | ✅ |
+| Base64 sources: equal sources and new signed URLs don't reload, a new set does | `loads: N`, event order (`start, load, p1 s1`; no `onLoadStart` for equal sources) | ✅ | ✅ |
+| Sources over HTTP in parallel, left mid-download and reopened | 103 pages | ✅ | ✅ |
+| `content://`: file, pipe, part of a file, broken pipe, stalled pipe replaced, sets | pages, `invalid-pdf` + message, progress | — | ✅ |
+
+## Errors and passwords (`pdf/errors`)
+
+| Scenario | Code | iOS | Android |
+| --- | --- | --- | --- |
+| Missing file | `file-not-found` | ✅ | ✅ |
+| HTTP 404 | `http-error` | ✅ | ✅ |
+| Server unreachable | `network-error` | ✅ | ✅ |
+| Not a PDF, empty file, not a PDF as base64 | `invalid-pdf` | ✅ | ✅ |
+| Invalid base64, `data:` URI | `invalid-source` + exact message | ✅ | ✅ |
+| Truncated file, garbage xref | `invalid-pdf` or recovered, no crash | ✅ | ✅ |
+| Password-protected (file and base64) | `password-required` → `invalid-password` → unlocked, drawn | ✅ | ✅ |
+| Every new password loads again | `start, error` per wrong password, then `start, load, p1 s1` | ✅ | ✅ |
+| The drawn-page check on an error screen | must fail (guards `expectDrawn`) | ✅ | ✅ |
+
+Each error test returns to the list: the app stays responsive.
+
+## Navigation and layouts (`pdf/navigation`, `pdf/layouts`, `pdf/inset`)
+
+| Scenario | iOS | Android |
+| --- | --- | --- |
+| `goToPage` (First, Last, ±10), page events, drawn pages | ✅ | ✅ |
+| Vertical scrolling; `onViewportChange` after a fling settles | ✅ | ✅ |
+| `goToViewport` and `initialViewport` ("Resume") restore the exact viewport line (vertical, horizontal, paged, zoomed) | ✅ | ✅ |
+| `initialPage` + `initialScale`; page taps in page points at 2×; no scale event for the initial zoom | ✅ | ✅ |
+| Navigation called from `onLoad` at zero width | ✅ | ✅ |
+| `singlePage` thumbnails: tap, strip scrolling | ✅ | ✅ |
+| The first `goToPage(last)` on `page-boxes` (short last page) | ✅ | ⚠️ |
+| Switching layouts keeps the page; exactly one page per paged swipe (vertical and horizontal) | ✅ | ✅ |
+| `enableRTL` continuous | — (PDFKit ignores it; documented) | ✅ |
+| `enableRTL` paged, mirrored navigation | ✅ | ✅ |
+| Spreads (pairs, book), resize keeps the spread, last page at the end | ✅ | ✅ |
+| `fitPolicy`: page (taps beside the strip hit nothing), width, height, back to default | ✅ (PDFKit's paged view fits whole pages: documented) | ✅ |
+| Mixed page sizes drawn | ✅ | ✅ |
+| Short document stays at the top, also after zooming | ✅ | ✅ |
+| `minScale` < 1: paged layout snaps at 1× | ✅ | ✅ |
+| `contentInset`: first page, `goToPage`, zoom, end, spreads, fit height | ✅ | ✅ |
+| `contentInset` set after `onLoad` | ⚠️ | ✅ |
+| `initialPage` on the last page with an inset, and with a bar taller than the room left | ✅ | ✅ |
+
+## Zoom (`pdf/zoom`)
+
+| Scenario | iOS | Android |
+| --- | --- | --- |
+| `zoomTo`, one `onScaleChange` per settled change, back to 1× | ✅ | ✅ |
+| `onPageChange` after `zoomTo` keeps the visible page | ⚠️ | ✅ |
+| `zoomTo` then `goToPage` at once | ✅ | ✅ |
+| `goToPage` then `zoomTo` at once | ⚠️ | ✅ |
+| Double tap in and out; off (`enableDoubleTapZoom={false}`): both taps are page taps; with `minScale` < 1 | ✅ | ✅ |
+| `onScaleChange` rules: none for scrolls, repeats, page turns, rotation; relative to the page shown | ✅ | ✅ |
+| Pinch zoom between `minScale` and `maxScale`; below 1 with `minScale` | ✅ | 🖐 |
+| Zoom tiles: taps render nothing, a pan renders | — (no counter on iOS) | ✅ |
+
+## Interaction and features (`pdf/interaction`, `pdf/features`, `pdf/forms`)
+
+| Scenario | iOS | Android |
+| --- | --- | --- |
+| Links: URL reported, page links followed, other taps are page taps in PDF points | ✅ | ✅ |
+| Link kinds: `/Dest`, named GoTo, JavaScript (a page tap) | ✅ | ✅ |
+| Links to a point inside a page (`/XYZ`, `/FitH`, a named `/XYZ null`, `/Fit`) | ✅ (PDFKit honours `/XYZ` with both coordinates only; page 3 for the rest) | ✅ (exact `y`) |
+| A pager parent: a drag the document can't scroll turns the parent's page (vertical, horizontal to its end, paged) | ✅ | ✅ |
+| A drag after a held press scrolls (selection on and off) and still turns a pager | — | ✅ (adb `motionevent`, checked with the finger down) |
+| A double tap is a zoom, not two page taps | ✅ | — |
+| Text selection: long press, Copy menu, handle drag, tap clears, `enableTextSelection={false}` (vertical and paged) | ✅ | ✅ |
+| Page overlays: placed in page points, follow scroll, jumps, resize, zoom (and grow), paged, RTL, pairs | ✅ | ✅ |
+| `scrollEnabled={false}`: no drag scrolling or panning; code and taps work; inside a `ScrollView` the parent scrolls | ✅ | ✅ |
+| Search: matches, next / previous, wrap, case, none; custom highlight colours; 1,000 pages cleared and retyped | ✅ | ✅ |
+| Outline: nesting, scripts, each destination kind, no destination, compressed streams, no outline | ✅ (catalog `/Dests` —) | ✅ |
+| `renderPage` (PNG, JPEG, crop and rotation) and `getPageSizes`, also on an encrypted copy | ✅ | ✅ |
+| Annotations: which kinds render, by colour, per the documented platform matrix (API 35 and 37) | ✅ | ✅ |
+| Dark pages: inverted in pixels, and back | ✅ | ✅ |
+| `PdfCapabilities.get()` before any document: all true (all false on the legacy renderer) | ✅ | ✅ |
+| Screen readers: page nodes with text and a localised label (Android); PDFKit's text (iOS) | ✅ | ✅ |
+| Forms by touch: text (on return), checkbox, radio, choice (picker / list), a field under the keyboard | ✅ | ✅ |
+| Forms from code, rejected exports, filling off, export and reopen; a downloaded form never writes the cache; base64 form export | ✅ | ✅ |
+
+## Documents, cache, printing, lifecycle
+
+| Scenario | iOS | Android |
+| --- | --- | --- |
+| `PdfDocument`: metadata, sizes, outline, cover, thumbnails, calls after `close()` | ✅ | ✅ |
+| `PdfDocument` downloaded, from base64, from a content pipe | ✅ (no pipe) | ✅ |
+| `PdfDocument` encrypted: errors, then open; metadata | ✅ | ✅ (`not-supported` metadata, documented) |
+| `PdfCache`: persistent vs session copies across a restart, 304 revalidation, stale offline, download never falls back, removal, cancel, clear | ✅ | ✅ |
+| Retry with `reload()` after `network-error`, once back online | ✅ | ✅ |
+| An unopenable copy is never served again (view, document, stored, offline); a copy needing a password stays | ✅ | ✅ |
+| Print dialog previews and cancels (plain, RC4, AES protected) | ✅ | ✅ |
+| Save as PDF submits under the source's name | — (no printer) | ✅ |
+| Leaving while iOS prepares the print copy opens no dialog | ✅ | — |
+| Documents opened in a row, 10 mounts, swaps (`start, load, p5 s1` each time), backgrounding, rotation | ✅ | ✅ |
+
+## Android API levels
+
+| API level | How it is covered |
+| --- | --- |
+| 35+ | The default suite (`bun run e2e:android`); run on API 37 locally, API 35 in CI |
+| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): passwords and search unsupported with the reason, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, capabilities all false, `content://`) |
+| 24–30 | Not run by the suite; the library's API 24 renderer lock has its own checks |
+
+A run fails at its start when the emulator's renderer is not the one it
+expects (`E2E_ANDROID_RENDERER`), so the default suite never half-skips on
+an old image.
+
+## Stress, probes, benchmark (not in the default run)
+
+| Suite | What | Command |
+| --- | --- | --- |
+| `regression/stress` | 10× open/close of the 1000- and 500-page scans; rapid gestures; closing during renders, search, images, downloads, outline. One process: the pid must not change | `bun run e2e:stress` |
+| `regression/probes` | `PdfDocument` timings, outline timing, 200-call render burst (asserts call order), memory growth; numbers in `.e2e/probes/` | `bun run e2e:probe` |
+| `bench/ios-sim` | One iOS simulator benchmark run | `benchmarks/run-ios-sim.sh` |
+
+## Known issues found by the suite
+
+- **iOS: `onPageChange` reports the wrong page after `zoomTo`.** At the top
+  of `medium`, `zoomTo(2.5)` makes `onPageChange` report page 21 while the
+  screen and `onViewportChange` stay on page 1. Still reproduces on main
+  (c95da70). The same defect when `goToPage(+10)` and `zoomTo(2.5)` are
+  called together in that order: the viewport lands on page 11 at 2.5×,
+  `onPageChange` reports 31. Expected failures in `zoom › onPageChange
+  keeps reporting…` and `zoom › page and zoom requested together, page
+  first…`.
+- **iOS: a `contentInset` set after load leaves page 1 under the header.**
+  The viewport reports `y 118` (the 80 pt bar at fit-width) and the
+  screenshot shows "Page 1" behind the bar. The Android twin was fixed in
+  #106; the iOS path had not been run. Expected failure in
+  `inset › an inset set from onLoad…`.
+- **Android: the first `goToPage(last)` on `page-boxes` reports page 6 of
+  7**; a second call reports 7. This is the documented limitation
+  (docs/limitations.md): Android lays pages out from the first page's size
+  and corrects each as it renders, and api-design.md notes the page-tree
+  sizes could remove it. Expected failure in `features › the first
+  goToPage(last) on page-boxes…`; the `renderPage` test there taps twice
+  to get on with its own checks.
+- **iOS stress: closing documents while their work runs** timed out
+  reading the screen on c95da70 (likely #78). On 640321c it passed, but
+  stopping that test's 8-minute video timed out afterwards, so
+  `bun run e2e:stress` exits with code 3 on iOS although all 3 tests pass.
+
+## Known limitations of the automation
+
+- **Android pinch is not automated**: agent-device's injected pinch zoomed
+  Google Maps on the same emulator but not the viewer (agent-device
+  0.21.39, 2026-11-22; not retried on 0.21.42). Cause not established.
+  Manual check.
+- **Android double tap** is two `adb shell input tap` calls in one shell;
+  e2e's own double tap arrives as single taps there.
+- **iOS typing into the search field** goes through backspaces typed at the
+  keyboard: agent-device's iOS `fill` / `clear` lose the field once it
+  holds text.
+- **Text selection handles** are dragged with agent-device's pan on iOS
+  and a timed swipe on Android; page points are read before the edit menu
+  opens (Android's menu is nearly the canvas colour).
+- **Pixel checks prove content, not correctness**: `expectDrawn` (detail),
+  the annotation colours and the dark inversion are relative checks
+  without baselines. Glyph-level correctness is judged by the optional
+  agent tests and by people.
+- **Memory release** is not asserted; the stress tests check that the
+  process survives, and the probes record numbers for a person to read.
+- **Agent tests** have not run: no `AI_GATEWAY_API_KEY` was available, so
+  no replay recordings exist yet.
+
+## Automated vs manual
+
+| Automated | Manual |
+| --- | --- |
+| Everything in the tables above marked ✅ or ⚠️ | Android pinch, printing to a real printer, VoiceOver / TalkBack speech, physical devices, the look of each annotation kind beyond its colour |
+
+## Validation
+
+Local runs, 2026-12-12/13, on `main` at 640321c plus this suite: Release
+builds, iPhone 17 Pro simulator on iOS 26.5 (Xcode 27.2), Pixel 7 arm64
+emulators, on one Mac. "Passed" counts the expected failures (⚠️), which
+e2e reports as failed as expected; all four still fail as expected.
+
+| Run | iOS | Android |
+| --- | --- | --- |
+| Default suite, 3 full passes | 103/103, 102/103, 102/103 (4 agent tests skipped: no key). The two failures are the rotation test on a simulator that had stopped rotating; after a simulator restart it passed 6/6, and it now fails with "the viewer never turned landscape" if that happens again | API 35: 106/107, 107/107, 107/107. The failure: the adb double tap arrived as two single taps once (`zoom › onScaleChange…`) |
+| Default suite after the fixes (print "Close" tapped until the sheet is gone; "Mark" after the viewport settles) | 103/103 | 107/107 |
+| Legacy renderer (`bun run e2e:android-legacy`) | — | API 34, SDK extension 7: 11/11 (4 legacy tests; links, link kinds, link destinations, capabilities, `content://`) |
+| Stress (`e2e:stress`) | 3/3. The run exits with code 3 all the same: after the 470 s close-during-work test, stopping its video timed out (`CLEANUP_TIMEOUT`) | API 35: 3/3 |
+| Probes (`e2e:probe`) | 4/4 | API 35: 4/4 |
+| Benchmark driver (`benchmarks/run-ios-sim.sh <udid> small`) | table written for both libraries | — |
+| CI workflow | `actionlint` clean (it also shellchecks every `run:` block); the build script and the suite commands run locally; **not run on GitHub** (needs a push) | same |
+
+Not run: Android pinch (manual), the agent tests (no `AI_GATEWAY_API_KEY`),
+CI on hosted runners, API 36 and 37 in this round.
