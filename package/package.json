@@ -12,12 +12,17 @@
       "react-native": "./src/index.ts",
       "default": "./lib/src/index.js"
     },
+    "./jest": {
+      "types": "./jest/index.d.ts",
+      "default": "./jest/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "src",
     "react-native.config.js",
     "lib",
+    "jest",
     "nitrogen",
     "android/build.gradle",
     "android/gradle.properties",

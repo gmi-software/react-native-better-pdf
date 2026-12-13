@@ -30,6 +30,10 @@ const stats: PdfViewStats = {
   pagesRendered: 0,
   rendersCancelled: 0,
   meanRenderMs: -1,
+  placeholderPages: 0,
+  placeholderMs: 0,
+  pageJumps: 0,
+  lastPageJumpMs: -1,
 };
 
 const nativeCheckbox = {

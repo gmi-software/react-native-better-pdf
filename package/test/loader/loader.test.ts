@@ -54,6 +54,12 @@ interface Request {
 /** What each path answers, request after request; the last answer repeats. */
 let answers: Record<string, Answer[]> = {};
 let requests: Request[] = [];
+/** Paths answered with `302` and this `Location`. */
+let redirects: Record<string, string> = {};
+/** A `Set-Cookie` header on every answer for the path. */
+let setCookies: Record<string, string> = {};
+/** The `Cookie` header of each request, by path. */
+let cookiesSent: Record<string, string | null> = {};
 
 const server = Bun.serve({
   port: 0,
@@ -61,10 +67,20 @@ const server = Bun.serve({
     const path = new URL(request.url).pathname;
     const ifNoneMatch = request.headers.get('if-none-match');
     requests.push({ path, ifNoneMatch });
+    cookiesSent[path] = request.headers.get('cookie');
+    const cookie: Record<string, string> = setCookies[path]
+      ? { 'Set-Cookie': setCookies[path] }
+      : {};
+    const location = redirects[path];
+    if (location)
+      return new Response(null, {
+        status: 302,
+        headers: { Location: location, ...cookie },
+      });
     const queue = answers[path] ?? [404];
     const answer = queue.length > 1 ? queue.shift()! : queue[0]!;
     if (typeof answer === 'number')
-      return new Response(null, { status: answer });
+      return new Response(null, { status: answer, headers: cookie });
     const etag = `"${path}"`;
     if (ifNoneMatch === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag } });
@@ -358,6 +374,43 @@ describe.skipIf(!isMac)('a failure message', () => {
       'invalid-source status=none message=Unsupported PDF source: ftp://127.0.0.1/x.pdf?… native=none',
     );
     lines.forEach(expectNoSecrets);
+  });
+});
+
+// Android sends the same cookies; see the Cookies region of DocumentCacheTest.kt.
+describe.skipIf(!isMac)('cookies', () => {
+  beforeEach(() => {
+    answers = { '/doc.pdf': [pdf], '/denied': [401] };
+    requests = [];
+    redirects = {};
+    setCookies = {};
+    cookiesSent = {};
+  });
+
+  test('are sent from the shared store and stored from redirects and errors', async () => {
+    setCookies['/denied'] = 'seen=1; Path=/';
+    redirects['/hop'] = '/doc.pdf';
+    setCookies['/hop'] = 'hop=1; Path=/';
+    const results = await launch(newHome(), [
+      `cookie ${url('/login')} sid=abc`,
+      `download ${url('/denied')}`,
+      `download ${url('/hop')}`,
+    ]);
+    expect(results).toEqual(['stored', 'failed http-error', 'stored session']);
+    expect(cookiesSent).toEqual({
+      '/denied': 'sid=abc',
+      '/hop': 'seen=1; sid=abc',
+      '/doc.pdf': 'hop=1; seen=1; sid=abc',
+    });
+  });
+
+  test("the source's Cookie header replaces the stored cookies", async () => {
+    const results = await launch(newHome(), [
+      `cookie ${url('/login')} sid=abc`,
+      `download ${url('/doc.pdf')} header=Cookie:mine=1`,
+    ]);
+    expect(results).toEqual(['stored', 'stored session']);
+    expect(cookiesSent).toEqual({ '/doc.pdf': 'mine=1' });
   });
 });
 

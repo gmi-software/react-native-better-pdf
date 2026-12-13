@@ -51,6 +51,14 @@ namespace margelo::nitro::betterpdf {
       double rendersCancelled = this->getFieldValue(fieldRendersCancelled);
       static const auto fieldMeanRenderMs = clazz->getField<double>("meanRenderMs");
       double meanRenderMs = this->getFieldValue(fieldMeanRenderMs);
+      static const auto fieldPlaceholderPages = clazz->getField<double>("placeholderPages");
+      double placeholderPages = this->getFieldValue(fieldPlaceholderPages);
+      static const auto fieldPlaceholderMs = clazz->getField<double>("placeholderMs");
+      double placeholderMs = this->getFieldValue(fieldPlaceholderMs);
+      static const auto fieldPageJumps = clazz->getField<double>("pageJumps");
+      double pageJumps = this->getFieldValue(fieldPageJumps);
+      static const auto fieldLastPageJumpMs = clazz->getField<double>("lastPageJumpMs");
+      double lastPageJumpMs = this->getFieldValue(fieldLastPageJumpMs);
       return PdfViewStats(
         pageCount,
         residentPages,
@@ -61,7 +69,11 @@ namespace margelo::nitro::betterpdf {
         bitmapAllocations,
         pagesRendered,
         rendersCancelled,
-        meanRenderMs
+        meanRenderMs,
+        placeholderPages,
+        placeholderMs,
+        pageJumps,
+        lastPageJumpMs
       );
     }
 
@@ -71,7 +83,7 @@ namespace margelo::nitro::betterpdf {
      */
     [[maybe_unused]]
     static jni::local_ref<JPdfViewStats::javaobject> fromCpp(const PdfViewStats& value) {
-      using JSignature = JPdfViewStats(double, double, double, double, double, double, double, double, double, double);
+      using JSignature = JPdfViewStats(double, double, double, double, double, double, double, double, double, double, double, double, double, double);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
@@ -85,7 +97,11 @@ namespace margelo::nitro::betterpdf {
         value.bitmapAllocations,
         value.pagesRendered,
         value.rendersCancelled,
-        value.meanRenderMs
+        value.meanRenderMs,
+        value.placeholderPages,
+        value.placeholderMs,
+        value.pageJumps,
+        value.lastPageJumpMs
       );
     }
   };

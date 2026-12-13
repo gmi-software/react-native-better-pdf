@@ -20,6 +20,9 @@
 // Redirects: `/__redirect?to=<url>` answers 302 to `<url>`, and
 // `/__redirect-loop` redirects to itself. `?require=a,b` answers 401 unless
 // the request has all of these headers, `?forbid=a,b` 403 if it has any.
+//
+// Cookies: `/__login` sets the `better-pdf-session` cookie and `/__logout`
+// removes it. `?requireCookie=<name>` answers 401 unless the request sends it.
 
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -80,6 +83,17 @@ createServer((request, response) => {
     request.socket.destroy();
     return;
   }
+  if (url.pathname === '/__login' || url.pathname === '/__logout') {
+    const cookie =
+      url.pathname === '/__login'
+        ? 'better-pdf-session=e2e; Path=/'
+        : 'better-pdf-session=; Path=/; Max-Age=0';
+    response
+      .writeHead(200, { 'Content-Type': 'text/plain', 'Set-Cookie': cookie })
+      .end('ok');
+    console.log(`${request.method} ${url.pathname}`);
+    return;
+  }
   if (url.pathname === '/__redirect' || url.pathname === '/__redirect-loop') {
     const location = url.searchParams.get('to') ?? url.pathname;
     response.writeHead(302, { Location: location }).end();
@@ -88,11 +102,16 @@ createServer((request, response) => {
   }
   const names = (key) =>
     (url.searchParams.get(key) ?? '').split(',').filter(Boolean);
+  const cookies = (request.headers.cookie ?? '')
+    .split(';')
+    .map((pair) => pair.trim().split('=')[0]);
   const status = names('require').some((n) => !(n in request.headers))
     ? 401
-    : names('forbid').some((n) => n in request.headers)
-      ? 403
-      : null;
+    : names('requireCookie').some((n) => !cookies.includes(n))
+      ? 401
+      : names('forbid').some((n) => n in request.headers)
+        ? 403
+        : null;
   if (status !== null) {
     response.writeHead(status).end();
     console.log(`${request.method} ${url.pathname}${url.search} → ${status}`);

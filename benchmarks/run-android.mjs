@@ -316,8 +316,8 @@ function summarize(results) {
     groups.set(key, [...(groups.get(key) ?? []), result]);
   }
   const rows = [
-    '| Fixture | Library | Load (ms) | Jump (ms) | Peak PSS (MB) | Janky % | p90 frame (ms) | JS thread CPU % | Total CPU % | JS callbacks while scrolling | Failures |',
-    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    '| Fixture | Library | Load (ms) | Jump (ms) | Jump to pixels (ms) | Peak PSS (MB) | Janky % | p90 frame (ms) | JS thread CPU % | Total CPU % | JS callbacks while scrolling | Blank pages while scrolling | Blank page time while scrolling (ms) | Failures |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
   ];
   for (const [key, group] of groups) {
     const [fixture, library] = key.split('|');
@@ -331,10 +331,14 @@ function summarize(results) {
     rows.push(
       `| ${fixture} | ${library} | ${median(ok.map((r) => r.app.timeToLoadMs))} | ${median(
         ok.flatMap((r) => r.app.jumps.map((jump) => jump.latencyMs)),
+      )} | ${median(
+        ok.flatMap((r) => r.app.jumps.map((jump) => jump.pixelsMs)),
       )} | ${median(group.map((r) => r.memory.peakPssMb))} | ${median(ok.map((r) => r.scroll?.frames.jankyPercent))} | ${median(
         ok.map((r) => r.scroll?.frames.p90Ms),
       )} | ${median(ok.map((r) => r.scroll?.cpu.js))} | ${median(ok.map((r) => r.scroll?.cpu.total))} | ${median(
         ok.map((r) => r.app.jsCallbacksDuringScroll),
+      )} | ${median(ok.map((r) => scrollDelta(r, 'placeholderPages')))} | ${median(
+        ok.map((r) => scrollDelta(r, 'placeholderMs')),
       )} | ${group.length - ok.length} |`,
     );
   }
@@ -352,6 +356,17 @@ function summarize(results) {
     }
   }
   return rows.join('\n');
+}
+
+/** A Better PDF counter's change over the scroll window; null when not tracked. */
+function scrollDelta(result, field) {
+  const end = (result.app.nativeStatsAtScrollEnd ?? result.app.nativeStats)?.[
+    field
+  ];
+  const start = result.app.nativeStatsAtScrollStart?.[field];
+  return end == null || start == null || end < 0 || start < 0
+    ? null
+    : end - start;
 }
 
 function parseArgs(argv) {
