@@ -75,10 +75,12 @@ final class DocumentCacheStore {
     }
   }
 
-  /// Records that the server confirmed `copy` unchanged.
-  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata) throws -> CachedCopy {
+  /// Records that the server confirmed `copy` unchanged; nil when the copy
+  /// was deleted meanwhile.
+  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata) throws -> CachedCopy? {
     return try lock.withLock {
       prepare()
+      if !fileManager.fileExists(atPath: copy.fileURL.path) { return nil }
       try writeMetadata(metadata, in: copy.fileURL.deletingLastPathComponent(), key: copy.key)
       return CachedCopy(fileURL: copy.fileURL, mode: copy.mode, metadata: metadata)
     }

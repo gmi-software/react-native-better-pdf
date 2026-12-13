@@ -99,16 +99,7 @@ internal class SharedDownload(
           etag = connection.getHeaderField("ETag") ?: existing.metadata.etag,
           lastModified = connection.getHeaderField("Last-Modified") ?: existing.metadata.lastModified,
         )
-        return { isDetached ->
-          if (isDetached) {
-            DownloadOutcome.Failed(
-              PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed: the stored copy was removed meanwhile"),
-              isServerUnreachable = false,
-            )
-          } else {
-            storing(isDownloaded = false) { store.markValidated(existing, validated) }
-          }
-        }
+        return { isDetached -> storing(isDownloaded = false) { if (isDetached) null else store.markValidated(existing, validated) } }
       }
       if (status !in 200..299) {
         val reason = if (status in RedirectPolicy.STATUSES) ": the redirect is not followed" else ""
@@ -149,9 +140,16 @@ internal class SharedDownload(
   private fun failed(failure: PdfFailure, isServerUnreachable: Boolean = false): (isDetached: Boolean) -> DownloadOutcome =
     { DownloadOutcome.Failed(failure, isServerUnreachable) }
 
-  /** A store write that fails (e.g. a full disk) counts as unreachable, so a view can still show an existing copy. */
-  private fun storing(isDownloaded: Boolean, write: () -> CachedCopy): DownloadOutcome = try {
-    DownloadOutcome.Stored(write(), isDownloaded)
+  /**
+   * [write] returns null when the copy it would keep is gone. A store write
+   * that fails (e.g. a full disk) counts as unreachable, so a view can still
+   * show an existing copy.
+   */
+  private fun storing(isDownloaded: Boolean, write: () -> CachedCopy?): DownloadOutcome = try {
+    write()?.let { DownloadOutcome.Stored(it, isDownloaded) } ?: DownloadOutcome.Failed(
+      PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed: the stored copy was removed meanwhile"),
+      isServerUnreachable = false,
+    )
   } catch (e: IOException) {
     DownloadOutcome.Failed(PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e), isServerUnreachable = true)
   }

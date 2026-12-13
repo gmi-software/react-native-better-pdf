@@ -68,10 +68,11 @@ internal class DocumentCacheStore(
     return CachedCopy(target, mode, metadata)
   }
 
-  /** Records that the server confirmed [copy] unchanged. */
+  /** Records that the server confirmed [copy] unchanged; null when the copy was deleted meanwhile. */
   @Synchronized
-  fun markValidated(copy: CachedCopy, metadata: CacheMetadata): CachedCopy {
+  fun markValidated(copy: CachedCopy, metadata: CacheMetadata): CachedCopy? {
     prepare()
+    if (!copy.file.isFile) return null
     writeMetadata(copy.file.parentFile!!, copy.file.nameWithoutExtension, metadata)
     return copy.copy(metadata = metadata)
   }

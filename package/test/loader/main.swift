@@ -12,6 +12,7 @@
 //   get <uri>                                      (a plain request)
 //   clear
 //   remove <uri>
+//   discard <uri>                                  (deletes the stored copy only)
 //   cookie <uri> <name>=<value>   (stored as a response from <uri> would)
 //   entry <uri>
 //   replace <uri>
@@ -138,6 +139,8 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
     done("cleared")
   case "remove":
     done(DocumentCache.shared.remove(source: source(words)) ? "removed" : "none")
+  case "discard":
+    done(DocumentCache.shared.store.remove(key: source(words).storeKey()) ? "discarded" : "none")
   case "cookie":
     let url = URL(string: String(words[1]))!
     let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": String(words[2])], for: url)

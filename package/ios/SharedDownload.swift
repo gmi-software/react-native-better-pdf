@@ -161,13 +161,7 @@ final class SharedDownload {
         lastModified: http.value(forHTTPHeaderField: "Last-Modified") ?? existing.metadata.lastModified
       )
       return { [self] isDetached in
-        if isDetached {
-          return .failed(PdfLoadFailure(
-            code: .networkError,
-            message: "Downloading \(url) failed: the stored copy was removed meanwhile"
-          ), isServerUnreachable: false)
-        }
-        return storing(isDownloaded: false) { try store.markValidated(existing, metadata: metadata) }
+        storing(isDownloaded: false) { isDetached ? nil : try store.markValidated(existing, metadata: metadata) }
       }
     }
     guard (200..<300).contains(http.statusCode) else {
@@ -205,11 +199,18 @@ final class SharedDownload {
     return { _ in .failed(failure, isServerUnreachable: isServerUnreachable) }
   }
 
-  /// A store write that fails (e.g. a full disk) counts as unreachable, so a
-  /// view can still show an existing copy.
-  private func storing(isDownloaded: Bool, _ write: () throws -> CachedCopy) -> DownloadOutcome {
+  /// `write` returns nil when the copy it would keep is gone. A store write
+  /// that fails (e.g. a full disk) counts as unreachable, so a view can still
+  /// show an existing copy.
+  private func storing(isDownloaded: Bool, _ write: () throws -> CachedCopy?) -> DownloadOutcome {
     do {
-      return .stored(try write(), isDownloaded: isDownloaded)
+      guard let copy = try write() else {
+        return .failed(PdfLoadFailure(
+          code: .networkError,
+          message: "Downloading \(url.absoluteString.redactedUri) failed: the stored copy was removed meanwhile"
+        ), isServerUnreachable: false)
+      }
+      return .stored(copy, isDownloaded: isDownloaded)
     } catch {
       return .failed(PdfLoadFailure(
         code: .networkError,

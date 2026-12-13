@@ -11,6 +11,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -42,6 +43,10 @@ class DocumentCacheTest {
 
   /** Tasks the cache's executor has finished: each request's start, then each download. */
   private val finishedTasks = AtomicInteger()
+  private val taskThreads = ConcurrentLinkedQueue<Thread>()
+
+  /** The store of the latest [newCache], once used. */
+  private lateinit var store: DocumentCacheStore
   private lateinit var cache: DocumentCache
   private var cookies: CookieHandler = CookieManager()
   private val clock = AtomicLong(1_000_000)
@@ -69,8 +74,13 @@ class DocumentCacheTest {
 
   /** A cache over the same directories, as after an app restart. */
   private fun newCache() = DocumentCache(
-    createStore = ::newStore,
-    executor = { task -> executor.execute { task.run().also { finishedTasks.incrementAndGet() } } },
+    createStore = { newStore().also { store = it } },
+    executor = { task ->
+      executor.execute {
+        taskThreads += Thread.currentThread()
+        task.run().also { finishedTasks.incrementAndGet() }
+      }
+    },
     clock = clock::get,
     cookies = cookies,
   )
@@ -706,6 +716,43 @@ class DocumentCacheTest {
     assertArrayEquals(pdf("v1"), cache.find(source(server.url("/b.pdf")))!!.file.readBytes())
   }
 
+  @Test
+  fun `a remove that waits for a download being stored comes after it`() {
+    val gate = server.hold()
+    val viewer = fetch(source())
+    val download = fetch(source(), acceptsDetached = false)
+    awaitFinishedTasks(2)
+    server.awaitRequests(1)
+    val remover: Thread
+    // The store's methods hold its monitor: the download blocks in its commit.
+    synchronized(store) {
+      gate.countDown()
+      awaitBlocked { taskThreads }
+      remover = Thread { cache.remove(source()) }.apply { start() }
+      awaitBlocked { listOf(remover) }
+    }
+    remover.join(5_000)
+
+    assertFalse(viewer.ready().copy.isDetached)
+    assertFalse(download.ready().copy.isDetached)
+    assertNull(cache.find(source()))
+  }
+
+  @Test
+  fun `a revalidation fails when its copy is deleted meanwhile`() {
+    val copy = fetch(source()).ready().copy
+    val gate = server.hold()
+    val revalidation = fetch(source(maxAgeMs = 0.0))
+    server.awaitRequests(2)
+    assertTrue(cache.discard(copy) { true })
+    gate.countDown()
+
+    val failure = revalidation.failure()
+    assertEquals(PdfErrorCode.NETWORK_ERROR, failure.code)
+    assertEquals("Downloading ${server.url()} failed: the stored copy was removed meanwhile", failure.message)
+    assertNull(cache.find(source()))
+  }
+
   // endregion
 
   // region Keys and storage
@@ -795,6 +842,14 @@ class DocumentCacheTest {
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
     while (finishedTasks.get() < count) {
       if (System.nanoTime() > deadline) throw AssertionError("Expected $count finished tasks, got ${finishedTasks.get()}")
+      Thread.sleep(5)
+    }
+  }
+
+  private fun awaitBlocked(threads: () -> Collection<Thread>) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (threads().none { it.state == Thread.State.BLOCKED }) {
+      if (System.nanoTime() > deadline) throw AssertionError("No thread blocked")
       Thread.sleep(5)
     }
   }

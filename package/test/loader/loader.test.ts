@@ -580,6 +580,29 @@ describe.skipIf(!isMac)('a download in progress', () => {
     ]);
   });
 
+  test('revalidating a copy fails when the copy is deleted meanwhile', async () => {
+    const results = await launch(newHome(), [
+      `get ${url('/__release')}`,
+      `download ${url('/doc.pdf')}`,
+      `get ${url('/__hold')}`,
+      `start revalidation ${url('/doc.pdf')} viewer maxAgeMs=0`,
+      arrivedAt('/doc.pdf', 2),
+      `discard ${url('/doc.pdf')}`,
+      `get ${url('/__release')}`,
+      'await revalidation',
+    ]);
+    expect(results).toEqual([
+      'got 200',
+      'stored session',
+      'got 200',
+      'started',
+      'got 200',
+      'discarded',
+      'got 200',
+      'failed network-error',
+    ]);
+  });
+
   test('of another copy is kept by remove', async () => {
     const results = await launch(newHome(), [
       `start removed ${url('/doc.pdf')} viewer`,
