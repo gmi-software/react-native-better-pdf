@@ -90,3 +90,8 @@ plugin/build/
 benchmarks/fixtures/
 benchmarks/results/
 example/assets/pdfs/generated/
+
+# e2e.com run output (reports, traces, screenshots, videos, logs). The
+# agent replay cache (.e2e/cache) is committed so CI replays recorded steps.
+example/.e2e/*
+!example/.e2e/cache/

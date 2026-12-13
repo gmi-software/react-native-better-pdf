@@ -1,0 +1,160 @@
+// PdfDocument, without a view (the Docs tab). The `metadata` fixture
+// (METADATA in benchmarks/generate-fixtures.mjs): a UTF-16 title, an empty
+// subject left out, a creator padded with spaces trimmed, dates with an
+// offset and in UTC; page sizes, outline, a cover, thumbnails, and calls
+// after close(). Each line the tab shows is its own text element.
+
+import type { Screen } from 'e2e';
+import { expect, test } from '../support/fixtures';
+import { button, openTab } from '../support/viewer';
+
+async function openDocument(screen: Screen, target: string) {
+  await button(screen, target).tap();
+}
+
+/** Waits for the document to open and returns. */
+async function expectOpened(screen: Screen, summary: string) {
+  await expect(screen.getByTestId('doc-status')).toHaveText(
+    /^opened in \d+ ms$/,
+    { timeout: 30_000 },
+  );
+  await expect(screen.getByText(summary)).toBeVisible();
+}
+
+async function expectLines(screen: Screen, lines: (string | RegExp)[]) {
+  for (const line of lines) {
+    await expect(screen.getByText(line)).toBeVisible();
+  }
+}
+
+const METADATA = [
+  'title: Raport kwartalny — żółć',
+  'author: Better PDF fixtures',
+  'subject: -',
+  'keywords: pdf, metadata, fixture',
+  'creator: generate-fixtures.mjs',
+  'producer: react-native-better-pdf',
+  'created: 2026-03-15T07:30:00.000Z',
+  'modified: 2026-09-30T12:00:00.000Z',
+  'sizes: 595x842 595x842',
+  'outline: 0 top-level, 0 in all',
+  'cover: 300x425',
+];
+
+test('metadata, sizes, outline, cover and thumbnails; closed documents reject calls', async ({
+  app,
+  screen,
+}) => {
+  await app.open();
+  await openTab(screen, 'Docs');
+  await openDocument(screen, 'metadata');
+  await expectOpened(screen, 'pages 2, stale no, file yes');
+  await expectLines(screen, METADATA);
+  await expect(screen.getByTestId('doc-cover-image')).toBeVisible();
+  await button(screen, 'Thumbnails').tap();
+  await expect(screen.getByText(/^thumbnails: 2 in \d+ ms$/)).toBeVisible({
+    timeout: 10_000,
+  });
+  await button(screen, 'Close').tap();
+  await expect(
+    screen.getByText('after close: closed: The document is closed'),
+  ).toBeVisible();
+});
+
+test('the same document downloaded, from base64, and (Android) from a content pipe', async ({
+  app,
+  device,
+  screen,
+}) => {
+  await app.open();
+  await openTab(screen, 'Docs');
+  await openDocument(screen, 'metadata (remote)');
+  await expectOpened(screen, 'pages 2, stale no, file yes');
+  await expectLines(screen, [
+    'title: Raport kwartalny — żółć',
+    'cover: 300x425',
+  ]);
+  await openDocument(screen, 'metadata (base64)');
+  await expectOpened(screen, 'pages 2, stale no, file no');
+  await expectLines(screen, [
+    'title: Raport kwartalny — żółć',
+    'sizes: 595x842 595x842',
+    'cover: 300x425',
+  ]);
+  // content:// exists on Android only.
+  if (device.unstable_raw.platform === 'android') {
+    await openDocument(screen, 'metadata (content pipe)');
+    await expectOpened(screen, 'pages 2, stale no, file no');
+    await expectLines(screen, [
+      'title: Raport kwartalny — żółć',
+      'cover: 300x425',
+    ]);
+  }
+});
+
+test('an encrypted document: password-required, invalid-password, then open', async ({
+  app,
+  device,
+  screen,
+}) => {
+  await app.open();
+  await openTab(screen, 'Docs');
+  await openDocument(screen, 'metadata-encrypted');
+  const status = screen.getByTestId('doc-status');
+  await expect(status).toHaveText('error: password-required', {
+    timeout: 15_000,
+  });
+  await button(screen, 'Wrong password').tap();
+  await expect(status).toHaveText('error: invalid-password', {
+    timeout: 15_000,
+  });
+  await button(screen, 'Password').tap();
+  await expectOpened(screen, 'pages 2, stale no, file yes');
+  if (device.unstable_raw.platform === 'ios') {
+    await expectLines(screen, [
+      'title: Raport kwartalny — żółć',
+      'created: 2026-03-15T07:30:00.000Z',
+    ]);
+  } else {
+    // PdfRenderer cannot read an encrypted document's information
+    // dictionary (docs/api-design.md, PdfDocument).
+    await expectLines(screen, [/^metadata failed: not-supported: /]);
+  }
+  await expectLines(screen, ['sizes: 595x842 595x842', 'cover: 300x425']);
+});
+
+test('rotated and cropped pages, an outline, a bundled asset and a file that is not a PDF', async ({
+  app,
+  screen,
+}) => {
+  await app.open();
+  await openTab(screen, 'Docs');
+  await openDocument(screen, 'page-boxes');
+  await expectOpened(screen, 'pages 7, stale no, file yes');
+  await expectLines(screen, [
+    'title: -',
+    'created: -',
+    'sizes: 612x792 842x595 500x600 792x400 300x400 595x842 500x300',
+    'cover: 300x388',
+  ]);
+  await button(screen, 'Thumbnails').tap();
+  await expect(screen.getByText(/^thumbnails: 7 in \d+ ms$/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await openDocument(screen, 'outline');
+  await expectOpened(screen, 'pages 12, stale no, file yes');
+  await expectLines(screen, ['outline: 6 top-level, 10 in all']);
+  // Twelve thumbnails requested at once.
+  await button(screen, 'Thumbnails').tap();
+  await expect(screen.getByText(/^thumbnails: 12 in \d+ ms$/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await openDocument(screen, 'sample');
+  await expectOpened(screen, 'pages 3, stale no, file yes');
+  await expectLines(screen, ['sizes: 595x842 595x842 595x842']);
+  await openDocument(screen, 'malformed-not-a-pdf');
+  await expect(screen.getByTestId('doc-status')).toHaveText(
+    'error: invalid-pdf',
+    { timeout: 15_000 },
+  );
+});
