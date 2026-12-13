@@ -55,6 +55,7 @@ class HybridBetterPdfCache : HybridBetterPdfCacheSpec() {
           promise.resolve(PdfDownloadResult(entry = null, error = failure.toPdfError()))
         }
       },
+      acceptsDetached = false,
     )
     downloads[requestId] = subscription
     // It may have finished before it was registered.

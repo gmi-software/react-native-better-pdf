@@ -11,11 +11,13 @@ import java.net.URI
 import java.nio.file.Files
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -38,6 +40,13 @@ class DocumentCacheTest {
   /** Another origin, for redirects. */
   private lateinit var other: TestServer
   private lateinit var executor: ExecutorService
+
+  /** Tasks the cache's executor has finished: each request's start, then each download. */
+  private val finishedTasks = AtomicInteger()
+  private val taskThreads = ConcurrentLinkedQueue<Thread>()
+
+  /** The store of the latest [newCache], once used. */
+  private lateinit var store: DocumentCacheStore
   private lateinit var cache: DocumentCache
   private var cookies: CookieHandler = CookieManager()
   private val clock = AtomicLong(1_000_000)
@@ -45,6 +54,7 @@ class DocumentCacheTest {
   private val root get() = File(temp.root, "cache/BetterPdf")
   private val sessionDirectory get() = File(root, "session")
   private val partialDirectory get() = File(root, "partial")
+  private val detachedDirectory get() = File(root, "detached")
   private val persistentDirectory get() = File(temp.root, "files/BetterPdf/documents")
 
   @Before
@@ -63,13 +73,24 @@ class DocumentCacheTest {
   }
 
   /** A cache over the same directories, as after an app restart. */
-  private fun newCache() = DocumentCache(createStore = ::newStore, executor = executor, clock = clock::get, cookies = cookies)
+  private fun newCache() = DocumentCache(
+    createStore = { newStore().also { store = it } },
+    executor = { task ->
+      executor.execute {
+        taskThreads += Thread.currentThread()
+        task.run().also { finishedTasks.incrementAndGet() }
+      }
+    },
+    clock = clock::get,
+    cookies = cookies,
+  )
 
   private fun newStore() =
     DocumentCacheStore(
       sessionDirectory = sessionDirectory,
       persistentDirectory = persistentDirectory,
       partialDirectory = partialDirectory,
+      detachedDirectory = detachedDirectory,
       legacyDirectory = root,
       link = { existing, link -> Files.createLink(link.toPath(), existing.toPath()) },
     )
@@ -82,8 +103,8 @@ class DocumentCacheTest {
     cacheKey: String? = null,
   ) = NativePdfSource(uri, base64 = null, headers = headers, cache = cache, maxAgeMs = maxAgeMs, cacheKey = cacheKey, password = null)
 
-  private fun fetch(source: NativePdfSource, allowStale: Boolean = false) =
-    Recorder().also { it.subscription = cache.fetch(source, allowStale, it) }
+  private fun fetch(source: NativePdfSource, allowStale: Boolean = false, acceptsDetached: Boolean = true) =
+    Recorder().also { it.subscription = cache.fetch(source, allowStale, it, acceptsDetached) }
 
   // region Reuse and freshness
 
@@ -222,7 +243,7 @@ class DocumentCacheTest {
       store = newStore(),
       clock = clock::get,
       onProgress = { _, _, _, _ -> },
-      onFinished = { _, finished -> outcome = finished },
+      onFinished = { _, settle -> outcome = settle(false) },
     ).run()
 
     val failed = outcome as DownloadOutcome.Failed
@@ -592,6 +613,148 @@ class DocumentCacheTest {
 
   // endregion
 
+  // region clear and remove during a download
+
+  @Test
+  fun `a request after clear does not join a download that started before it`() {
+    val gate = server.hold()
+    val before = fetch(source())
+    server.awaitRequests(1)
+    cache.clear()
+    server.body = pdf("v2")
+    server.etag = "\"v2\""
+    val after = fetch(source())
+    server.awaitRequests(2)
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), before.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), after.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), cache.find(source())!!.file.readBytes())
+  }
+
+  @Test
+  fun `a download that started before clear is delivered but not stored`() {
+    val gate = server.hold()
+    val session = fetch(source())
+    val persistent = fetch(source(cache = PdfCacheMode.PERSISTENT))
+    awaitFinishedTasks(2)
+    server.awaitRequests(1)
+    cache.clear()
+    gate.countDown()
+
+    val delivered = session.ready().copy.file
+    assertArrayEquals(pdf("v1"), delivered.readBytes())
+    assertArrayEquals(pdf("v1"), persistent.ready().copy.file.readBytes())
+    assertNull(cache.find(source()))
+    assertEquals(0L, cache.byteSize())
+    assertNull(newCache().find(source()))
+
+    cache.clear()
+    assertFalse(delivered.exists())
+  }
+
+  @Test
+  fun `a revalidation that started before remove fails instead of serving the removed copy`() {
+    fetch(source()).ready()
+    val gate = server.hold()
+    val revalidation = fetch(source(maxAgeMs = 0.0), allowStale = true)
+    server.awaitRequests(2)
+    cache.remove(source())
+    gate.countDown()
+
+    assertEquals(PdfErrorCode.NETWORK_ERROR, revalidation.failure().code)
+    assertNull(cache.find(source()))
+  }
+
+  @Test
+  fun `a request that accepts only stored copies fails when clear detaches its download`() {
+    val gate = server.hold()
+    val viewer = fetch(source(), allowStale = true)
+    val download = fetch(source(), acceptsDetached = false)
+    awaitFinishedTasks(2)
+    server.awaitRequests(1)
+    cache.clear()
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), viewer.ready().copy.file.readBytes())
+    val failure = download.failure()
+    assertEquals(PdfErrorCode.NETWORK_ERROR, failure.code)
+    assertEquals("Downloading ${server.url()} failed: the copy was removed meanwhile", failure.message)
+  }
+
+  @Test
+  fun `cancelling the last request for a download detached by clear stops it`() {
+    val gate = server.hold()
+    val recorder = fetch(source())
+    server.awaitRequests(1)
+    cache.clear()
+    recorder.subscription.cancel()
+    gate.countDown()
+    awaitIdle()
+
+    assertFalse(recorder.result.isDone)
+    assertEquals(0, partialDirectory.listFiles()?.size ?: 0)
+    assertEquals(0, detachedDirectory.listFiles()?.size ?: 0)
+  }
+
+  @Test
+  fun `remove detaches the download of its own copy only`() {
+    val gate = server.hold()
+    val removed = fetch(source(server.url("/a.pdf")))
+    val kept = fetch(source(server.url("/b.pdf")))
+    server.awaitRequests(2)
+    cache.remove(source(server.url("/a.pdf")))
+    server.body = pdf("v2")
+    val again = fetch(source(server.url("/a.pdf")))
+    server.awaitRequests(3)
+    gate.countDown()
+
+    assertArrayEquals(pdf("v1"), removed.ready().copy.file.readBytes())
+    assertArrayEquals(pdf("v2"), again.ready().copy.file.readBytes())
+    kept.ready()
+    assertArrayEquals(pdf("v2"), cache.find(source(server.url("/a.pdf")))!!.file.readBytes())
+    assertArrayEquals(pdf("v1"), cache.find(source(server.url("/b.pdf")))!!.file.readBytes())
+  }
+
+  @Test
+  fun `a remove that waits for a download being stored comes after it`() {
+    val gate = server.hold()
+    val viewer = fetch(source())
+    val download = fetch(source(), acceptsDetached = false)
+    awaitFinishedTasks(2)
+    server.awaitRequests(1)
+    val remover: Thread
+    // The store's methods hold its monitor: the download blocks in its commit.
+    synchronized(store) {
+      gate.countDown()
+      awaitBlocked { taskThreads }
+      remover = Thread { cache.remove(source()) }.apply { start() }
+      awaitBlocked { listOf(remover) }
+    }
+    remover.join(5_000)
+
+    assertFalse(viewer.ready().copy.isDetached)
+    assertFalse(download.ready().copy.isDetached)
+    assertNull(cache.find(source()))
+  }
+
+  @Test
+  fun `a revalidation fails when its copy is deleted meanwhile`() {
+    val copy = fetch(source()).ready().copy
+    val gate = server.hold()
+    val revalidation = fetch(source(maxAgeMs = 0.0))
+    server.awaitRequests(2)
+    assertTrue(cache.discard(copy) { true })
+    gate.countDown()
+
+    val failure = revalidation.failure()
+    assertEquals(PdfErrorCode.NETWORK_ERROR, failure.code)
+    assertEquals("Downloading ${server.url()} failed: the stored copy was removed meanwhile", failure.message)
+    assertNull(cache.find(source()))
+  }
+
+  // endregion
+
   // region Keys and storage
 
   @Test
@@ -638,6 +801,7 @@ class DocumentCacheTest {
     assertTrue(cache.contains(File(sessionDirectory, "a.pdf")))
     assertTrue(cache.contains(File(persistentDirectory, "a.pdf")))
     assertTrue(cache.contains(File(partialDirectory, "a.1.part")))
+    assertTrue(cache.contains(File(detachedDirectory, "a.1.pdf")))
     assertTrue(cache.contains(File(sessionDirectory, "sub/a.pdf")))
     assertTrue(cache.contains(File(link, "a.pdf")))
     assertTrue(cache.contains(File(exports, "../cache/BetterPdf/session/a.pdf")))
@@ -672,6 +836,23 @@ class DocumentCacheTest {
   }
 
   // endregion
+
+  /** Waits until [count] tasks finished, e.g. the starts of [count] requests that join one held download. */
+  private fun awaitFinishedTasks(count: Int) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (finishedTasks.get() < count) {
+      if (System.nanoTime() > deadline) throw AssertionError("Expected $count finished tasks, got ${finishedTasks.get()}")
+      Thread.sleep(5)
+    }
+  }
+
+  private fun awaitBlocked(threads: () -> Collection<Thread>) {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    while (threads().none { it.state == Thread.State.BLOCKED }) {
+      if (System.nanoTime() > deadline) throw AssertionError("No thread blocked")
+      Thread.sleep(5)
+    }
+  }
 
   private fun awaitIdle() {
     executor.shutdown()
@@ -760,10 +941,12 @@ class DocumentCacheTest {
         val headers = generateSequence { reader.readLine()?.takeIf { it.isNotEmpty() } }
           .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
         val ifNoneMatch = headers["if-none-match"]
-        requests += Request(path, headers)
-        gate?.await(5, TimeUnit.SECONDS)
+        // Read when the request arrives, so a held request keeps its answer.
         val forced = status
         val currentEtag = etag
+        val bytes = body
+        requests += Request(path, headers)
+        gate?.await(5, TimeUnit.SECONDS)
         val location = redirects[path]
         val setCookie = setCookies[path]
         val output = client.getOutputStream()
@@ -772,7 +955,6 @@ class DocumentCacheTest {
           location != null -> output.write(head(302, null, 0, location, setCookie))
           currentEtag != null && ifNoneMatch == currentEtag -> output.write(head(304, currentEtag, null, setCookie = setCookie))
           else -> {
-            val bytes = body
             output.write(head(200, currentEtag, bytes.size, setCookie = setCookie))
             output.write(bytes)
           }

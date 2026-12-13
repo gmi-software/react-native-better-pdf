@@ -11,6 +11,8 @@ import Foundation
 ///   again).
 /// - Pins: `Caches/BetterPdf/open`, links that keep a displayed copy's file
 ///   reachable by path after it was replaced or removed.
+/// - Detached: `Caches/BetterPdf/detached`, results of downloads that
+///   `clear` or `remove` detached; emptied by `clearDetached`.
 ///
 /// The first use in a process deletes the previous process's session copies,
 /// unfinished copies and pins, and the flat layout of earlier versions in
@@ -23,6 +25,7 @@ final class DocumentCacheStore {
   private let persistentDirectory: URL
   private let partialDirectory: URL
   private let pinDirectory: URL
+  private let detachedDirectory: URL
   private let legacyDirectory: URL
   private let fileManager = FileManager.default
   private let lock = NSLock()
@@ -36,6 +39,7 @@ final class DocumentCacheStore {
     sessionDirectory = caches.appendingPathComponent("session", isDirectory: true)
     partialDirectory = caches.appendingPathComponent("partial", isDirectory: true)
     pinDirectory = caches.appendingPathComponent("open", isDirectory: true)
+    detachedDirectory = caches.appendingPathComponent("detached", isDirectory: true)
     legacyDirectory = caches
     persistentDirectory = support.appendingPathComponent("documents", isDirectory: true)
   }
@@ -49,10 +53,19 @@ final class DocumentCacheStore {
 
   /// Moves the downloaded `file` in as the copy of `key`, replacing any
   /// previous one (open documents keep reading the old file). A persistent
-  /// copy replaces the session one too.
-  func commit(key: String, file: URL, mode: PdfCacheMode, metadata: CacheMetadata) throws -> CachedCopy {
+  /// copy replaces the session one too. When `isDetached`, `file` becomes a
+  /// detached copy instead, and the store is left as it is.
+  func commit(
+    key: String, file: URL, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: Bool
+  ) throws -> CachedCopy {
     return try lock.withLock {
       prepare()
+      if isDetached {
+        try fileManager.createDirectory(at: detachedDirectory, withIntermediateDirectories: true)
+        let target = detachedDirectory.appendingPathComponent("\(key).\(UUID().uuidString)").appendingPathExtension("pdf")
+        try moveReplacing(file, to: target)
+        return CachedCopy(fileURL: target, mode: .session, metadata: metadata, isDetached: true)
+      }
       let directory = try createDirectory(for: mode)
       let target = pdfFile(in: directory, key: key)
       try moveReplacing(file, to: target)
@@ -62,10 +75,12 @@ final class DocumentCacheStore {
     }
   }
 
-  /// Records that the server confirmed `copy` unchanged.
-  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata) throws -> CachedCopy {
+  /// Records that the server confirmed `copy` unchanged; nil when the copy
+  /// was deleted meanwhile.
+  func markValidated(_ copy: CachedCopy, metadata: CacheMetadata) throws -> CachedCopy? {
     return try lock.withLock {
       prepare()
+      if !fileManager.fileExists(atPath: copy.fileURL.path) { return nil }
       try writeMetadata(metadata, in: copy.fileURL.deletingLastPathComponent(), key: copy.key)
       return CachedCopy(fileURL: copy.fileURL, mode: copy.mode, metadata: metadata)
     }
@@ -75,7 +90,7 @@ final class DocumentCacheStore {
   /// is (a hard link, so no second copy of the data) until the next launch,
   /// so paths already handed out stay valid.
   func promote(_ copy: CachedCopy) throws -> CachedCopy {
-    if copy.mode == .persistent { return copy }
+    if copy.mode == .persistent || copy.isDetached { return copy }
     return try lock.withLock {
       prepare()
       let directory = try createDirectory(for: .persistent)
@@ -124,14 +139,22 @@ final class DocumentCacheStore {
     }
   }
 
-  /// Deletes every copy. Downloads in progress still store their result, and
-  /// displayed documents keep their pins.
+  /// Deletes every copy, but not the detached ones. Displayed documents
+  /// keep their pins.
   func clear() throws {
     try lock.withLock {
       prepare()
       for directory in [sessionDirectory, persistentDirectory] where fileManager.fileExists(atPath: directory.path) {
         try fileManager.removeItem(at: directory)
       }
+    }
+  }
+
+  /// Deletes every detached copy.
+  func clearDetached() throws {
+    try lock.withLock {
+      prepare()
+      if fileManager.fileExists(atPath: detachedDirectory.path) { try fileManager.removeItem(at: detachedDirectory) }
     }
   }
 
@@ -185,7 +208,7 @@ final class DocumentCacheStore {
   /// them. `file` need not exist; its directory does when it is written.
   func contains(_ file: URL) -> Bool {
     let directory = Self.resolvedComponents(of: file.standardizedFileURL.deletingLastPathComponent())
-    return [sessionDirectory, persistentDirectory, partialDirectory, pinDirectory].contains {
+    return [sessionDirectory, persistentDirectory, partialDirectory, pinDirectory, detachedDirectory].contains {
       directory.starts(with: Self.resolvedComponents(of: $0))
     }
   }
@@ -195,7 +218,7 @@ final class DocumentCacheStore {
   private func prepare() {
     if isPrepared { return }
     isPrepared = true
-    for directory in [sessionDirectory, partialDirectory, pinDirectory] {
+    for directory in [sessionDirectory, partialDirectory, pinDirectory, detachedDirectory] {
       try? fileManager.removeItem(at: directory)
     }
     let legacy = (try? fileManager.contentsOfDirectory(at: legacyDirectory, includingPropertiesForKeys: nil)) ?? []

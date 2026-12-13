@@ -1,5 +1,12 @@
 // iOS's loader and cache, built for macOS, against a local server.
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,13 +67,53 @@ let redirects: Record<string, string> = {};
 let setCookies: Record<string, string> = {};
 /** The `Cookie` header of each request, by path. */
 let cookiesSent: Record<string, string | null> = {};
+/** While set, answers wait until `/__release` is requested (`/__hold` sets it again). */
+let held: Promise<void> | null = null;
+/** Requests whose client went away, by path. */
+let aborted: Record<string, number> = {};
+let release = () => {};
+
+function hold(): void {
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+}
+
+/** 200 once `isDone()`, 408 after 2 s. */
+async function when(isDone: () => boolean): Promise<Response> {
+  for (let waited = 0; waited < 2000; waited += 10) {
+    if (isDone()) return new Response(null);
+    await Bun.sleep(10);
+  }
+  return new Response(null, { status: 408 });
+}
 
 const server = Bun.serve({
   port: 0,
-  fetch(request) {
-    const path = new URL(request.url).pathname;
+  async fetch(request) {
+    const { pathname: path, searchParams } = new URL(request.url);
+    const watched = searchParams.get('path') ?? '';
+    const count = Number(searchParams.get('count') ?? 1);
+    if (path === '/__arrived')
+      return when(
+        () => requests.filter((r) => r.path === watched).length >= count,
+      );
+    if (path === '/__aborted')
+      return when(() => (aborted[watched] ?? 0) >= count);
+    if (path === '/__hold') {
+      hold();
+      return new Response(null);
+    }
+    if (path === '/__release') {
+      release();
+      held = null;
+      return new Response(null);
+    }
     const ifNoneMatch = request.headers.get('if-none-match');
     requests.push({ path, ifNoneMatch });
+    request.signal.addEventListener('abort', () => {
+      aborted[path] = (aborted[path] ?? 0) + 1;
+    });
     cookiesSent[path] = request.headers.get('cookie');
     const cookie: Record<string, string> = setCookies[path]
       ? { 'Set-Cookie': setCookies[path] }
@@ -79,6 +126,7 @@ const server = Bun.serve({
       });
     const queue = answers[path] ?? [404];
     const answer = queue.length > 1 ? queue.shift()! : queue[0]!;
+    await held;
     if (typeof answer === 'number')
       return new Response(null, { status: answer, headers: cookie });
     const etag = `"${path}"`;
@@ -446,5 +494,139 @@ describe.skipIf(!isMac)('a URI in a message', () => {
       cases.map(([uri]) => `redact ${uri}`.trimEnd()),
     );
     expect(results).toEqual(cases.map(([, expected]) => expected));
+  });
+});
+
+describe.skipIf(!isMac)('a download in progress', () => {
+  beforeEach(() => {
+    answers = { '/doc.pdf': [pdf, damaged], '/other.pdf': [pdf] };
+    requests = [];
+    redirects = {};
+    setCookies = {};
+    aborted = {};
+    hold();
+  });
+  afterEach(() => release());
+
+  const arrivedAt = (path: string, count: number) =>
+    `get ${url(`/__arrived?path=${path}&count=${count}`)}`;
+
+  test('is not joined after clear, and its result goes to views only, not stored', async () => {
+    const results = await launch(newHome(), [
+      `start before ${url('/doc.pdf')} viewer cache=persistent`,
+      `start download ${url('/doc.pdf')}`,
+      arrivedAt('/doc.pdf', 1),
+      'clear',
+      `start after ${url('/doc.pdf')}`,
+      arrivedAt('/doc.pdf', 2),
+      `get ${url('/__release')}`,
+      'await before',
+      'await download',
+      'await after',
+      `entry ${url('/doc.pdf')}`,
+    ]);
+    expect(results).toEqual([
+      'started',
+      'started',
+      'got 200',
+      'cleared',
+      'started',
+      'got 200',
+      'got 200',
+      `stored session bytes=${pdf.length}`,
+      'failed network-error',
+      `stored session bytes=${damaged.length}`,
+      `entry session bytes=${damaged.length}`,
+    ]);
+  });
+
+  test('detached by clear stops when its last request is cancelled', async () => {
+    const results = await launch(newHome(), [
+      `start cancelled ${url('/doc.pdf')}`,
+      arrivedAt('/doc.pdf', 1),
+      'clear',
+      'cancel cancelled',
+      `get ${url('/__aborted?path=/doc.pdf')}`,
+    ]);
+    expect(results).toEqual([
+      'started',
+      'got 200',
+      'cleared',
+      'cancelled',
+      'got 200',
+    ]);
+  });
+
+  test('revalidating a copy fails when remove deletes the copy', async () => {
+    const results = await launch(newHome(), [
+      `get ${url('/__release')}`,
+      `download ${url('/doc.pdf')}`,
+      `get ${url('/__hold')}`,
+      `start revalidation ${url('/doc.pdf')} viewer maxAgeMs=0`,
+      arrivedAt('/doc.pdf', 2),
+      `remove ${url('/doc.pdf')}`,
+      `get ${url('/__release')}`,
+      'await revalidation',
+    ]);
+    expect(results).toEqual([
+      'got 200',
+      'stored session',
+      'got 200',
+      'started',
+      'got 200',
+      'removed',
+      'got 200',
+      'failed network-error',
+    ]);
+  });
+
+  test('revalidating a copy fails when the copy is deleted meanwhile', async () => {
+    const results = await launch(newHome(), [
+      `get ${url('/__release')}`,
+      `download ${url('/doc.pdf')}`,
+      `get ${url('/__hold')}`,
+      `start revalidation ${url('/doc.pdf')} viewer maxAgeMs=0`,
+      arrivedAt('/doc.pdf', 2),
+      `discard ${url('/doc.pdf')}`,
+      `get ${url('/__release')}`,
+      'await revalidation',
+    ]);
+    expect(results).toEqual([
+      'got 200',
+      'stored session',
+      'got 200',
+      'started',
+      'got 200',
+      'discarded',
+      'got 200',
+      'failed network-error',
+    ]);
+  });
+
+  test('of another copy is kept by remove', async () => {
+    const results = await launch(newHome(), [
+      `start removed ${url('/doc.pdf')} viewer`,
+      `start kept ${url('/other.pdf')}`,
+      arrivedAt('/doc.pdf', 1),
+      arrivedAt('/other.pdf', 1),
+      `remove ${url('/doc.pdf')}`,
+      `get ${url('/__release')}`,
+      'await removed',
+      'await kept',
+      `entry ${url('/doc.pdf')}`,
+      `entry ${url('/other.pdf')}`,
+    ]);
+    expect(results).toEqual([
+      'started',
+      'started',
+      'got 200',
+      'got 200',
+      'none',
+      'got 200',
+      `stored session bytes=${pdf.length}`,
+      `stored session bytes=${pdf.length}`,
+      'entry none',
+      `entry session bytes=${pdf.length}`,
+    ]);
   });
 });

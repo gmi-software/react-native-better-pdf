@@ -407,6 +407,7 @@ class PdfDocumentSessionTest {
       sessionDirectory = temp.newFolder(),
       persistentDirectory = temp.newFolder(),
       partialDirectory = temp.newFolder(),
+      detachedDirectory = temp.newFolder(),
       legacyDirectory = null,
       link = { existing, link -> Files.createLink(link.toPath(), existing.toPath()) },
     )
@@ -419,7 +420,7 @@ class PdfDocumentSessionTest {
 
     fun store(content: String, mode: PdfCacheMode = PdfCacheMode.SESSION): CachedCopy {
       val partial = store.newPartialFile(source.storeKey()).also { it.writeText(content) }
-      return store.commit(source.storeKey(), partial, mode, CacheMetadata(0, null, null))
+      return store.commit(source.storeKey(), partial, mode, CacheMetadata(0, null, null), isDetached = false)
     }
 
     fun stored(): CachedCopy? = cache.find(source)

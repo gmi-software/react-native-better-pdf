@@ -5,6 +5,14 @@
 //   error <uri>
 //   redact [<uri>]
 //   download <uri> [cache=persistent] [maxAgeMs=<n>] [header=<name>:<value>]
+//   start <name> <uri> [viewer] [options as for download]   (answers at once;
+//                                  as PdfCache.download, or as a view with viewer)
+//   await <name>                                   (the result of start)
+//   cancel <name>                                  (cancels start)
+//   get <uri>                                      (a plain request)
+//   clear
+//   remove <uri>
+//   discard <uri>                                  (deletes the stored copy only)
 //   cookie <uri> <name>=<value>   (stored as a response from <uri> would)
 //   entry <uri>
 //   replace <uri>
@@ -48,6 +56,17 @@ final class ColorSchemeDocument: PDFDocument {}
 
 setvbuf(stdout, nil, _IONBF, 0)
 
+/// Results of `start`, and `await`s still waiting, by name; main queue only.
+var started: [String: String] = [:]
+var awaiting: [String: (String) -> Void] = [:]
+var subscriptions: [String: DocumentCache.Subscription] = [:]
+
+func downloadResult(_ result: String, of name: String) {
+  DispatchQueue.main.async {
+    if let done = awaiting.removeValue(forKey: name) { done(result) } else { started[name] = result }
+  }
+}
+
 func source(_ words: [Substring]) -> NativePdfSource {
   var source = NativePdfSource(uri: String(words[1]))
   for option in words.dropFirst(2) {
@@ -89,11 +108,39 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
   case "redact":
     done(String(words.dropFirst().first ?? "").redactedUri)
   case "download":
-    _ = DocumentCache.shared.fetch(source: source(words), allowStale: false, listener: .init(
+    _ = DocumentCache.shared.fetch(source: source(words), allowStale: false, acceptsDetached: false, listener: .init(
       onProgress: { _, _, _ in },
       onReady: { copy, _, _ in done("stored \(copy.mode.rawValue)") },
       onFailed: { done("failed \($0.code.rawValue)") }
     ))
+  case "start":
+    let name = String(words[1])
+    let isViewer = words.contains("viewer")
+    let rest = Array(words.dropFirst().filter { $0 != "viewer" })
+    subscriptions[name] = DocumentCache.shared.fetch(
+      source: source(rest), allowStale: isViewer, acceptsDetached: isViewer, listener: .init(
+        onProgress: { _, _, _ in },
+        onReady: { copy, _, _ in downloadResult("stored \(copy.mode.rawValue) bytes=\(copy.fileURL.fileSize())", of: name) },
+        onFailed: { downloadResult("failed \($0.code.rawValue)", of: name) }
+      ))
+    done("started")
+  case "await":
+    let name = String(words[1])
+    if let result = started.removeValue(forKey: name) { done(result) } else { awaiting[name] = done }
+  case "cancel":
+    subscriptions[String(words[1])]?.cancel()
+    done("cancelled")
+  case "get":
+    URLSession.shared.dataTask(with: URL(string: String(words[1]))!) { _, response, _ in
+      done("got \((response as? HTTPURLResponse)?.statusCode ?? 0)")
+    }.resume()
+  case "clear":
+    try! DocumentCache.shared.clear()
+    done("cleared")
+  case "remove":
+    done(DocumentCache.shared.remove(source: source(words)) ? "removed" : "none")
+  case "discard":
+    done(DocumentCache.shared.store.remove(key: source(words).storeKey()) ? "discarded" : "none")
   case "cookie":
     let url = URL(string: String(words[1]))!
     let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": String(words[2])], for: url)
@@ -108,7 +155,7 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
     func commit(_ text: String) -> CachedCopy {
       let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       try! Data(text.utf8).write(to: file)
-      return try! store.commit(key: key, file: file, mode: .session, metadata: CacheMetadata(validatedAtMs: 0))
+      return try! store.commit(key: key, file: file, mode: .session, metadata: CacheMetadata(validatedAtMs: 0), isDetached: false)
     }
     let opened = try! store.pin(commit("%PDF-opened"))
     let newer = try! store.pin(commit("%PDF-newer"))
