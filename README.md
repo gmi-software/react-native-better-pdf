@@ -140,7 +140,7 @@ export function Reader() {
 | [Troubleshooting](docs/troubleshooting.md) | Expo Go, New Architecture errors, documents that fail to open |
 | [Performance](docs/benchmarks.md) | Benchmark method and results, including where this library is not faster |
 | [Architecture](ARCHITECTURE.md) | Threading, virtualization, cache and lifecycle |
-| [Example app](./example) | Every feature on generated documents, the benchmark screen and the Maestro flows |
+| [Example app](./example) | Every feature on generated documents, the benchmark screen and the e2e.com suite ([E2E.md](./E2E.md)) |
 
 Design notes: [API design](docs/api-design.md), [platform research](docs/architecture/research.md), the [audit](docs/audit.md) and [community requests](docs/community-requests.md).
 

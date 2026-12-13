@@ -8,7 +8,18 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "prebuild": "expo prebuild",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tests",
+    "e2e": "e2e run --exclude-tag stress,probe,legacy-renderer,bench",
+    "e2e:ios": "e2e run --target ios --exclude-tag stress,probe,legacy-renderer,bench",
+    "e2e:android": "e2e run --target android --exclude-tag stress,probe,legacy-renderer,bench",
+    "e2e:android-legacy": "E2E_ANDROID_RENDERER=legacy e2e run --target android --tag legacy-renderer,any-renderer",
+    "e2e:stress": "e2e run --tag stress",
+    "e2e:probe": "e2e run --tag probe",
+    "e2e:no-cache": "e2e run --no-cache --exclude-tag stress,probe,legacy-renderer,bench",
+    "e2e:doctor": "e2e doctor",
+    "e2e:report": "e2e report",
+    "e2e:build:ios": "bash tests/scripts/build.sh ios",
+    "e2e:build:android": "bash tests/scripts/build.sh android"
   },
   "dependencies": {
     "expo": "~57.0.34",
@@ -26,7 +37,12 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.17",
+    "@e2e-dev/html-reporter": "0.0.3",
+    "@e2e-dev/mobile": "0.12.9",
+    "@types/node": "^26.6.3",
     "@types/react": "~19.2.14",
+    "ai": "7.0.184",
+    "e2e": "0.25.0",
     "typescript": "~6.0.3"
   }
 }

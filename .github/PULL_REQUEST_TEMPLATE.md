@@ -7,7 +7,7 @@
 <!--
 Say what you actually ran — "builds" is not verification.
 For native changes, name the platform, OS version and device you tested on,
-and the end-to-end flows you ran (example/e2e).
+and the end-to-end tests you ran (example/tests, see E2E.md).
 -->
 
 ## Scope

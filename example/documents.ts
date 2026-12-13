@@ -1,15 +1,22 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import { Platform } from 'react-native';
+import { Platform, Settings } from 'react-native';
 import type {
   PdfBase64Source,
   PdfSource,
   PdfViewRef,
 } from 'react-native-better-pdf';
 
+/**
+ * Port 8090, or on iOS the `-BetterPdfFixturePort <port>` launch argument, so
+ * an e2e run can use its own server while another one holds 8090. Android
+ * maps the port instead: `adb reverse tcp:8090 tcp:<port>`.
+ */
+const FIXTURE_PORT: string =
+  (Platform.OS === 'ios' && Settings.get('BetterPdfFixturePort')) || '8090';
 /** Served by `node benchmarks/serve-fixtures.mjs` (Android: `adb reverse tcp:8090 tcp:8090`). */
-export const FIXTURE_SERVER = 'http://localhost:8090';
+export const FIXTURE_SERVER = `http://localhost:${FIXTURE_PORT}`;
 /** The same server as another origin (another host name). */
-const FIXTURE_SERVER_OTHER_ORIGIN = 'http://127.0.0.1:8090';
+const FIXTURE_SERVER_OTHER_ORIGIN = `http://127.0.0.1:${FIXTURE_PORT}`;
 
 function redirectTo(url: string): string {
   return `${FIXTURE_SERVER}/__redirect?to=${encodeURIComponent(url)}`;

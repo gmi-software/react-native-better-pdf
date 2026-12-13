@@ -3,8 +3,8 @@
 An Expo development build that shows every feature of
 `react-native-better-pdf` on generated documents: forms, links, outlines,
 scans of 1,000 pages, encrypted and damaged files. Its benchmark screen runs
-react-native-pdf and this library on the same documents, and the Maestro
-end-to-end flows live in [e2e](e2e).
+react-native-pdf and this library on the same documents. The e2e.com suite
+lives in [tests](tests) ([E2E.md](../E2E.md)).
 
 ## Running it
 

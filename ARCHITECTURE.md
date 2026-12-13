@@ -361,7 +361,7 @@ queues `PageTextQuery` work for visible pages without text. While a screen
 reader is on (`isTouchExplorationEnabled`), which reads pages as they come
 into view, the text goes after the visible pages' pixels and before the
 look-ahead. Other services (Switch Access, password managers, UI
-automation such as Maestro) also turn accessibility on but may never read
+automation such as e2e.com's agent-device) also turn accessibility on but may never read
 a page: their text is read only for pages whose node a service asked for,
 after the look-ahead. The render thread answers it through
 `DocumentPage.readText()`.
@@ -508,8 +508,8 @@ fetch(source) ──► stored copy fresh for source.maxAgeMs? ──yes──�
 - **Waiting:** one subscriber per view load or `PdfCache.download()`.
   Cancelling removes the subscriber; the request stops when none remain.
 - **Tests:** `DocumentCacheTest` (JVM, local HTTP server),
-  `RedirectPolicyTest`, and the `viewer-offline` and `viewer-redirects` e2e
-  flows on both platforms.
+  `RedirectPolicyTest`, and the `offline.e2e.ts` and `loading.e2e.ts` e2e
+  tests on both platforms.
 
 ## Known platform constraints
 

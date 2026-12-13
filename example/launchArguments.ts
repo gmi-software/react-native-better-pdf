@@ -1,7 +1,8 @@
 import { Platform, Settings } from 'react-native';
 
-// Set by package/test/ios-runtimes/app.sh:
-// `simctl launch … -BetterPdfLink <link> -BetterPdfReport <url>`.
+// Set by package/test/ios-runtimes/app.sh
+// (`simctl launch … -BetterPdfLink <link> -BetterPdfReport <url>`) and by the
+// e2e suite's iOS launches (`-BetterPdfLink <link>`).
 // `simctl openurl` would stop at an "Open in" prompt.
 const argument = (name: string): string | null => {
   const value = Platform.OS === 'ios' ? Settings.get(name) : null;

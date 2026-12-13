@@ -4,8 +4,9 @@
 
 - `package/` — the published library (`react-native-better-pdf`)
 - `example/` — Expo SDK 57 development-build app: a viewer, a benchmark
-  screen, and Maestro end-to-end flows (`example/e2e/`)
-- `benchmarks/` — fixture generator, fixture server, Android benchmark driver
+  screen, and the e2e.com end-to-end suite (`example/tests/`, see
+  [E2E.md](E2E.md))
+- `benchmarks/` — fixture generator, fixture server, benchmark drivers
 - `docs/` — guides, API reference, design, research, benchmarks, audit
 
 Bun workspaces with `linker = "hoisted"` (see `bunfig.toml`): react-native-pdf,
@@ -19,8 +20,8 @@ bun run fixtures          # generates benchmarks/fixtures/*.pdf (~650 MB, gitign
 ```
 
 Toolchain: Node 24, Bun 1.3, Xcode 27, JDK 17 (JDK 25 breaks the CMake
-configure step of some React Native dependencies), Android SDK 36, NDK 27.1,
-Maestro (e2e). With several Android devices attached, set `ANDROID_SERIAL`.
+configure step of some React Native dependencies), Android SDK 36, NDK 27.1.
+With several Android devices attached, set `ANDROID_SERIAL`.
 
 ## Everyday commands
 
@@ -64,60 +65,36 @@ the result on screen: `Reopened 150 / 150`, or `Stalled: open N never loaded`.
 On iOS 26 PDFKit can block a thread for good when page analyses in different
 viewers overlap, as they do here, and loads must go on past the process's
 constrained thread limit (`sysctl kern.wq_max_constrained_threads`, 64 or more
-depending on the Mac). It is not a Maestro flow: once those threads are
-blocked, Maestro's hierarchy snapshots slow down enough to time out.
+depending on the Mac). It is not an e2e test: once those threads are
+blocked, the simulator's accessibility snapshots slow down enough to time
+out.
 
-## End-to-end tests (Maestro)
+## End-to-end tests (e2e.com)
 
-Flows live in `example/e2e/` and run on both platforms:
+The suite in `example/tests/` drives a Release build on a simulator and an
+emulator, and runs in CI (`.github/workflows/e2e.yml`). Setup, commands and
+debugging: [E2E.md](E2E.md); coverage: [E2E_TEST_MATRIX.md](E2E_TEST_MATRIX.md);
+where each former Maestro flow went: [E2E_MIGRATION.md](E2E_MIGRATION.md).
 
 ```sh
-example/e2e/run.sh <simulator-udid | emulator-serial>             # functional flows
-example/e2e/run.sh <device> stress-open-close stress-rapid        # stress flows
+cd example
+bun run e2e:build:ios && E2E_IOS_DEVICE=<udid> bun run e2e:ios
+bun run e2e:build:android && E2E_ANDROID_DEVICE=<serial> bun run e2e:android
+E2E_ANDROID_DEVICE=<API 34 serial> bun run e2e:android-legacy   # the legacy PDF renderer
+bun run e2e:stress --target ios        # stress: 10× open/close of the largest scans, rapid gestures, close during work
+bun run e2e:probe --target android     # timing and memory probes
 ```
-
-| Flow | Covers |
-| --- | --- |
-| `viewer-bundled` | `require()` asset, page count, `goToPage` |
-| `viewer-scroll-zoom` | native scroll changes pages, zoom, navigation while zoomed, stats |
-| `viewer-errors` | `file-not-found`, `http-error`, `invalid-pdf` for empty / non-PDF / truncated / corrupt-xref files |
-| `viewer-password` | `password-required` → `invalid-password` → unlock |
-| `stress-open-close` | 10× open/close of the 1000- and 500-page scans |
-| `stress-close-during-work` | documents closed while their work runs — renders in a fling, a search, a page image, a download, the outline, a form fill and export, `PdfDocument` page images — 5 rounds; watch logcat (`adb logcat -b crash`) and the iOS crash reports while it runs |
-| `stress-rapid` | rapid flings, direction changes, jumps and zooms on 1000 pages |
-| `viewer-links` | page tap coordinates in PDF points, URL link reported (not opened), internal link followed, double tap not reported as a tap; a `/Dest` with `/Fit` and a name-tree destination, and a JavaScript action reported as a page tap (`links-all`); links to the middle of a page land there (`link-destinations`). Run it on an Android 14 emulator without SDK extension 13 too: links there come from the library's parser alone |
-| `viewer-load-progress` | download progress of a remote document (fixture server throttled via `?bytesPerSecond=`) |
-| `viewer-offline` | `PdfCache` and cache options: persistent vs session copies across an app restart, 304 revalidation, stale copy while the fixture server is "offline" (`/__control/offline`), removal, cancellation, `clear()` |
-| `viewer-unreadable-copy` | a download that starts like a PDF but cannot be opened (`/__control/damage`): not kept after `invalid-pdf`, by `PdfView` and `PdfDocument`; a copy already stored (persistent, after a restart and a 304; stale) replaced within the open; a copy that needs a password kept |
-| `viewer-print` | print dialog previews the bundled sample and the unlocked protected fixture; closing resolves `isSubmitted: false`; Android saves the protected document as PDF (`isSubmitted: true`) |
-| `viewer-dark` | the Embedded card switches to dark pages and back while shown (screenshot for review: Maestro cannot check colours) |
-| `viewer-inset` | `contentInset` under translucent bars on 100 pages: the first page and `goToPage` below the header (also after zooming back), the end above the toolbar, facing pages, a fitted page's height between the bars (screenshot) |
-| `viewer-forms` | the `forms` fixture filled in by touch (text when editing ends, checkbox, radio, Android's choice list, a field above the keyboard) and from code (all or none), `onFormChange` for the reader's changes only, filling turned off, export and the reopened copy |
-| `viewer-overlays` | `PdfPageOverlay`s tapped by testID on 100 pages: at fit, after their page scrolls in, after a far jump and back (hidden meanwhile), after a resize, zoomed 2.5× (also paged), in paged RTL and in pairs (screenshots for review) |
-| `viewer-spreads` | facing pages (`pairs`, `book`) on 100 pages: the indicator names a spread's first page, the last page at the end; switching layouts keeps the reader's page |
-| `viewer-short-document` | a one-page document starts at the top (also after zooming in and out); rounded card on the Embedded screen (screenshot) |
-| `viewer-mixed-sizes` | estimated page sizes corrected on render (portrait, landscape, receipt, square) |
-| `viewer-text-selection` | long press selects a word, one event per handle drag, tap clears, `enableTextSelection={false}` in continuous and paged layouts |
-| `probe-memory-growth` | diagnostic: ~100 distinct pages rendered via jumps; run with the memory sampler |
-| `probe-render-burst` | diagnostic: 200 `renderPage` calls at once on 500 pages, with `getPageSizes` after the first, resolve in call order; on Android run with the thread and memory samplers |
-
-On iOS, `Pressable` rows expose one combined accessibility label, so flows
-match list rows as `"title.*"`. Each flow starts the app afresh with
-`_start.yaml` (the example keeps its layout and toggles while it runs),
-opens list rows with `_open-list-entry.yaml`, and wraps swipes that must
-turn a page or move the document in `retry` with the exact page they
-expect, so a swipe Maestro drops is sent again while a page skipped still
-fails. Maestro reads swipe coordinates when it loads a flow, so they
-cannot come from a subflow's `env`.
 
 Run one emulator per host where you can. Short of memory, the emulator
 falls back to software rendering (its log says "Software GL rendering" and
-its renderer is SwiftShader): every list scroll step then takes seconds and
-Maestro drops swipes, so failures there say little about the library.
+its renderer is SwiftShader): scrolls take seconds, System UI can stop
+responding, and failures there say little about the library.
 
-While a stress flow runs, `benchmarks/sample-android-memory.sh` records
-memory once per second, and `benchmarks/sample-android-threads.sh` the
-app's thread count about five times per second.
+While a stress test or a probe runs, `benchmarks/sample-android-memory.sh`
+records memory once per second, and `benchmarks/sample-android-threads.sh`
+the app's thread count about five times per second; the probes log the
+app's pid. Watch logcat (`adb logcat -b crash`) and the iOS crash reports
+during the stress tests: they fail if the app's process changed.
 
 ## Benchmarks
 

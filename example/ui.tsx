@@ -24,6 +24,7 @@ export function Button({
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [

@@ -1,0 +1,283 @@
+name: E2E
+
+# The e2e.com suite (example/tests) against a Release build of the example
+# app: iOS on a macOS runner's simulator, Android on a Linux runner's
+# emulators (hosted Macs cannot nest virtualization): Android 15 for the
+# default suite, Android 14 (API 34, SDK extension 7) for the tests of the
+# legacy PDF renderer. Stress tests, probes and benchmarks run by hand
+# (`bun run e2e:stress`, `e2e:probe`). See E2E.md.
+#
+# Not a required check: it is slow, and a simulator or emulator hiccup must
+# not block a merge. native-gate (native.yml) stays the merge gate.
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - '.github/workflows/e2e.yml'
+      - 'package/**'
+      - 'example/**'
+      - 'benchmarks/generate-fixtures.mjs'
+      - 'benchmarks/serve-fixtures.mjs'
+      - 'bun.lock'
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+  E2E_TELEMETRY_DISABLED: '1'
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
+
+jobs:
+  ios:
+    name: iOS
+    runs-on: macos-26
+    # The Release build takes ~12 min and the suite ~33 min on an M-series
+    # Mac; hosted runners are slower.
+    timeout-minutes: 120
+    env:
+      # The accessibility tree changes between iOS releases: pin the runtime
+      # so a runner image update cannot fail a locator on its own.
+      IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+      IOS_DEVICE_TYPE: iPhone 17 Pro
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      # e2e's mobile engine runs on Node (24.8+), not on Bun.
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Restore the Bun cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Restore the CocoaPods cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos
+          key: ${{ runner.os }}-${{ runner.arch }}-pods-${{ hashFiles('bun.lock', 'package/NitroBetterPdf.podspec', 'package/package.json', 'example/package.json', 'example/app.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pods-
+
+      - name: Build the Release app
+        id: build
+        working-directory: example
+        run: |
+          set -o pipefail
+          bash tests/scripts/build.sh ios | tee "$RUNNER_TEMP/build.log"
+          echo "app=$(tail -n 1 "$RUNNER_TEMP/build.log")" >> "$GITHUB_OUTPUT"
+
+      # agent-device builds its XCUITest runner here on the first run. Only
+      # this directory: a restored daemon state breaks the next run.
+      - name: Restore the agent-device runner
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.agent-device/apple-runner/derived
+          key: agent-device-runner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+
+      - name: Boot a simulator
+        id: simulator
+        run: |
+          if ! xcrun simctl list runtimes | grep -q "$IOS_RUNTIME"; then
+            xcrun simctl list runtimes
+            echo "::error::$IOS_RUNTIME is not on this runner image; update IOS_RUNTIME."
+            exit 1
+          fi
+          udid="$(xcrun simctl create e2e "$IOS_DEVICE_TYPE" "$IOS_RUNTIME")"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Run the suite
+        working-directory: example
+        env:
+          E2E_IOS_DEVICE: ${{ steps.simulator.outputs.udid }}
+          E2E_IOS_APP: ${{ steps.build.outputs.app }}
+          # Agent tests skip without a key. Only trusted events get it, and
+          # only once the E2E_AGENT_TESTS repository variable is 'true'.
+          AI_GATEWAY_API_KEY: ${{ github.event_name != 'pull_request' && vars.E2E_AGENT_TESTS == 'true' && secrets.AI_GATEWAY_API_KEY || '' }}
+        run: bun run e2e:ios --reporter list,junit,markdown
+
+      - name: Write the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f example/.e2e/summary.md ]; then
+            cat example/.e2e/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Reports, and for each failed test its trace, screenshots and video.
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-ios
+          path: |
+            example/.e2e/report.json
+            example/.e2e/report.html
+            example/.e2e/junit.xml
+            example/.e2e/summary.md
+            example/.e2e/results
+            example/.e2e/logs
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    # The suite takes ~30 min on an arm64 emulator on an M-series Mac; a
+    # software-rendered x86_64 emulator is slower, and the legacy step and
+    # the build come on top.
+    timeout-minutes: 150
+    env:
+      # Android 15: the platform PDF renderer the default flows need (older
+      # releases report unsupported-pdf for encrypted documents).
+      ANDROID_API_LEVEL: '35'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Restore the Bun cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Also where the Gradle wrapper the Java cache key hashes comes from.
+      - name: Prebuild the example app
+        working-directory: example
+        run: bunx expo prebuild --platform android --no-install
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            bun.lock
+            package/android/build.gradle
+            package/android/gradle.properties
+            example/android/gradle/wrapper/gradle-wrapper.properties
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      # x86_64: the ABI of the emulator below.
+      - name: Build the Release app
+        id: build
+        working-directory: example
+        env:
+          E2E_ANDROID_ABI: x86_64
+        run: |
+          set -o pipefail
+          bash tests/scripts/build.sh android | tee "$RUNNER_TEMP/build.log"
+          echo "apk=$(tail -n 1 "$RUNNER_TEMP/build.log")" >> "$GITHUB_OUTPUT"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The action runs each script line in its own shell and stops the
+      # emulator when the step ends: the suite is one line. The suite
+      # installs E2E_ANDROID_APP and maps the fixture server's port itself.
+      - name: Run the suite on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          E2E_ANDROID_DEVICE: emulator-5554
+          E2E_ANDROID_APP: ${{ steps.build.outputs.apk }}
+          AI_GATEWAY_API_KEY: ${{ github.event_name != 'pull_request' && vars.E2E_AGENT_TESTS == 'true' && secrets.AI_GATEWAY_API_KEY || '' }}
+        with:
+          api-level: ${{ env.ANDROID_API_LEVEL }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          working-directory: example
+          script: bun run e2e:android --reporter list,junit,markdown
+
+      # The same APK on an image without PdfRenderer's newer API. Its own
+      # output directory, so the default suite's report stays.
+      - name: Run the legacy-renderer tests on an Android 14 emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          E2E_ANDROID_DEVICE: emulator-5554
+          E2E_ANDROID_APP: ${{ steps.build.outputs.apk }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          working-directory: example
+          script: bun run e2e:android-legacy --reporter list,junit,markdown --output .e2e/legacy
+
+      - name: Write the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          for summary in example/.e2e/summary.md example/.e2e/legacy/summary.md; do
+            if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-android
+          path: |
+            example/.e2e/report.json
+            example/.e2e/report.html
+            example/.e2e/junit.xml
+            example/.e2e/summary.md
+            example/.e2e/results
+            example/.e2e/logs
+            example/.e2e/legacy
+          if-no-files-found: warn
+          retention-days: 14

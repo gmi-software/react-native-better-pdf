@@ -12,6 +12,8 @@
     "specs": "bun run --filter react-native-better-pdf specs",
     "test": "bun run --filter react-native-better-pdf test",
     "typetest": "bun run --filter react-native-better-pdf typetest",
+    "e2e:ios": "bun run --filter better-pdf-example e2e:ios",
+    "e2e:android": "bun run --filter better-pdf-example e2e:android",
     "fixtures": "node benchmarks/generate-fixtures.mjs",
     "format": "prettier --write .",
     "commitlint": "commitlint",

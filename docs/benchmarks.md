@@ -100,7 +100,8 @@ benchmarks/run-ios-sim.sh <simulator-udid> [fixtures…]
 SOURCE=remote benchmarks/run-ios-sim.sh <simulator-udid> small medium large
 ```
 
-Drives the same scenario through Maestro and reads the simulated app's
+Drives the same scenario through the e2e.com test
+`example/tests/bench/ios-sim.e2e.ts` and reads the simulated app's
 physical footprint with `footprint`. That is a host-process proxy — fine
 for comparisons and leak detection, not a device number. Device memory and
 CPU need Instruments (Allocations, Leaks, Time Profiler) on hardware.
