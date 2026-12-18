@@ -160,4 +160,6 @@ MIT, see [LICENSE](./LICENSE).
 
 Built and maintained by [GMI Software](https://gmi.software/open-source). If it saves your PDF screen, a ⭐ helps other React Native developers find it.
 
+Browse our [React Native libraries](https://github.com/gmi-software) for maps, payments and native notifications.
+
 </div>
