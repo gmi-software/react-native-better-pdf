@@ -204,6 +204,8 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     super.init()
     applyPageSpacing()
     container.onLayout = { [weak self] in self?.layoutDidChange() }
+    // A layout pass, so a moved overlay is back before the next frame shows.
+    pageOverlays.overlayLeftWindow = { [weak container] in container?.setNeedsLayout() }
     container.linkPressed = { [weak self] url in
       self?.onLinkPress?(PdfLinkPressEvent(url: url.absoluteString))
     }
@@ -249,6 +251,8 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     offsetObservation = nil
     contentSizeObservation = nil
     overlayScrollObservations = []
+    // They can outlive this view: it goes when the source becomes null.
+    pageOverlays.release()
     if let scaleObserver { NotificationCenter.default.removeObserver(scaleObserver) }
     scaleObserver = nil
     settle.cancel()

@@ -85,6 +85,13 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
     onLayout?()
   }
 
+  /// Overlays give up their place when they leave the window; a layout puts
+  /// them back when the viewer returns to it (a full-screen modal closes).
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil { setNeedsLayout() }
+  }
+
   /// PDFKit creates its gesture recognizers with the document and again when
   /// the layout mode changes; call after either.
   func applyDoubleTapZoom() {

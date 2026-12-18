@@ -94,6 +94,7 @@ example/e2e/run.sh <device> stress-open-close stress-rapid        # stress flows
 | `viewer-inset` | `contentInset` under translucent bars on 100 pages: the first page and `goToPage` below the header (also after zooming back), the end above the toolbar, facing pages, a fitted page's height between the bars (screenshot) |
 | `viewer-forms` | the `forms` fixture filled in by touch (text when editing ends, checkbox, radio, Android's choice list, a field above the keyboard) and from code (all or none), `onFormChange` for the reader's changes only, filling turned off, export and the reopened copy |
 | `viewer-overlays` | `PdfPageOverlay`s tapped by testID on 100 pages: at fit, after their page scrolls in, after a far jump and back (hidden meanwhile), after a resize, zoomed 2.5× (also paged), in paged RTL and in pairs (screenshots for review) |
+| `viewer-overlay-reuse` | overlays replaced by plain views in one render, with and without their `PdfView`: iOS recycles the overlays' native views, so each plain view must show (#136); overlays back after a full-screen modal, gone while the source is `null` |
 | `viewer-spreads` | facing pages (`pairs`, `book`) on 100 pages: the indicator names a spread's first page, the last page at the end; switching layouts keeps the reader's page |
 | `viewer-short-document` | a one-page document starts at the top (also after zooming in and out); rounded card on the Embedded screen (screenshot) |
 | `viewer-mixed-sizes` | estimated page sizes corrected on render (portrait, landscape, receipt, square) |
