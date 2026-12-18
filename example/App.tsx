@@ -9,6 +9,7 @@ import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
 import { OfflineScreen } from './screens/OfflineScreen';
+import { OverlayReuseScreen } from './screens/OverlayReuseScreen';
 import { PagerScreen } from './screens/PagerScreen';
 import { ReopenScreen, type ReopenSource } from './screens/ReopenScreen';
 import {
@@ -92,12 +93,16 @@ export default function App() {
   const [reopen, setReopen] =
     useState<ReturnType<typeof parseReopenLink>>(null);
   const [pager, setPager] = useState(false);
+  const [overlayReuse, setOverlayReuse] = useState(false);
 
   useEffect(() => {
     const handle = (url: string | null) => {
       const isPager = url != null && /^[a-z]+:\/\/pager$/.test(url);
       setPager(isPager);
-      if (isPager) {
+      const isOverlayReuse =
+        url != null && /^[a-z]+:\/\/overlay-reuse$/.test(url);
+      setOverlayReuse(isOverlayReuse);
+      if (isPager || isOverlayReuse) {
         setReopen(null);
         setShowcase(null);
         return;
@@ -148,6 +153,17 @@ export default function App() {
         <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
           <StatusBar style="dark" />
           <PagerScreen />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (overlayReuse) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <OverlayReuseScreen />
         </SafeAreaView>
       </SafeAreaProvider>
     );

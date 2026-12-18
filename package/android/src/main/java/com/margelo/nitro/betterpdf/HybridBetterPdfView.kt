@@ -250,6 +250,8 @@ class HybridBetterPdfView(
     // report a cleared text selection), as on iOS.
     documentView.listener = null
     documentView.onPagesMoved = null
+    // They can outlive this view: it goes when the source becomes null.
+    pageOverlays.release()
     releaseCallbacks()
     closeSession()
     // JS may keep this hybrid object alive (through `hybridRef`) until its GC

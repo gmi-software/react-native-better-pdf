@@ -69,6 +69,20 @@ internal class PageOverlays(private val documentView: PdfDocumentView, private v
     }
   }
 
+  /** Gives every overlay back as React Native laid it out: off screen. */
+  fun release() {
+    for ((id, reference) in views) {
+      // A view that lost its id is no longer this overlay's.
+      val view = reference.get()?.takeIf { nativeId(it) == id } ?: continue
+      view.scaleX = 1f
+      view.scaleY = 1f
+      view.translationX = 0f
+      view.translationY = 0f
+      view.visibility = View.VISIBLE
+    }
+    views.clear()
+  }
+
   /**
    * Transforms [view] (laid out at the overlay's size) so it covers [target],
    * or — not scaling — so its top-left corner is there.

@@ -1,0 +1,29 @@
+# Every cell of the overlay-reuse screen is on screen.
+appId: software.gmi.betterpdf.example
+---
+- waitForAnimationToEnd
+- takeScreenshot: overlay-reuse
+- assertVisible: "Cell 1"
+- assertVisible: "Cell 2"
+- assertVisible: "Cell 3"
+- assertVisible: "Cell 4"
+- assertVisible: "Cell 5"
+- assertVisible: "Cell 6"
+- assertVisible: "Cell 7"
+- assertVisible: "Cell 8"
+- assertVisible: "Cell 9"
+- assertVisible: "Cell 10"
+- assertVisible: "Cell 11"
+- assertVisible: "Cell 12"
+- assertVisible: "Cell 13"
+- assertVisible: "Cell 14"
+- assertVisible: "Cell 15"
+- assertVisible: "Cell 16"
+- assertVisible: "Cell 17"
+- assertVisible: "Cell 18"
+- assertVisible: "Cell 19"
+- assertVisible: "Cell 20"
+- assertVisible: "Cell 21"
+- assertVisible: "Cell 22"
+- assertVisible: "Cell 23"
+- assertVisible: "Cell 24"
