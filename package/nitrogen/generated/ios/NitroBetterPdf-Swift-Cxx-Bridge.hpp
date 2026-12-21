@@ -1438,6 +1438,18 @@ namespace margelo::nitro::betterpdf::bridge::swift {
     return optional.value();
   }
   
+  // pragma MARK: std::shared_ptr<Promise<PdfViewportChangeEvent>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<PdfViewportChangeEvent>>`.
+   */
+  using std__shared_ptr_Promise_PdfViewportChangeEvent__ = std::shared_ptr<Promise<PdfViewportChangeEvent>>;
+  inline std::shared_ptr<Promise<PdfViewportChangeEvent>> create_std__shared_ptr_Promise_PdfViewportChangeEvent__() noexcept {
+    return Promise<PdfViewportChangeEvent>::create();
+  }
+  inline PromiseHolder<PdfViewportChangeEvent> wrap_std__shared_ptr_Promise_PdfViewportChangeEvent__(std::shared_ptr<Promise<PdfViewportChangeEvent>> promise) noexcept {
+    return PromiseHolder<PdfViewportChangeEvent>(std::move(promise));
+  }
+  
   // pragma MARK: std::shared_ptr<Promise<PdfPrintResult>>
   /**
    * Specialized version of `std::shared_ptr<Promise<PdfPrintResult>>`.
@@ -1596,6 +1608,15 @@ namespace margelo::nitro::betterpdf::bridge::swift {
   }
   inline Result_PdfViewStats_ create_Result_PdfViewStats_(const std::exception_ptr& error) noexcept {
     return Result<PdfViewStats>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<PdfViewportChangeEvent>>>
+  using Result_std__shared_ptr_Promise_PdfViewportChangeEvent___ = Result<std::shared_ptr<Promise<PdfViewportChangeEvent>>>;
+  inline Result_std__shared_ptr_Promise_PdfViewportChangeEvent___ create_Result_std__shared_ptr_Promise_PdfViewportChangeEvent___(const std::shared_ptr<Promise<PdfViewportChangeEvent>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<PdfViewportChangeEvent>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_PdfViewportChangeEvent___ create_Result_std__shared_ptr_Promise_PdfViewportChangeEvent___(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<PdfViewportChangeEvent>>>::withError(error);
   }
   
   // pragma MARK: Result<std::shared_ptr<Promise<PdfPrintResult>>>

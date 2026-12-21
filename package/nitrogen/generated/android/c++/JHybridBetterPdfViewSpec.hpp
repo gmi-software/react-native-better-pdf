@@ -86,6 +86,10 @@ namespace margelo::nitro::betterpdf {
     void setScrollEnabled(std::optional<bool> scrollEnabled) override;
     std::optional<std::string> getPageAccessibilityLabel() override;
     void setPageAccessibilityLabel(const std::optional<std::string>& pageAccessibilityLabel) override;
+    std::optional<double> getAutoScrollSpeed() override;
+    void setAutoScrollSpeed(std::optional<double> autoScrollSpeed) override;
+    std::optional<bool> getAutoScrollScalesWithZoom() override;
+    void setAutoScrollScalesWithZoom(std::optional<bool> autoScrollScalesWithZoom) override;
     std::optional<bool> getShowsVerticalScrollIndicator() override;
     void setShowsVerticalScrollIndicator(std::optional<bool> showsVerticalScrollIndicator) override;
     std::optional<bool> getShowsHorizontalScrollIndicator() override;
@@ -129,6 +133,7 @@ namespace margelo::nitro::betterpdf {
     void zoomTo(double scale, bool animated) override;
     PdfViewStats getStats() override;
     void goToViewport(const PdfViewport& viewport) override;
+    std::shared_ptr<Promise<PdfViewportChangeEvent>> getViewport() override;
     std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> getOutline() override;
     std::shared_ptr<Promise<std::vector<PdfPageSize>>> getPageSizes() override;
     std::shared_ptr<Promise<PdfPageImage>> renderPage(double page, const PdfRenderPageOptions& options) override;

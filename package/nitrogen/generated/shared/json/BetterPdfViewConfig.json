@@ -22,6 +22,8 @@
     "enableDoubleTapZoom": true,
     "scrollEnabled": true,
     "pageAccessibilityLabel": true,
+    "autoScrollSpeed": true,
+    "autoScrollScalesWithZoom": true,
     "showsVerticalScrollIndicator": true,
     "showsHorizontalScrollIndicator": true,
     "enableTextSelection": true,

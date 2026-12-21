@@ -12,6 +12,8 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   /// `nil` once released in `onDropView`.
   private(set) var pdfView: PDFView?
   var onLayout: (() -> Void)?
+  /// Called before the view leaves its window.
+  var onLeaveWindow: (() -> Void)?
   /// A URL link was clicked.
   var linkPressed: ((URL) -> Void)?
   /// A page was tapped outside of any link; the point is in PDF points from
@@ -19,6 +21,12 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   var pageTapped: ((PDFPage, CGPoint) -> Void)?
   /// The text selection settled at different text; `""` when cleared.
   var selectionSettled: ((String) -> Void)?
+
+  /// A finger is down, there is a text selection, or a parent hides the view.
+  var isTouchedSelectedOrHidden: Bool {
+    if touchObserver.isTouching || pdfView?.currentSelection != nil { return true }
+    return sequence(first: self as UIView, next: \.superview).contains(where: \.isHidden)
+  }
 
   private let tapRecognizer = UITapGestureRecognizer()
   private let touchObserver = TouchObserverGestureRecognizer()
@@ -83,6 +91,11 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   override func layoutSubviews() {
     super.layoutSubviews()
     onLayout?()
+  }
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    if newWindow == nil, window != nil { onLeaveWindow?() }
   }
 
   /// Overlays give up their place when they leave the window; a layout puts

@@ -109,6 +109,12 @@ class ViewportMotionTest {
       isSettleArmed = false
       if (!motion.isMoving) settles++
     }
+
+    /** What a settle does while auto-scroll is on. */
+    fun autoScroll() {
+      timerFires()
+      if (!motion.isMoving) motion.autoScrollStarted()
+    }
   }
 
   @Test
@@ -287,6 +293,37 @@ class ViewportMotionTest {
     assertEquals(1, view.settles)
   }
 
+  @Test
+  fun `auto-scroll does not settle while it runs`() {
+    val view = FakeView()
+    view.write()
+    view.autoScroll()
+    repeat(10) { view.write() }
+    assertTrue(view.motion.isAutoScrolling)
+    assertFalse(view.motion.isMoving)
+    assertFalse(view.isSettleArmed)
+  }
+
+  @Test
+  fun `any other motion ends auto-scroll and settles after itself`() {
+    val motions = listOf<Pair<String, (FakeView) -> Unit>>(
+      "a touch" to { it.touchDown(); it.touchUp() },
+      "a fling" to { it.fling(); it.scrollerReachesEnd() },
+      "an animated scroll" to { it.animateScroll(); it.scrollerReachesEnd() },
+      "a jump" to { it.jumpScroll() },
+      "an animated zoom" to { it.animateZoom(); it.zoomReachesEnd() },
+      "a zoom jump" to { it.jumpZoom() },
+      "an end" to { it.motion.end(atTarget = false) },
+    )
+    for ((name, move) in motions) {
+      val view = FakeView()
+      view.autoScroll()
+      move(view)
+      assertFalse(name, view.motion.isAutoScrolling)
+      assertTrue(name, view.isSettleArmed)
+    }
+  }
+
   /**
    * Every order of up to five events: the scroller and the zoom animation
    * never run together, the motion state matches what actually runs (no
@@ -309,6 +346,7 @@ class ViewportMotionTest {
       "end at targets" to { it.motion.end(atTarget = true).let { true } },
       "write" to { it.write().let { true } },
       "timer fires" to { it.timerFires().let { false } },
+      "auto-scroll" to { it.autoScroll().let { false } },
     )
     val length = 5
     val sequence = IntArray(length)
@@ -325,7 +363,8 @@ class ViewportMotionTest {
           view.isTouching || view.isScrolling || view.isZooming,
           view.motion.isMoving,
         )
-        if (happened && !view.motion.isMoving) assertTrue("no settle waiting after: $trace", view.isSettleArmed)
+        assertFalse("auto-scroll runs with another motion after: $trace", view.motion.isAutoScrolling && view.motion.isMoving)
+        if (happened && !view.motion.isMoving && !view.motion.isAutoScrolling) assertTrue("no settle waiting after: $trace", view.isSettleArmed)
       }
       checked++
       var digit = length - 1
@@ -333,6 +372,6 @@ class ViewportMotionTest {
       if (digit < 0) break
       sequence[digit]++
     }
-    assertEquals(371_293, checked)
+    assertEquals(537_824, checked)
   }
 }

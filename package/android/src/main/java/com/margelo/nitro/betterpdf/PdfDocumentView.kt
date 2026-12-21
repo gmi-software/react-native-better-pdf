@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.Trace
+import android.view.Choreographer
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -56,6 +57,8 @@ import kotlin.math.roundToInt
  *   UI thread, with no JS involvement. Long press and selection handles
  *   belong to [TextSelectionController]. Drags the document can't scroll go
  *   to the parents ([isDocumentDrag]).
+ * - **Auto-scroll**: starts from the settle and moves whole pixels once per
+ *   frame ([AutoScroller]) until anything else moves the viewport.
  * - **Scroll indicators**: the platform's own fading scroll bars, fed from the
  *   viewport state via `computeVertical/HorizontalScroll*`. The ScrollView
  *   style is the only public way to have `View` initialize its scroll bar
@@ -79,8 +82,8 @@ class PdfDocumentView(context: Context) :
     /** The zoom settled at a new [scale] (relative to the fitted page). */
     fun onScaleSettled(scale: Float)
 
-    /** The viewport settled at a new position; also once per document after its first layout. */
-    fun onViewportSettled(viewport: DocumentViewport)
+    /** The viewport settled at a new position, or auto-scroll reached another page; also once per document after its first layout. */
+    fun onViewportChanged(viewport: DocumentViewport)
 
     /** The text selection settled at new [text]; empty when cleared. */
     fun onTextSelectionChanged(text: String)
@@ -197,7 +200,7 @@ class PdfDocumentView(context: Context) :
   private var spread = PdfDocumentLayout.Spread.NONE
   /** Last zoom sent through [Listener.onScaleSettled]. */
   private var lastReportedScale = 1f
-  /** Last position sent through [Listener.onViewportSettled]; null until the document's first. */
+  /** Last position sent through [Listener.onViewportChanged]; null until the document's first. */
   private var lastReportedViewport: DocumentViewport? = null
 
   /**
@@ -229,6 +232,28 @@ class PdfDocumentView(context: Context) :
       field = value
       textSelection.isEnabled = value && DocumentRenderer.supportsTextSelection
     }
+  /** Auto-scroll in dp per second at zoom 1, towards the document's end; 0 is off. */
+  var autoScrollSpeed = 0.0
+    set(value) {
+      field = value
+      resumeAutoScroll()
+    }
+
+  /** When false, [autoScrollSpeed] is the speed at every zoom. */
+  var autoScrollScalesWithZoom = true
+
+  /** A form field is being edited or picked; auto-scroll waits. */
+  var isFillingForm = false
+    set(value) {
+      field = value
+      if (!value) resumeAutoScroll()
+    }
+  private val autoScroller = AutoScroller()
+  private val autoScrollFrame = Choreographer.FrameCallback(::stepAutoScroll)
+  private var isShownToReader = false
+  /** What auto-scroll renders zoom tiles for: ahead of the viewport, and the next once it gets there. */
+  private var autoScrollTiles: TileViewport? = null
+
   private var shownPage = 0
   /** Set when a fling in paged mode was turned into a page snap. */
   private var pagingFlingHandled = false
@@ -315,6 +340,8 @@ class PdfDocumentView(context: Context) :
   private class Tile(val bitmap: Bitmap, val contentRect: RectF, val request: RenderRequest.Tile)
 
   private val tiles = HashMap<Int, Tile>()
+  /** During auto-scroll, the tiles before [tiles]: together they cover the viewport. */
+  private val passedTiles = HashMap<Int, Tile>()
   /** After memory pressure, render only visible pages until this uptime. */
   private var constrainedUntilMs = 0L
   /** The largest base bitmap of the last render plan, in bytes. */
@@ -536,6 +563,8 @@ class PdfDocumentView(context: Context) :
       override fun onSelectionSettled(text: String) {
         listener?.onTextSelectionChanged(text)
       }
+
+      override fun onSelectionCleared() = resumeAutoScroll()
     },
   )
 
@@ -588,11 +617,11 @@ class PdfDocumentView(context: Context) :
 
   /** Drops the document and every bitmap it produced. Does not close the session. */
   fun clearDocument() {
+    textSelection.clear()
     motion.end(atTarget = false)
     // A finger still down holds the document that is gone.
     motion.touchUp()
     removeCallbacks(settleRunnable)
-    textSelection.clear()
     session = null
     pageSizes = ArrayList()
     relayoutPending = false
@@ -825,7 +854,7 @@ class PdfDocumentView(context: Context) :
    */
   fun onFormPageChanged(page: Int) {
     staleFormPages += page
-    tiles.remove(page)?.let { releaseAfterFrame(it.bitmap) }
+    releaseTiles(page)
     lowResCopies.remove(page)
     requestRenders(force = true)
   }
@@ -1087,8 +1116,11 @@ class PdfDocumentView(context: Context) :
           request.contentLeft + request.usedWidth / request.viewScale,
           request.contentTop + request.usedHeight / request.viewScale,
         )
-        tiles.put(request.page, Tile(bitmap, contentRect, request))
-          ?.let { releaseAfterFrame(it.bitmap) }
+        val passed = tiles.put(request.page, Tile(bitmap, contentRect, request))
+        passedTiles.remove(request.page)?.let { releaseAfterFrame(it.bitmap) }
+        if (passed != null) {
+          if (motion.isAutoScrolling) passedTiles[request.page] = passed else releaseAfterFrame(passed.bitmap)
+        }
       }
     }
     invalidate()
@@ -1153,12 +1185,14 @@ class PdfDocumentView(context: Context) :
     context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
     accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener)
+    isShownToReader = false
+    pauseAutoScroll()
+    // Also ends the selection toolbar, which must not outlive the window.
+    textSelection.clear()
     // Nothing animates off screen: a scroll or zoom on its way lands now.
     motion.end(atTarget = true)
     motion.touchUp()
     removeCallbacks(settleRunnable)
-    // Also ends the selection toolbar, which must not outlive the window.
-    textSelection.clear()
     placeholderStats.onHidden(SystemClock.uptimeMillis())
     session?.submit(emptyList())
     lastSubmitted = emptyList()
@@ -1184,7 +1218,13 @@ class PdfDocumentView(context: Context) :
 
   override fun onVisibilityAggregated(isVisible: Boolean) {
     super.onVisibilityAggregated(isVisible)
-    if (!isVisible) placeholderStats.onHidden(SystemClock.uptimeMillis())
+    isShownToReader = isVisible
+    if (isVisible) {
+      resumeAutoScroll()
+    } else {
+      placeholderStats.onHidden(SystemClock.uptimeMillis())
+      pauseAutoScroll()
+    }
   }
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -1240,16 +1280,19 @@ class PdfDocumentView(context: Context) :
         canvas.drawRect(drawRect, placeholderPaint)
       }
       if (bitmap != null || tile != null) placeholderStats.onPixels(page, now) else placeholderStats.onPlaceholder(page, now)
-      if (tile != null) {
-        tileSource.set(0, 0, tile.request.usedWidth, tile.request.usedHeight)
-        canvas.drawBitmap(tile.bitmap, tileSource, tile.contentRect, paintFor(tile.bitmap))
-      }
+      passedTiles[page]?.let { drawTile(canvas, it) }
+      if (tile != null) drawTile(canvas, tile)
       drawSearchMatches(canvas, layout, page)
     }
     canvas.restore()
     textSelection.draw(canvas)
     canvas.restore()
     placeholderStats.onFrameDrawn(now)
+  }
+
+  private fun drawTile(canvas: Canvas, tile: Tile) {
+    tileSource.set(0, 0, tile.request.usedWidth, tile.request.usedHeight)
+    canvas.drawBitmap(tile.bitmap, tileSource, tile.contentRect, paintFor(tile.bitmap))
   }
 
   override fun computeScroll() {
@@ -1446,12 +1489,12 @@ class PdfDocumentView(context: Context) :
     setOffsets(offsetX + dx, offsetY + dy)
   }
 
-  private fun setOffsets(x: Float, y: Float) {
+  private fun setOffsets(x: Float, y: Float, showsScrollBars: Boolean = true) {
     val bounds = scrollBounds()
     offsetX = x.coerceIn(bounds.left, bounds.right)
     offsetY = y.coerceIn(bounds.top, bounds.bottom)
     onViewportChanged()
-    awakenScrollBars()
+    if (showsScrollBars) awakenScrollBars()
     motion.viewportChanged()
   }
 
@@ -1486,6 +1529,60 @@ class PdfDocumentView(context: Context) :
       })
       start()
     }
+  }
+
+  private fun canAutoScroll(): Boolean {
+    val layout = layout ?: return false
+    if (!(autoScrollSpeed > 0) || isPaged || !isShownToReader || isFillingForm || textSelection.selection != null) return false
+    val bounds = scrollBounds()
+    return when {
+      layout.isReversed -> offsetX > bounds.left
+      isHorizontal -> offsetX < bounds.right
+      else -> offsetY < bounds.bottom
+    }
+  }
+
+  /** The settle starts it. */
+  private fun resumeAutoScroll() {
+    if (autoScrollSpeed > 0) motion.viewportChanged()
+  }
+
+  /** Reports where the reader is at once: JS may not run by the time the viewport settles. */
+  private fun pauseAutoScroll() {
+    if (!motion.isAutoScrolling) return
+    motion.end(atTarget = false)
+    reportViewport()
+  }
+
+  private fun startAutoScroll() {
+    motion.autoScrollStarted()
+    autoScroller.start()
+    autoScrollTiles = null
+    postAutoScrollFrame()
+  }
+
+  private fun postAutoScrollFrame() {
+    val choreographer = Choreographer.getInstance()
+    choreographer.removeFrameCallback(autoScrollFrame)
+    choreographer.postFrameCallback(autoScrollFrame)
+  }
+
+  private fun stepAutoScroll(frameNanos: Long) {
+    if (!motion.isAutoScrolling) return
+    if (!canAutoScroll()) {
+      motion.end(atTarget = false)
+      return
+    }
+    val zoom = if (autoScrollScalesWithZoom) scale else 1f
+    val pixels = autoScroller.pixelsDue(frameNanos, autoScrollSpeed * resources.displayMetrics.density * zoom)
+    if (pixels > 0) {
+      val before = mainOffset
+      val position = if (layout?.isReversed == true) before - pixels else before + pixels
+      direction = PrefetchPlanner.Direction.FORWARD
+      if (isHorizontal) setOffsets(position, offsetY, showsScrollBars = false) else setOffsets(offsetX, position, showsScrollBars = false)
+      autoScroller.moved(abs(mainOffset - before).toDouble())
+    }
+    postAutoScrollFrame()
   }
 
   /**
@@ -1547,6 +1644,7 @@ class PdfDocumentView(context: Context) :
     if (page >= 0 && page != currentPage) {
       currentPage = page
       listener?.onPageChanged(page, layout.pageCount)
+      if (motion.isAutoScrolling) reportViewport()
       // Read by TalkBack for the focused document, like a list's position.
       ViewCompat.setStateDescription(this, accessibilityPageLabel(page))
     }
@@ -1575,10 +1673,10 @@ class PdfDocumentView(context: Context) :
       settledTileViewport = tileViewport
       tileGeneration++
     }
-    val visible = visiblePages()
-    tiles.keys.filter { it !in visible }.forEach { page -> tiles.remove(page)?.let { releaseAfterFrame(it.bitmap) } }
+    releaseOffscreenTiles()
     requestRenders(force = true)
     textSelection.onViewportSettled()
+    if (canAutoScroll()) startAutoScroll()
   }
 
   private fun reportViewport() {
@@ -1586,10 +1684,11 @@ class PdfDocumentView(context: Context) :
     val last = lastReportedViewport
     if (last != null && last.isCloseTo(viewport)) return
     lastReportedViewport = viewport
-    listener?.onViewportSettled(viewport)
+    listener?.onViewportChanged(viewport)
   }
 
-  private fun currentViewport(): DocumentViewport? {
+  /** Null until a document is laid out. */
+  fun currentViewport(): DocumentViewport? {
     val layout = layout ?: return null
     if (width <= 0 || height <= 0) return null
     val anchor = layout.pagePointNear(offsetX / scale, (offsetY + clearTop) / scale) ?: return null
@@ -1651,7 +1750,8 @@ class PdfDocumentView(context: Context) :
     }
     if (settled) {
       // Tiles go after visible base pages but before prefetch.
-      val tileRequests = visible.mapNotNull { page -> tileRequest(layout, page) }
+      val viewport = tileViewport()
+      val tileRequests = visible.mapNotNull { page -> tileRequest(layout, page, viewport) }
       val insertAt = requests.indexOfFirst { (it as? RenderRequest)?.page !in visible }.let { if (it < 0) requests.size else it }
       requests.addAll(insertAt, tileRequests)
     }
@@ -1675,14 +1775,28 @@ class PdfDocumentView(context: Context) :
     return RenderRequest.Base(page, size.width, size.height, size.maxPixels)
   }
 
-  private fun tileRequest(layout: PdfDocumentLayout, page: Int): RenderRequest.Tile? {
+  private fun tileViewport(): TileViewport {
+    val current = TileViewport(offsetX, offsetY, scale, width, height)
+    if (!motion.isAutoScrolling) return current
+    val isReversed = layout?.isReversed == true
+    val last = autoScrollTiles
+    if (last != null) {
+      val reached = if (isHorizontal) last.offsetX else last.offsetY
+      if (if (isReversed) mainOffset > reached else mainOffset < reached) return last
+    }
+    releaseOffscreenTiles()
+    val step = mainViewportLength * AUTO_SCROLL_TILE_STEP
+    val ahead = clampMain(if (isReversed) mainOffset - step else mainOffset + step)
+    return (if (isHorizontal) current.copy(offsetX = ahead) else current.copy(offsetY = ahead)).also { autoScrollTiles = it }
+  }
+
+  private fun tileRequest(layout: PdfDocumentLayout, page: Int, viewport: TileViewport): RenderRequest.Tile? {
     if (!renderFailures.allowsTile(page)) return null
-    val viewport = TileViewport(offsetX, offsetY, scale, width, height)
     val plan = TilePlanner.plan(layout, page, cache.get(page)?.width, viewport, tileGeneration, tiles[page]?.request, TILE_THRESHOLD)
     return when (plan) {
       TilePlanner.Plan.None -> null
       TilePlanner.Plan.Drop -> {
-        tiles.remove(page)?.let { releaseAfterFrame(it.bitmap) }
+        releaseTiles(page)
         null
       }
       is TilePlanner.Plan.Render -> plan.request
@@ -1695,6 +1809,8 @@ class PdfDocumentView(context: Context) :
 
   private fun trimToVisible() {
     constrainedUntilMs = SystemClock.uptimeMillis() + MEMORY_PRESSURE_BACKOFF_MS
+    passedTiles.values.forEach { releaseAfterFrame(it.bitmap) }
+    passedTiles.clear()
     releaseOffscreen()
   }
 
@@ -1713,9 +1829,19 @@ class PdfDocumentView(context: Context) :
     updateCacheStats()
   }
 
+  private fun releaseOffscreenTiles() {
+    val visible = visiblePages()
+    (tiles.keys + passedTiles.keys).filter { it !in visible }.forEach(::releaseTiles)
+  }
+
+  private fun releaseTiles(page: Int) {
+    tiles.remove(page)?.let { releaseAfterFrame(it.bitmap) }
+    passedTiles.remove(page)?.let { releaseAfterFrame(it.bitmap) }
+  }
+
   private fun clearTiles() {
-    tiles.values.forEach { releaseAfterFrame(it.bitmap) }
-    tiles.clear()
+    (tiles.keys + passedTiles.keys).forEach(::releaseTiles)
+    autoScrollTiles = null
     tileGeneration++
   }
 
@@ -1846,6 +1972,8 @@ class PdfDocumentView(context: Context) :
     const val MAX_PAGE_TEXTS = 32
     const val ACCESSIBILITY_SCROLL_FRACTION = 0.9f
     const val SETTLE_DELAY_MS = 80L
+    /** Of the view's length: how far auto-scroll goes between zoom tiles. */
+    const val AUTO_SCROLL_TILE_STEP = 0.25f
 
     /** Zoom changes below this (0.1%) are not reported. */
     const val SCALE_EPSILON = 0.001f

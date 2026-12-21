@@ -165,6 +165,16 @@ class HybridBetterPdfView(
       field = value
       documentView.isUserScrollEnabled = value ?: true
     }
+  override var autoScrollSpeed: Double? = null
+    set(value) {
+      field = value
+      documentView.autoScrollSpeed = value ?: 0.0
+    }
+  override var autoScrollScalesWithZoom: Boolean? = null
+    set(value) {
+      field = value
+      documentView.autoScrollScalesWithZoom = value ?: true
+    }
   override var pageAccessibilityLabel: String? = null
     set(value) {
       field = value
@@ -312,6 +322,15 @@ class HybridBetterPdfView(
     if (!values.all { it.isFinite() } || viewport.scale <= 0) return
     val point = PagePoint(page, viewport.x.toFloat(), viewport.y.toFloat())
     mainHandler.post { documentView.goToViewport(point, viewport.scale.toFloat()) }
+  }
+
+  override fun getViewport(): Promise<PdfViewportChangeEvent> {
+    val promise = Promise<PdfViewportChangeEvent>()
+    mainHandler.post {
+      val viewport = if (loaded == null) null else documentView.currentViewport()
+      if (viewport == null) promise.fail(PdfMethodException.notLoaded()) else promise.resolve(viewport.toPdfViewportChangeEvent())
+    }
+    return promise
   }
 
   override fun search(query: String) {
@@ -638,7 +657,7 @@ class HybridBetterPdfView(
     onScaleChange?.invoke(PdfScaleChangeEvent(scale.toDouble()))
   }
 
-  override fun onViewportSettled(viewport: DocumentViewport) {
+  override fun onViewportChanged(viewport: DocumentViewport) {
     onViewportChange?.invoke(viewport.toPdfViewportChangeEvent())
   }
 

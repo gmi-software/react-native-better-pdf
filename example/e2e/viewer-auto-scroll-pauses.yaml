@@ -1,0 +1,44 @@
+# What autoScrollSpeed waits for, on the example's auto-scroll screen.
+# Selecting text and filling in fields need Android 15+.
+# iOS measures a little less than asked: Maestro's screen reads block the main thread.
+appId: software.gmi.betterpdf.example
+---
+- runFlow: _start.yaml
+
+# Selected text; at zoom 4 the press can't fall between two lines.
+- openLink: betterpdfexample://auto-scroll?fixture=outline&zoom=4&speed=20
+- extendedWaitUntil: { visible: "Reported p1 .*z4.00", timeout: 30000 }
+- tapOn: "Play"
+- longPressOn: { point: "50%, 60%" }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured 0\\.0 dp/s", timeout: 15000 }
+- takeScreenshot: viewer-auto-scroll-selection
+- tapOn: { point: "50%, 85%" }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (7[0-9]|8[0-3])\\.\\d dp/s", timeout: 15000 }
+
+# The app in the background.
+- pressKey: Home
+- launchApp: { stopApp: false }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (7[0-9]|8[0-3])\\.\\d dp/s", timeout: 15000 }
+
+# A full-screen modal over it.
+- tapOn: "Cover"
+- tapOn: "Uncover"
+- waitForAnimationToEnd
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (7[0-9]|8[0-3])\\.\\d dp/s", timeout: 15000 }
+
+# A text field being edited (the first field of `forms`).
+- openLink: betterpdfexample://auto-scroll?fixture=forms&speed=20
+- extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
+- tapOn: { point: "59%, 25%" }
+- waitForAnimationToEnd
+- tapOn: "Play"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured 0\\.0 dp/s", timeout: 15000 }
+- takeScreenshot: viewer-auto-scroll-editing
+- tapOn: { point: "95%, 40%" }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (1[5-9]|2[01])\\.\\d dp/s", timeout: 15000 }

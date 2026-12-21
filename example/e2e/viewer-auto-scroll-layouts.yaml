@@ -1,0 +1,48 @@
+# autoScrollSpeed to the end of the document in every layout, on the example's auto-scroll screen.
+appId: software.gmi.betterpdf.example
+---
+- runFlow: _start.yaml
+- openLink: betterpdfexample://auto-scroll?speed=5
+- extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
+
+# At the end it goes on when the reader scrolls back, and stops there again.
+- tapOn: "Last"
+- extendedWaitUntil: { visible: "Reported .* end", timeout: 5000 }
+- tapOn: "Play"
+- swipe: { start: "50%, 45%", end: "50%, 85%", duration: 400 }
+- extendedWaitUntil: { notVisible: "Reported .* end", timeout: 10000 }
+- tapOn: "5 dp/s"
+- tapOn: "20 dp/s"
+- extendedWaitUntil: { visible: "Reported .* end", timeout: 30000 }
+
+# To the right.
+- tapOn: "Pause"
+- tapOn: "Vertical"
+- tapOn: "First"
+- extendedWaitUntil: { visible: "Reported p1 .*[0-9]", timeout: 5000 }
+- tapOn: "Play"
+- extendedWaitUntil: { visible: "Reported p[123] .* end", timeout: 40000 }
+
+# Right to left (on iOS a continuous layout stays left to right).
+- tapOn: "Pause"
+- tapOn: "Horizontal"
+- tapOn: "First"
+- extendedWaitUntil: { visible: "Reported p1 .*[0-9]", timeout: 5000 }
+- tapOn: "Play"
+- extendedWaitUntil: { visible: "Reported p[123] .* end", timeout: 40000 }
+
+# No effect in a paged layout.
+- tapOn: "RTL"
+- tapOn: "First"
+- extendedWaitUntil: { visible: "Page 1 · .*", timeout: 5000 }
+- runFlow:
+    optional: true
+    commands:
+      - extendedWaitUntil: { visible: "Page 2 · .*", timeout: 4000 }
+- assertVisible: "Page 1 · .*"
+
+# To the end of the area between the insets.
+- tapOn: "Paged"
+- tapOn: "Inset off"
+- extendedWaitUntil: { visible: "Reported p[123] .* end", timeout: 40000 }
+- takeScreenshot: viewer-auto-scroll-inset
