@@ -81,13 +81,26 @@ export function AutoScrollScreen({
   const width = useRef(0);
   const scale = settled?.viewport.scale ?? 1;
 
+  const isMounted = useRef(false);
+  const measuring = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      clearTimeout(measuring.current);
+    };
+  }, []);
+
   const ask = async (question: () => Promise<string>) => {
     setAsked('');
+    let answer: string;
     try {
-      setAsked(await question());
+      answer = await question();
     } catch (error) {
-      setAsked(error instanceof Error ? error.message : String(error));
+      answer = error instanceof Error ? error.message : String(error);
     }
+    if (isMounted.current) setAsked(answer);
   };
 
   useEffect(() => {
@@ -122,7 +135,10 @@ export function AutoScrollScreen({
       return { position: positionOf(page, y, scale), at: performance.now() };
     };
     const start = await read();
-    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await new Promise((resolve) => {
+      clearTimeout(measuring.current);
+      measuring.current = setTimeout(resolve, 5000);
+    });
     const end = await read();
     const measured =
       ((end.position - start.position) / (end.at - start.at)) * 1000;
