@@ -22,12 +22,24 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   /// The text selection settled at different text; `""` when cleared.
   var selectionSettled: ((String) -> Void)?
 
-  /// A finger is down or its tap is not confirmed yet, there is a text selection, or a parent hides the view.
+  /// A finger is down or its tap is not confirmed yet, there is a text selection, or a parent hides or clips away the view.
   var isTouchedSelectedOrHidden: Bool {
     if touchObserver.isTouching || pdfView?.currentSelection != nil { return true }
     // PDFKit's links wait for a double tap too: the page must not move away under them.
     if CACurrentMediaTime() - touchObserver.lastLift < Self.doubleTapWindow { return true }
-    return sequence(first: self as UIView, next: \.superview).contains(where: \.isHidden)
+    return !hasVisibleArea
+  }
+
+  private var hasVisibleArea: Bool {
+    guard let window, !isHidden else { return false }
+    var area = convert(bounds, to: nil).intersection(window.bounds)
+    var ancestor = superview
+    while let view = ancestor, !area.isEmpty {
+      if view.isHidden { return false }
+      if view.clipsToBounds { area = area.intersection(view.convert(view.bounds, to: nil)) }
+      ancestor = view.superview
+    }
+    return !area.isEmpty
   }
 
   private let tapRecognizer = UITapGestureRecognizer()

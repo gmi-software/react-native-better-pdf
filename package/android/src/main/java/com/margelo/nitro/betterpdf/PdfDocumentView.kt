@@ -22,6 +22,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -251,6 +252,14 @@ class PdfDocumentView(context: Context) :
   private val autoScroller = AutoScroller()
   private val autoScrollFrame = Choreographer.FrameCallback(::stepAutoScroll)
   private var isShownToReader = false
+  /** Auto-scroll waits because a parent clipped the view away; its scroll or layout may bring it back. */
+  private var isClippedAway = false
+  private val visibleArea = Rect()
+  private val scrollerArea = Rect()
+  private val clipListener = object : ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalLayoutListener {
+    override fun onScrollChanged() = onClipMaybeChanged()
+    override fun onGlobalLayout() = onClipMaybeChanged()
+  }
   /** What auto-scroll renders zoom tiles for: ahead of the viewport, and the next once it gets there. */
   private var autoScrollTiles: TileViewport? = null
 
@@ -1175,6 +1184,8 @@ class PdfDocumentView(context: Context) :
     accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationListener)
     context.applicationContext.registerComponentCallbacks(memoryCallbacks)
+    viewTreeObserver.addOnScrollChangedListener(clipListener)
+    viewTreeObserver.addOnGlobalLayoutListener(clipListener)
     bitmapPool.setMaxBytes(poolBudget())
     requestRenders(force = true)
     // The settle the detach dropped.
@@ -1185,6 +1196,8 @@ class PdfDocumentView(context: Context) :
     // Hidden screens (e.g. under a native stack) are detached; hold no pixels
     // while invisible. The document stays open and re-renders on attach.
     context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
+    viewTreeObserver.removeOnScrollChangedListener(clipListener)
+    viewTreeObserver.removeOnGlobalLayoutListener(clipListener)
     accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener)
     isShownToReader = false
@@ -1539,12 +1552,37 @@ class PdfDocumentView(context: Context) :
   private fun canAutoScroll(): Boolean {
     val layout = layout ?: return false
     if (!(autoScrollSpeed > 0) || isPaged || !isShownToReader || isFillingForm || textSelection.selection != null) return false
+    isClippedAway = !hasVisibleArea()
+    if (isClippedAway) return false
     val bounds = scrollBounds()
     return when {
       layout.isReversed -> offsetX > bounds.left
       isHorizontal -> offsetX < bounds.right
       else -> offsetY < bounds.bottom
     }
+  }
+
+  /**
+   * Whether any of the view shows. `getGlobalVisibleRect` clips only to
+   * parents whose own parent has `clipChildren`, which React Native turns
+   * off, so scrolling ancestors are added here.
+   */
+  private fun hasVisibleArea(): Boolean {
+    if (!getGlobalVisibleRect(visibleArea)) return false
+    var ancestor = parent
+    while (ancestor is View) {
+      val scrolls = ancestor.canScrollVertically(1) || ancestor.canScrollVertically(-1) ||
+        ancestor.canScrollHorizontally(1) || ancestor.canScrollHorizontally(-1)
+      if (scrolls && !(ancestor.getGlobalVisibleRect(scrollerArea) && visibleArea.intersect(scrollerArea))) return false
+      ancestor = ancestor.parent
+    }
+    return true
+  }
+
+  private fun onClipMaybeChanged() {
+    if (!isClippedAway || !hasVisibleArea()) return
+    isClippedAway = false
+    resumeAutoScroll()
   }
 
   /** The settle starts it. */

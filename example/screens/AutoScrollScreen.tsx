@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   PdfView,
   type PdfLoadEvent,
@@ -18,6 +18,9 @@ const SPEEDS = [5, 20, 60, 200];
 const LAYOUTS = ['Vertical', 'Horizontal', 'RTL', 'Paged'] as const;
 const PAGE_SPACING = 8;
 const INSET = { top: 40, bottom: 80 };
+/** How much of the viewer a parent scroll view clips away. */
+const CLIPS = ['Shown', 'Half', 'Gone'] as const;
+const CLIPPED = { Shown: 0, Half: 0.5, Gone: 1 };
 
 export interface AutoScrollRequest {
   id: number;
@@ -69,6 +72,9 @@ export function AutoScrollScreen({
   const [events, setEvents] = useState(0);
   const [asked, setAsked] = useState('');
   const [isCovered, setIsCovered] = useState(false);
+  const [clip, setClip] = useState<(typeof CLIPS)[number]>('Shown');
+  const [frameHeight, setFrameHeight] = useState(0);
+  const frame = useRef<ScrollView>(null);
   const loaded = useRef<PdfLoadEvent>(null);
   const width = useRef(0);
   const scale = settled?.viewport.scale ?? 1;
@@ -116,7 +122,7 @@ export function AutoScrollScreen({
 
   /** Where in the view the tapped content was when the finger lifted: the viewport settles before the tap is confirmed. */
   const showTap = ({ page, y }: PdfPageTapEvent) => {
-    if (settled == null) return;
+    if (settled == null || layout !== 'Vertical') return;
     const top = settled.viewport;
     const distance =
       positionOf(page, y, top.scale) - positionOf(top.page, top.y, top.scale);
@@ -151,6 +157,17 @@ export function AutoScrollScreen({
         <Button
           title={hasInset ? 'Inset on' : 'Inset off'}
           onPress={() => setHasInset(!hasInset)}
+        />
+        <Button
+          title={clip}
+          onPress={() => {
+            const nextClip = next(CLIPS, clip);
+            setClip(nextClip);
+            frame.current?.scrollTo({
+              y: CLIPPED[nextClip] * frameHeight,
+              animated: false,
+            });
+          }}
         />
       </View>
       <View style={styles.row}>
@@ -189,33 +206,41 @@ export function AutoScrollScreen({
       <Text testID="auto-scroll-asked" style={styles.text}>
         {asked}
       </Text>
-      {source != null && (
-        <PdfView
-          ref={ref}
-          source={source}
-          initialScale={zoom}
-          pageSpacing={PAGE_SPACING}
-          horizontal={layout === 'Horizontal' || layout === 'RTL'}
-          enableRTL={layout === 'RTL'}
-          enablePaging={layout === 'Paged'}
-          contentInset={hasInset ? INSET : undefined}
-          autoScrollSpeed={isPlaying ? speed : 0}
-          autoScrollScalesWithZoom={scalesWithZoom}
-          onLoad={(event) => {
-            loaded.current = event;
-          }}
-          onPageChange={(event) => setPage(event.page)}
-          onPageTap={showTap}
-          onViewportChange={(event) => {
-            setSettled(event);
-            setEvents((count) => count + 1);
-          }}
-          onLayout={(event) => {
-            width.current = event.nativeEvent.layout.width;
-          }}
-          style={styles.pdf}
-        />
-      )}
+      <ScrollView
+        ref={frame}
+        scrollEnabled={false}
+        style={styles.pdf}
+        contentContainerStyle={{ height: frameHeight * 2 }}
+        onLayout={(event) => setFrameHeight(event.nativeEvent.layout.height)}
+      >
+        {source != null && frameHeight > 0 && (
+          <PdfView
+            ref={ref}
+            source={source}
+            initialScale={zoom}
+            pageSpacing={PAGE_SPACING}
+            horizontal={layout === 'Horizontal' || layout === 'RTL'}
+            enableRTL={layout === 'RTL'}
+            enablePaging={layout === 'Paged'}
+            contentInset={hasInset ? INSET : undefined}
+            autoScrollSpeed={isPlaying ? speed : 0}
+            autoScrollScalesWithZoom={scalesWithZoom}
+            onLoad={(event) => {
+              loaded.current = event;
+            }}
+            onPageChange={(event) => setPage(event.page)}
+            onPageTap={showTap}
+            onViewportChange={(event) => {
+              setSettled(event);
+              setEvents((count) => count + 1);
+            }}
+            onLayout={(event) => {
+              width.current = event.nativeEvent.layout.width;
+            }}
+            style={{ height: frameHeight, backgroundColor: colors.canvas }}
+          />
+        )}
+      </ScrollView>
     </View>
   );
 }
