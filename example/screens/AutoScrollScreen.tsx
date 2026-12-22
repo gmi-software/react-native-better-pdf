@@ -18,7 +18,7 @@ const SPEEDS = [5, 20, 60, 200];
 const LAYOUTS = ['Vertical', 'Horizontal', 'RTL', 'Paged'] as const;
 const PAGE_SPACING = 8;
 const INSET = { top: 40, bottom: 80 };
-/** How much of the viewer a parent scroll view clips away. */
+/** How much of the viewer a parent scroll view clips away by scrolling. */
 const CLIPS = ['Shown', 'Half', 'Gone'] as const;
 const CLIPPED = { Shown: 0, Half: 0.5, Gone: 1 };
 
@@ -74,6 +74,8 @@ export function AutoScrollScreen({
   const [isCovered, setIsCovered] = useState(false);
   const [clip, setClip] = useState<(typeof CLIPS)[number]>('Shown');
   const [frameHeight, setFrameHeight] = useState(0);
+  /** Moved out of the parent scroll view by a transform, without a layout or scroll. */
+  const [isMoved, setIsMoved] = useState(false);
   const frame = useRef<ScrollView>(null);
   const loaded = useRef<PdfLoadEvent>(null);
   const width = useRef(0);
@@ -87,6 +89,13 @@ export function AutoScrollScreen({
       setAsked(error instanceof Error ? error.message : String(error));
     }
   };
+
+  useEffect(() => {
+    frame.current?.scrollTo({
+      y: CLIPPED[clip] * frameHeight,
+      animated: false,
+    });
+  }, [clip, frameHeight]);
 
   useEffect(() => {
     if (fixture === undefined) return;
@@ -152,22 +161,19 @@ export function AutoScrollScreen({
         />
         <Button
           title={layout}
-          onPress={() => setLayout(next(LAYOUTS, layout))}
+          onPress={() => {
+            setLayout(next(LAYOUTS, layout));
+            setAsked('');
+          }}
         />
         <Button
           title={hasInset ? 'Inset on' : 'Inset off'}
           onPress={() => setHasInset(!hasInset)}
         />
+        <Button title={clip} onPress={() => setClip(next(CLIPS, clip))} />
         <Button
-          title={clip}
-          onPress={() => {
-            const nextClip = next(CLIPS, clip);
-            setClip(nextClip);
-            frame.current?.scrollTo({
-              y: CLIPPED[nextClip] * frameHeight,
-              animated: false,
-            });
-          }}
+          title={isMoved ? 'Moved' : 'In place'}
+          onPress={() => setIsMoved(!isMoved)}
         />
       </View>
       <View style={styles.row}>
@@ -237,7 +243,11 @@ export function AutoScrollScreen({
             onLayout={(event) => {
               width.current = event.nativeEvent.layout.width;
             }}
-            style={{ height: frameHeight, backgroundColor: colors.canvas }}
+            style={{
+              height: frameHeight,
+              backgroundColor: colors.canvas,
+              transform: [{ translateY: isMoved ? frameHeight : 0 }],
+            }}
           />
         )}
       </ScrollView>

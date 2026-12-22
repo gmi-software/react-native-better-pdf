@@ -46,7 +46,8 @@ appId: software.gmi.betterpdf.example
 - copyTextFrom: { id: "auto-scroll-asked" }
 - assertTrue: ${Math.abs(maestro.copiedText.match(/\d+/)[0] - output.moving) <= 3}
 
-# A parent scroll view: it goes on while part of the viewer shows, and waits while none does.
+# A parent scroll view: it goes on while part of the viewer shows, and waits while none does,
+# also when a transform alone moves the viewer out and back.
 - openLink: betterpdfexample://auto-scroll?fixture=outline&speed=60
 - extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
 - tapOn: "Play"
@@ -57,6 +58,12 @@ appId: software.gmi.betterpdf.example
 - tapOn: "Measure"
 - extendedWaitUntil: { visible: "Measured 0\\.0 dp/s", timeout: 15000 }
 - tapOn: "Gone"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (5[0-9]|6[0-2])\\.\\d dp/s", timeout: 15000 }
+- tapOn: "In place"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured 0\\.0 dp/s", timeout: 15000 }
+- tapOn: "Moved"
 - tapOn: "Measure"
 - extendedWaitUntil: { visible: "Measured (5[0-9]|6[0-2])\\.\\d dp/s", timeout: 15000 }
 

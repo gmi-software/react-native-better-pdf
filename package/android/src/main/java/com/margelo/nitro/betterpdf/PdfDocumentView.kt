@@ -252,13 +252,14 @@ class PdfDocumentView(context: Context) :
   private val autoScroller = AutoScroller()
   private val autoScrollFrame = Choreographer.FrameCallback(::stepAutoScroll)
   private var isShownToReader = false
-  /** Auto-scroll waits because a parent clipped the view away; its scroll or layout may bring it back. */
+  /** Auto-scroll waits because a parent clipped the view away; a scroll, layout or transform may bring it back. */
   private var isClippedAway = false
   private val visibleArea = Rect()
   private val scrollerArea = Rect()
-  private val clipListener = object : ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalLayoutListener {
-    override fun onScrollChanged() = onClipMaybeChanged()
-    override fun onGlobalLayout() = onClipMaybeChanged()
+  // Before each draw: a transform alone moves the view without a scroll or layout callback.
+  private val clipListener = ViewTreeObserver.OnPreDrawListener {
+    onClipMaybeChanged()
+    true
   }
   /** What auto-scroll renders zoom tiles for: ahead of the viewport, and the next once it gets there. */
   private var autoScrollTiles: TileViewport? = null
@@ -1184,8 +1185,7 @@ class PdfDocumentView(context: Context) :
     accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationListener)
     context.applicationContext.registerComponentCallbacks(memoryCallbacks)
-    viewTreeObserver.addOnScrollChangedListener(clipListener)
-    viewTreeObserver.addOnGlobalLayoutListener(clipListener)
+    viewTreeObserver.addOnPreDrawListener(clipListener)
     bitmapPool.setMaxBytes(poolBudget())
     requestRenders(force = true)
     // The settle the detach dropped.
@@ -1196,8 +1196,7 @@ class PdfDocumentView(context: Context) :
     // Hidden screens (e.g. under a native stack) are detached; hold no pixels
     // while invisible. The document stays open and re-renders on attach.
     context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
-    viewTreeObserver.removeOnScrollChangedListener(clipListener)
-    viewTreeObserver.removeOnGlobalLayoutListener(clipListener)
+    viewTreeObserver.removeOnPreDrawListener(clipListener)
     accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener)
     isShownToReader = false
