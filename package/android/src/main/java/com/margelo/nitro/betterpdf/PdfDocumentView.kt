@@ -381,6 +381,8 @@ class PdfDocumentView(context: Context) :
   private val scroller = OverScroller(context)
   private var zoomAnimator: ValueAnimator? = null
   private val settleRunnable = Runnable { onSettled() }
+  /** Until then the last tap may become a double tap, and is not confirmed. */
+  private var doubleTapDeadlineMs = 0L
   private val retryAfterOutOfMemory = Runnable {
     requestRenders(force = true)
     renderFailures.onOutOfMemoryRetryDone()
@@ -1307,6 +1309,9 @@ class PdfDocumentView(context: Context) :
     // Before the return below: the document may have gone away, or become a
     // single page, with the finger down.
     if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) motion.touchUp()
+    if (event.actionMasked == MotionEvent.ACTION_UP && isDoubleTapZoomEnabled) {
+      doubleTapDeadlineMs = event.eventTime + ViewConfiguration.getDoubleTapTimeout()
+    }
     // A single page is static (a thumbnail): touches go to the parents.
     if (layout == null || isSinglePage) return false
     when (event.actionMasked) {
@@ -1676,7 +1681,10 @@ class PdfDocumentView(context: Context) :
     releaseOffscreenTiles()
     requestRenders(force = true)
     textSelection.onViewportSettled()
-    if (canAutoScroll()) startAutoScroll()
+    if (!canAutoScroll()) return
+    // The page must not move away under a tap that is not confirmed yet.
+    val tapWait = doubleTapDeadlineMs - SystemClock.uptimeMillis()
+    if (tapWait > 0) postDelayed(settleRunnable, tapWait) else startAutoScroll()
   }
 
   private fun reportViewport() {

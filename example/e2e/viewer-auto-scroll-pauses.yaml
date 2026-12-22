@@ -30,6 +30,22 @@ appId: software.gmi.betterpdf.example
 - tapOn: "Measure"
 - extendedWaitUntil: { visible: "Measured (7[0-9]|8[0-3])\\.\\d dp/s", timeout: 15000 }
 
+# A tap counts where the finger was, as it does when nothing moves.
+- openLink: betterpdfexample://auto-scroll?fixture=outline&speed=200
+- extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
+- tapOn: "Play"
+- tapOn: { point: "50%, 60%" }
+- extendedWaitUntil: { visible: "Tapped .*", timeout: 5000 }
+- copyTextFrom: { id: "auto-scroll-asked" }
+- evalScript: ${output.moving = maestro.copiedText.match(/\d+/)[0]}
+- tapOn: "Pause"
+- tapOn: "Where"
+- extendedWaitUntil: { visible: "Now .*", timeout: 5000 }
+- tapOn: { point: "50%, 60%" }
+- extendedWaitUntil: { visible: "Tapped .*", timeout: 5000 }
+- copyTextFrom: { id: "auto-scroll-asked" }
+- assertTrue: ${Math.abs(maestro.copiedText.match(/\d+/)[0] - output.moving) <= 3}
+
 # A text field being edited (the first field of `forms`).
 - openLink: betterpdfexample://auto-scroll?fixture=forms&speed=20
 - extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }

@@ -61,19 +61,25 @@ The document scrolls by itself, like a teleprompter: sheet music, lyrics, a
 script (1.4+).
 
 ```tsx
-const [isPlaying, setIsPlaying] = useState(false);
-
-<PdfView
-  source={source}
-  autoScrollSpeed={isPlaying ? 20 : 0}
-  onViewportChange={({ isAtEnd }) => {
-    if (isAtEnd) setIsPlaying(false);
-  }}
-/>
-<Button
-  title={isPlaying ? 'Pause' : 'Play'}
-  onPress={() => setIsPlaying(!isPlaying)}
-/>
+function Teleprompter({ source }: { source: PdfSource }) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  return (
+    <>
+      <PdfView
+        source={source}
+        style={{ flex: 1 }}
+        autoScrollSpeed={isPlaying ? 20 : 0}
+        onViewportChange={({ isAtEnd }) => {
+          if (isAtEnd) setIsPlaying(false);
+        }}
+      />
+      <Button
+        title={isPlaying ? 'Pause' : 'Play'}
+        onPress={() => setIsPlaying(!isPlaying)}
+      />
+    </>
+  );
+}
 ```
 
 - **Speed** is in dp / pt per second and can change while it scrolls;

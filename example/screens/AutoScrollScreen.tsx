@@ -3,6 +3,7 @@ import { Modal, StyleSheet, Text, View } from 'react-native';
 import {
   PdfView,
   type PdfLoadEvent,
+  type PdfPageTapEvent,
   type PdfSource,
   type PdfViewportChangeEvent,
   type PdfViewRef,
@@ -72,30 +73,54 @@ export function AutoScrollScreen({
   const width = useRef(0);
   const scale = settled?.viewport.scale ?? 1;
 
+  const ask = async (question: () => Promise<string>) => {
+    setAsked('');
+    try {
+      setAsked(await question());
+    } catch (error) {
+      setAsked(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   useEffect(() => {
     if (fixture === undefined) return;
     void ensureFixture(fixture).then((file) => setSource({ uri: file.uri }));
   }, [fixture]);
 
-  /** The speed in dp per second, for a vertical document of equal pages. */
+  /** How far down a vertical document of equal pages a point is, in dp. */
+  const positionOf = (page: number, y: number, zoom: number) => {
+    if (loaded.current == null) return 0;
+    const { firstPageWidth, firstPageHeight } = loaded.current;
+    const fit = width.current / firstPageWidth;
+    return (page * (firstPageHeight * fit + PAGE_SPACING) + y * fit) * zoom;
+  };
+
+  const getViewport = async () => {
+    if (ref.current == null) throw new Error('The viewer is gone');
+    return ref.current.getViewport();
+  };
+
+  /** The speed in dp per second. */
   const measure = async () => {
-    const document = loaded.current;
-    if (ref.current == null || document == null) return;
-    setAsked('');
-    const fit = width.current / document.firstPageWidth;
-    const slot = document.firstPageHeight * fit + PAGE_SPACING;
     const read = async () => {
-      const { viewport } = await ref.current!.getViewport();
-      const position =
-        (viewport.page * slot + viewport.y * fit) * viewport.scale;
-      return { position, at: performance.now() };
+      const { page, y, scale } = (await getViewport()).viewport;
+      return { position: positionOf(page, y, scale), at: performance.now() };
     };
     const start = await read();
     await new Promise((resolve) => setTimeout(resolve, 5000));
     const end = await read();
     const measured =
       ((end.position - start.position) / (end.at - start.at)) * 1000;
-    setAsked(`Measured ${measured.toFixed(1)} dp/s`);
+    return `Measured ${measured.toFixed(1)} dp/s`;
+  };
+
+  /** Where in the view the tapped content was when the finger lifted: the viewport settles before the tap is confirmed. */
+  const showTap = ({ page, y }: PdfPageTapEvent) => {
+    if (settled == null) return;
+    const top = settled.viewport;
+    const distance =
+      positionOf(page, y, top.scale) - positionOf(top.page, top.y, top.scale);
+    setAsked(`Tapped ${distance.toFixed(0)} dp down`);
   };
 
   return (
@@ -147,12 +172,12 @@ export function AutoScrollScreen({
         <Button
           title="Where"
           onPress={() =>
-            void ref.current
-              ?.getViewport()
-              .then((event) => setAsked(`Now ${describe(event)}`))
+            void ask(async () => `Now ${describe(await getViewport())}`)
           }
         />
-        <Button title="Measure" onPress={() => void measure()} />
+        {layout === 'Vertical' && (
+          <Button title="Measure" onPress={() => void ask(measure)} />
+        )}
         <Button title="Cover" onPress={() => setIsCovered(true)} />
       </View>
       <Text testID="auto-scroll-page" style={styles.text}>
@@ -180,6 +205,7 @@ export function AutoScrollScreen({
             loaded.current = event;
           }}
           onPageChange={(event) => setPage(event.page)}
+          onPageTap={showTap}
           onViewportChange={(event) => {
             setSettled(event);
             setEvents((count) => count + 1);

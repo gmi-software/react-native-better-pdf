@@ -1232,7 +1232,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   }
 
   private static let settleDelay: CFTimeInterval = 0.1
-  private static let autoScrollRetryDelay: CFTimeInterval = 0.25
+  private static let autoScrollRetryDelay: CFTimeInterval = 0.15
 
   /// PDFKit applies one scale to every page. Fit width in a vertical layout
   /// uses PDFKit's own size-to-fit, which fits the widest page; the other

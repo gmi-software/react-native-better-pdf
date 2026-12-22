@@ -35,11 +35,18 @@ appId: software.gmi.betterpdf.example
 - tapOn: "RTL"
 - tapOn: "First"
 - extendedWaitUntil: { visible: "Page 1 · .*", timeout: 5000 }
-- runFlow:
+- tapOn: "Where"
+- extendedWaitUntil: { visible: "Now p1 .*", timeout: 5000 }
+- copyTextFrom: { id: "auto-scroll-asked" }
+- evalScript: ${output.before = maestro.copiedText}
+- runFlow: # Waits: "Page 2" must not come.
     optional: true
     commands:
       - extendedWaitUntil: { visible: "Page 2 · .*", timeout: 4000 }
-- assertVisible: "Page 1 · .*"
+- tapOn: "Where"
+- extendedWaitUntil: { visible: "Now .*", timeout: 5000 }
+- copyTextFrom: { id: "auto-scroll-asked" }
+- assertTrue: ${maestro.copiedText == output.before}
 
 # To the end of the area between the insets.
 - tapOn: "Paged"
