@@ -12,6 +12,8 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   /// `nil` once released in `onDropView`.
   private(set) var pdfView: PDFView?
   var onLayout: (() -> Void)?
+  /// Called before the view leaves its window.
+  var onLeaveWindow: (() -> Void)?
   /// A URL link was clicked.
   var linkPressed: ((URL) -> Void)?
   /// A page was tapped outside of any link; the point is in PDF points from
@@ -19,6 +21,26 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   var pageTapped: ((PDFPage, CGPoint) -> Void)?
   /// The text selection settled at different text; `""` when cleared.
   var selectionSettled: ((String) -> Void)?
+
+  /// A finger is down or its tap is not confirmed yet, there is a text selection, or a parent hides or clips away the view.
+  var isTouchedSelectedOrHidden: Bool {
+    if touchObserver.isTouching || pdfView?.currentSelection != nil { return true }
+    // PDFKit's links wait for a double tap too: the page must not move away under them.
+    if CACurrentMediaTime() - touchObserver.lastLift < Self.doubleTapWindow { return true }
+    return !hasVisibleArea
+  }
+
+  private var hasVisibleArea: Bool {
+    guard let window, !isHidden else { return false }
+    var area = convert(bounds, to: nil).intersection(window.bounds)
+    var ancestor = superview
+    while let view = ancestor, !area.isEmpty {
+      if view.isHidden { return false }
+      if view.clipsToBounds { area = area.intersection(view.convert(view.bounds, to: nil)) }
+      ancestor = view.superview
+    }
+    return !area.isEmpty
+  }
 
   private let tapRecognizer = UITapGestureRecognizer()
   private let touchObserver = TouchObserverGestureRecognizer()
@@ -83,6 +105,11 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   override func layoutSubviews() {
     super.layoutSubviews()
     onLayout?()
+  }
+
+  override func willMove(toWindow newWindow: UIWindow?) {
+    super.willMove(toWindow: newWindow)
+    if newWindow == nil, window != nil { onLeaveWindow?() }
   }
 
   /// Overlays give up their place when they leave the window; a layout puts
@@ -203,6 +230,8 @@ final class PdfContainerView: UIView, PDFViewDelegate, UIGestureRecognizerDelega
   }
 
   private static let selectionSettleDelay = DispatchTimeInterval.milliseconds(100)
+  /// A little longer than UIKit waits for a second tap (0.35 s).
+  private static let doubleTapWindow: CFTimeInterval = 0.4
 
   // MARK: Taps
 

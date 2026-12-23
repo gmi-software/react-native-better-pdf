@@ -219,6 +219,8 @@ type PdfSource =
 | `pageSpacing`  | `number`              | `8`     | dp / pt between pages.                                                |
 | `enableDoubleTapZoom` | `boolean` | `true` | Double tap toggles zoom (Android 2×, iOS PDFKit's step); `false` also makes `onPageTap` immediate. |
 | `scrollEnabled` | `boolean` | `true` | Drag scrolling; see "Scroll enabled". |
+| `autoScrollSpeed` | `number` | `0` | dp / pt per second towards the document's end; see "Auto-scroll". |
+| `autoScrollScalesWithZoom` | `boolean` | `true` | Whether that speed grows with the zoom; see "Auto-scroll". |
 | `pageAccessibilityLabel` | `string` | `'Page {page} of {pageCount}'` | Screen-reader page label; see "Accessibility". |
 | `showsVerticalScrollIndicator` | `boolean` | `true` | Same name and meaning as React Native's `ScrollView`.            |
 | `showsHorizontalScrollIndicator` | `boolean` | `true` | Only visible while a page is zoomed wider than the view.        |
@@ -757,6 +759,40 @@ onScaleChange?: (event: { scale: number }) => void;
   set does not pan; with `true` the same drag scrolls the document and not
   the form.
 
+## Auto-scroll
+
+```tsx
+<PdfView source={score} autoScrollSpeed={isPlaying ? 20 : 0} />
+```
+
+Asked for in #134. Without it an app has to call `goToViewport` from a JS
+timer: a jump per call, which fights the reader's finger.
+
+- **One declarative prop**, 0 for off: there is no `isPlaying` next to a
+  speed that could disagree with it, and no `start` / `stop` methods.
+- **dp / pt per second, not lines or pages.** Lines differ within a document,
+  and pages differ in height.
+- **It grows with the zoom by default**, so zooming in for legibility keeps
+  the reading pace. `autoScrollScalesWithZoom={false}` is for apps that want
+  the same speed on screen, named after `PdfPageOverlay`'s `scalesWithZoom`.
+- **Along the layout's own axis, towards the last page.** Paged layouts
+  ignore it: page turns are discrete, and a timer with `goToPage` does them.
+- **Native decides when to wait** (a finger, a fling, navigation, selected
+  text, a field being edited, off screen), because only native knows without
+  a round trip. The app's prop stays what the app set.
+- **Whole pixels.** `UIScrollView` rounds its offset to them: adding 20 pt/s
+  to the offset read back moved nothing at 120 Hz (measured). Both platforms
+  keep the distance due and move when it reaches a pixel, so text stays sharp
+  and slow speeds draw fewer frames.
+- **Events.** `onViewportChange` comes with every new page, not on a timer:
+  JS runs a few times a minute. An app that wants more asks with
+  `getViewport()`, at a rate it chooses. There is no end event: `isAtEnd`
+  says it.
+- **Measured** (debug builds, 60 Hz simulator and emulator): asked for 5, 20
+  at zoom 2, and 60 dp/s, it moved 5.0, 40.0 and 60.0 on iOS; for 5, 60 and
+  60 at zoom 2, 5.0, 60.0 and 120.0 on Android. The e2e flows
+  `viewer-auto-scroll*` cover speed, layouts and pauses.
+
 ## Drags in pagers and scroll views
 
 ```tsx
@@ -1107,6 +1143,7 @@ initialViewport?: PdfViewport;
 onViewportChange?: (event: PdfViewportChangeEvent) => void;
 // ref
 goToViewport(viewport: PdfViewport): void;
+getViewport(): Promise<PdfViewportChangeEvent>;
 
 interface PdfViewport { page: number; x: number; y: number; scale: number }
 interface PdfViewportChangeEvent {
@@ -1138,6 +1175,9 @@ restore the position, scroll events, "read to the end"; see
   rotation), so an app has a position without the user scrolling. There is
   no per-frame scroll event: it would put JS on the hot path, and every use
   case found (save, restore, read tracking) needs only settled positions.
+  Auto-scroll may not settle for minutes, so it reports with every new page.
+- **`getViewport()` returns the event's object** for the moment it is called,
+  so an app can sample a moving viewport without a stream of events.
 - **The saved value is what the event carries.** `viewport` is nested
   rather than spread into the event so it can be stored and passed back
   unchanged (`initialViewport={saved}`, `goToViewport(saved)`); the event's

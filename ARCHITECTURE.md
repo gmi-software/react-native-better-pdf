@@ -63,6 +63,8 @@ package/
     PdfContainerView.swift         taps, links, text selection settle / disable
     PdfSearchController.swift      PDFKit async find, highlights, next/previous
     SettleDebouncer.swift          "viewport stopped moving" for scale and viewport events
+    AutoScroller.swift             how far auto-scroll moves in a frame (same rules as Android's)
+    FrameTicker.swift              a display link that ends with its owner
     PdfDocumentLoader.swift        source resolution, cache fetch + pin, base64 → pin, PDFDocument open,
                                    an unreadable copy removed and downloaded once more
     Base64Document.swift           base64 decoding by the library's rules (same as Android's C++)
@@ -86,7 +88,8 @@ package/
     PageFormats.kt                 pure: which pages rendered grey or in colour, a guess for the rest
     RenderQueue.kt                 pure: replace-on-submit work queue (cancellation)
     PdfDocumentView.kt             the viewer View: gestures, drawing, cache, tiles
-    ViewportMotion.kt              pure: finger, scroller and zoom animation; when the viewport has settled
+    AutoScroller.kt                pure: how far auto-scroll moves in a frame, in whole pixels
+    ViewportMotion.kt              pure: finger, scroller, zoom animation and auto-scroll; when the viewport has settled
     DragOwner.kt                   pure: whether a drag is the document's or its parents' (pagers)
     LongPressRearm.kt              pure: when a drag after a long press re-arms the gesture detector
     TextSelectionController.kt     long press, handles, highlight, floating Copy / Select all toolbar
@@ -409,6 +412,13 @@ page and the zoom; a fling stops where it is, as under a finger. The same
 class decides when the viewport has settled: 80 ms after the finger, the
 scroller and the zoom animation have all ended, and after every change made
 at rest (a scale-limit clamp, a resize). Unit tested (`ViewportMotionTest`).
+
+Auto-scroll (`autoScrollSpeed`) starts from the settle and ends when anything
+else moves the viewport, whose settle starts it again. It moves whole pixels
+once per frame (`AutoScroller`), without counting as motion: a page's real
+size relayouts at once, and zoom tiles are rendered while it runs. Each tile
+is a quarter of a view ahead and the one before it stays under it, so the
+two cover the screen, and tiles depend on the distance, not on frames.
 
 ### Lifecycle
 

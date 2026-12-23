@@ -10,6 +10,7 @@ import UIKit.UIGestureRecognizerSubclass
 /// state says whether a selection drag is still in progress.
 final class TouchObserverGestureRecognizer: UIGestureRecognizer {
   private(set) var isTouching = false
+  private(set) var lastLift: CFTimeInterval = 0
   private var activeTouches = 0
 
   override init(target: Any?, action: Selector?) {
@@ -45,6 +46,7 @@ final class TouchObserverGestureRecognizer: UIGestureRecognizer {
     activeTouches -= touches.count
     guard activeTouches <= 0 else { return }
     isTouching = false
+    lastLift = CACurrentMediaTime()
     state = .failed
   }
 }

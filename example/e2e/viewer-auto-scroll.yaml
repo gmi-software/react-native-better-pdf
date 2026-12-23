@@ -1,0 +1,40 @@
+# autoScrollSpeed and ref.getViewport, on the example's auto-scroll screen.
+# iOS measures a little less than asked: Maestro's screen reads block the main thread.
+appId: software.gmi.betterpdf.example
+---
+- runFlow: _start.yaml
+- openLink: betterpdfexample://auto-scroll?fixture=outline
+- extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
+
+# At the asked speed, reporting the position with every new page.
+- tapOn: "Play"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (5[0-9]|6[0-2])\\.\\d dp/s", timeout: 15000 }
+- extendedWaitUntil: { visible: "Page [3-9] · .*", timeout: 30000 }
+- assertVisible: "Reported p[2-9] .*"
+
+# The speed grows with the zoom, unless told not to.
+- tapOn: "Zoom 2"
+- extendedWaitUntil: { visible: "Reported .*z2.00", timeout: 5000 }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (1[01][0-9]|12[0-5])\\.\\d dp/s", timeout: 15000 }
+- takeScreenshot: viewer-auto-scroll-zoomed
+- tapOn: "Scaled"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (5[0-9]|6[0-2])\\.\\d dp/s", timeout: 15000 }
+
+# Paused: it stays where it is.
+- tapOn: "Pause"
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured 0\\.0 dp/s", timeout: 15000 }
+
+# Goes on after navigation; slow, so the page stays for a while.
+- openLink: betterpdfexample://auto-scroll?fixture=outline&speed=20
+- extendedWaitUntil: { visible: "Reported p1 .*z1.00", timeout: 30000 }
+- tapOn: "Play"
+- tapOn: "Last"
+- extendedWaitUntil: { notVisible: "Page 1 · .*", timeout: 5000 }
+- tapOn: "First"
+- extendedWaitUntil: { visible: "Page 1 · .*", timeout: 5000 }
+- tapOn: "Measure"
+- extendedWaitUntil: { visible: "Measured (1[5-9]|2[01])\\.\\d dp/s", timeout: 15000 }

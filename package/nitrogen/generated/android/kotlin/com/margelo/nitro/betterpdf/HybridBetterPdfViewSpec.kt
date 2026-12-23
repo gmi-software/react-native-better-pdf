@@ -140,6 +140,18 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   @get:Keep
   @set:DoNotStrip
   @set:Keep
+  abstract var autoScrollSpeed: Double?
+  
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
+  abstract var autoScrollScalesWithZoom: Boolean?
+  
+  @get:DoNotStrip
+  @get:Keep
+  @set:DoNotStrip
+  @set:Keep
   abstract var showsVerticalScrollIndicator: Boolean?
   
   @get:DoNotStrip
@@ -356,6 +368,10 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   @DoNotStrip
   @Keep
   abstract fun goToViewport(viewport: PdfViewport): Unit
+  
+  @DoNotStrip
+  @Keep
+  abstract fun getViewport(): Promise<PdfViewportChangeEvent>
   
   @DoNotStrip
   @Keep

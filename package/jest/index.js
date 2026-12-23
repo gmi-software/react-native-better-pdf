@@ -55,6 +55,12 @@ const pdfViewRef = {
   goToPage: jest.fn(),
   zoomTo: jest.fn(),
   goToViewport: jest.fn(),
+  getViewport: jest.fn(async () => ({
+    viewport: { page: 0, x: 0, y: 0, scale: 1 },
+    firstVisiblePage: 0,
+    lastVisiblePage: 0,
+    isAtEnd: false,
+  })),
   getStats: jest.fn(() => null),
   getOutline: jest.fn(async () => []),
   getPageSizes: jest.fn(async () => []),

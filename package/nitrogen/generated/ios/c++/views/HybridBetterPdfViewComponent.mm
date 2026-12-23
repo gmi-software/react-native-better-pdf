@@ -206,6 +206,18 @@ using namespace margelo::nitro::betterpdf::views;
           : !newViewProps.pageAccessibilityLabel.hasSameValue(oldViewProps->pageAccessibilityLabel)) {
       swiftPart.setPageAccessibilityLabel(newViewProps.pageAccessibilityLabel.get());
     }
+    // autoScrollSpeed: optional
+    if (oldViewProps == nullptr
+          ? newViewProps.autoScrollSpeed.isProvided()
+          : !newViewProps.autoScrollSpeed.hasSameValue(oldViewProps->autoScrollSpeed)) {
+      swiftPart.setAutoScrollSpeed(newViewProps.autoScrollSpeed.get());
+    }
+    // autoScrollScalesWithZoom: optional
+    if (oldViewProps == nullptr
+          ? newViewProps.autoScrollScalesWithZoom.isProvided()
+          : !newViewProps.autoScrollScalesWithZoom.hasSameValue(oldViewProps->autoScrollScalesWithZoom)) {
+      swiftPart.setAutoScrollScalesWithZoom(newViewProps.autoScrollScalesWithZoom.get());
+    }
     // showsVerticalScrollIndicator: optional
     if (oldViewProps == nullptr
           ? newViewProps.showsVerticalScrollIndicator.isProvided()

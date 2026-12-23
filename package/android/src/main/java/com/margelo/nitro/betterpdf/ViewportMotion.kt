@@ -2,12 +2,15 @@ package com.margelo.nitro.betterpdf
 
 /**
  * What is moving the viewport: a finger, the scroller (a fling or an
- * animated scroll) and the zoom animation.
+ * animated scroll), the zoom animation and auto-scroll.
  *
  * The scroller counts in zoomed pixels, so it never runs together with a
  * zoom animation: whichever starts ends the other first. An animation ended
  * for another one jumps to its target, so both requests are kept; a fling
  * just stops.
+ *
+ * Auto-scroll starts only at rest and ends when anything else moves the
+ * viewport. The settle that follows starts it again.
  *
  * Whenever a call leaves nothing moving, [Host.scheduleSettle] follows, so
  * every motion and every viewport change at rest ends in a settle.
@@ -39,11 +42,16 @@ class ViewportMotion(private val host: Host) {
   private var scroll = Scroll.NONE
   private var isZooming = false
 
+  /** Auto-scroll does not count: its small steps need no target or bounds that a relayout could invalidate. */
   val isMoving: Boolean get() = isTouching || scroll != Scroll.NONE || isZooming
+
+  var isAutoScrolling = false
+    private set
 
   /** A finger takes the viewport as it is. */
   fun touchDown() {
     isTouching = true
+    isAutoScrolling = false
     endScroll(atTarget = false)
     endZoom(atTarget = false)
   }
@@ -59,6 +67,7 @@ class ViewportMotion(private val host: Host) {
    * goes: afterwards the zoom is final and the scroller has stopped.
    */
   fun beforeScroll() {
+    isAutoScrolling = false
     endZoom(atTarget = true)
     endScroll(atTarget = false)
     settleIfIdle()
@@ -80,6 +89,7 @@ class ViewportMotion(private val host: Host) {
    * earlier zoom animation has stopped where it was.
    */
   fun beforeZoom() {
+    isAutoScrolling = false
     endScroll(atTarget = true)
     endZoom(atTarget = false)
     settleIfIdle()
@@ -95,8 +105,14 @@ class ViewportMotion(private val host: Host) {
     settleIfIdle()
   }
 
-  /** Ends the scroller and the zoom animation: where they are, or animations [atTarget]. */
+  /** Call at rest, from the settle. */
+  fun autoScrollStarted() {
+    isAutoScrolling = true
+  }
+
+  /** Ends whatever moves by itself: where it is, or animations [atTarget]. */
   fun end(atTarget: Boolean) {
+    isAutoScrolling = false
     endScroll(atTarget)
     endZoom(atTarget)
     settleIfIdle()
@@ -121,6 +137,6 @@ class ViewportMotion(private val host: Host) {
   }
 
   private fun settleIfIdle() {
-    if (!isMoving) host.scheduleSettle()
+    if (!isMoving && !isAutoScrolling) host.scheduleSettle()
   }
 }

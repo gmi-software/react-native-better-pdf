@@ -11,7 +11,7 @@ import UIKit
 final class FormInteraction {
   var isActive: Bool { isHitting || isEditing }
   private var isHitting = false
-  private var isEditing = false
+  private(set) var isEditing = false
   private var observers: [NSObjectProtocol] = []
 
   init(pdfView: PDFView) {

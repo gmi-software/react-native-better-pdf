@@ -144,6 +144,16 @@ void JHybridBetterPdfViewStateUpdater::updateViewProps(jni::alias_ref<jni::JClas
     hybridView->setPageAccessibilityLabel(newProps->pageAccessibilityLabel.get());
   }
   if (oldProps == nullptr
+        ? newProps->autoScrollSpeed.isProvided()
+        : !newProps->autoScrollSpeed.hasSameValue(oldProps->autoScrollSpeed)) {
+    hybridView->setAutoScrollSpeed(newProps->autoScrollSpeed.get());
+  }
+  if (oldProps == nullptr
+        ? newProps->autoScrollScalesWithZoom.isProvided()
+        : !newProps->autoScrollScalesWithZoom.hasSameValue(oldProps->autoScrollScalesWithZoom)) {
+    hybridView->setAutoScrollScalesWithZoom(newProps->autoScrollScalesWithZoom.get());
+  }
+  if (oldProps == nullptr
         ? newProps->showsVerticalScrollIndicator.isProvided()
         : !newProps->showsVerticalScrollIndicator.hasSameValue(oldProps->showsVerticalScrollIndicator)) {
     hybridView->setShowsVerticalScrollIndicator(newProps->showsVerticalScrollIndicator.get());

@@ -89,6 +89,10 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   var scrollEnabled: Bool? {
     didSet { configureScrollViews() }
   }
+  var autoScrollSpeed: Double? {
+    didSet { if (autoScrollSpeed ?? 0) > 0 { settle.noteMotion() } }
+  }
+  var autoScrollScalesWithZoom: Bool?
   var showsVerticalScrollIndicator: Bool? {
     didSet { configureScrollViews() }
   }
@@ -155,6 +159,18 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   private lazy var settle = SettleDebouncer(delay: Self.settleDelay) { [weak self] in
     self?.reportIfSettled()
   }
+  /// Runs while the document scrolls by itself. The settle starts it, and
+  /// anything else that moves the viewport ends it.
+  private var autoScrollTicker: FrameTicker?
+  private var autoScroller = AutoScroller()
+  private var isAutoScrollWriting = false
+  /// Nothing reports that the reader is done with a touch, a selection or a form field.
+  private lazy var autoScrollRetry = SettleDebouncer(delay: Self.autoScrollRetryDelay) { [weak self] in
+    self?.startAutoScroll()
+  }
+  private var backgroundObserver: NSObjectProtocol?
+  /// UIKit sets an animation's end values at once: the scroll view does not say it is moving.
+  private var runningAnimations = 0
   /// Last `onViewportChange` event; nil until the document's first.
   private var lastReportedViewport: PdfViewportChangeEvent?
   /// Paged layouts: the current page's 1.0, the scale PDFKit showed it at on
@@ -206,6 +222,12 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     container.onLayout = { [weak self] in self?.layoutDidChange() }
     // A layout pass, so a moved overlay is back before the next frame shows.
     pageOverlays.overlayLeftWindow = { [weak container] in container?.setNeedsLayout() }
+    container.onLeaveWindow = { [weak self] in self?.pauseAutoScroll() }
+    backgroundObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.pauseAutoScroll()
+    }
     container.linkPressed = { [weak self] url in
       self?.onLinkPress?(PdfLinkPressEvent(url: url.absoluteString))
     }
@@ -255,6 +277,10 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     pageOverlays.release()
     if let scaleObserver { NotificationCenter.default.removeObserver(scaleObserver) }
     scaleObserver = nil
+    if let backgroundObserver { NotificationCenter.default.removeObserver(backgroundObserver) }
+    backgroundObserver = nil
+    autoScrollTicker = nil
+    autoScrollRetry.cancel()
     settle.cancel()
     if let pageChangeObserver { NotificationCenter.default.removeObserver(pageChangeObserver) }
     pageChangeObserver = nil
@@ -326,6 +352,25 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       }
       self.applyViewport(page: index, point: point, scale: viewport.scale)
     }
+  }
+
+  func getViewport() throws -> Promise<PdfViewportChangeEvent> {
+    let promise = Promise<PdfViewportChangeEvent>()
+    DispatchQueue.main.async { [weak self] in
+      // Without `scaleReference`, which moves the zoom limits: a page that
+      // is still turning in a paged layout shows at its fit.
+      guard let self, self.displayed != nil, self.fitScale > 0, let pdfView = self.pdfView,
+            let viewport = self.currentViewport(
+              scale: self.isPagedLayout
+                ? self.pagedFitScale.map { Double(pdfView.scaleFactor / $0) } ?? 1
+                : Double(pdfView.scaleFactor / self.fitScale)
+            ) else {
+        promise.reject(withError: PdfMethodFailure.notLoaded)
+        return
+      }
+      promise.resolve(withResult: viewport)
+    }
+    return promise
   }
 
   func search(query: String) throws {
@@ -780,11 +825,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       let target = reference * CGFloat(self.clampScale(scale))
       // Paged layouts zoom the page's own scroll view, which reports nothing.
       if animated {
-        UIView.animate(withDuration: 0.25) {
-          pdfView.scaleFactor = target
-        } completion: { [weak self] _ in
-          self?.settle.noteMotion()
-        }
+        self.animate(duration: 0.25) { pdfView.scaleFactor = target }
       } else {
         pdfView.scaleFactor = target
         self.settle.noteMotion()
@@ -1082,6 +1123,69 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     reportViewport()
     // Page turns and resizes don't move the observed scroll view.
     searchController.viewportDidSettle()
+    startAutoScroll()
+  }
+
+  // MARK: Auto-scroll
+
+  /// Where auto-scroll stops, in whole pixels like the offsets UIKit keeps;
+  /// nil when there is nothing to scroll.
+  private func autoScrollEnd(_ scrollView: UIScrollView) -> CGFloat? {
+    guard (autoScrollSpeed ?? 0) > 0, fitScale > 0, !isPagedLayout, !isSinglePage, let window = scrollView.window else { return nil }
+    let inset = scrollView.adjustedContentInset
+    let end = isHorizontalLayout
+      ? scrollView.contentSize.width + inset.right - scrollView.bounds.width
+      : scrollView.contentSize.height + inset.bottom - scrollView.bounds.height
+    let pixelEnd = (end * window.screen.scale).rounded(.down) / window.screen.scale
+    let offset = isHorizontalLayout ? scrollView.contentOffset.x : scrollView.contentOffset.y
+    return offset < pixelEnd - 0.01 ? pixelEnd : nil
+  }
+
+  private var isReaderBusy: Bool {
+    guard let scrollView else { return false }
+    return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isZooming
+      || runningAnimations > 0 || formInteraction?.isEditing == true || container.isTouchedSelectedOrHidden
+  }
+
+  private func startAutoScroll() {
+    guard autoScrollTicker == nil, let scrollView, autoScrollEnd(scrollView) != nil else { return }
+    guard !isReaderBusy else {
+      autoScrollRetry.noteMotion()
+      return
+    }
+    autoScroller = AutoScroller()
+    autoScrollTicker = FrameTicker { [weak self] time in self?.stepAutoScroll(at: time) }
+  }
+
+  private func stopAutoScroll() {
+    autoScrollTicker = nil
+    settle.noteMotion()
+  }
+
+  /// Reports where the reader is at once: JS may not run by the time the viewport settles.
+  private func pauseAutoScroll() {
+    guard autoScrollTicker != nil else { return }
+    stopAutoScroll()
+    reportViewport()
+  }
+
+  private func stepAutoScroll(at time: CFTimeInterval) {
+    guard let pdfView, let scrollView, let end = autoScrollEnd(scrollView), !isReaderBusy else {
+      stopAutoScroll()
+      return
+    }
+    let screenScale = scrollView.window?.screen.scale ?? 1
+    let zoom = autoScrollScalesWithZoom ?? true ? pdfView.scaleFactor / fitScale : 1
+    let pixels = autoScroller.pixelsDue(at: time, pixelsPerSecond: (autoScrollSpeed ?? 0) * Double(screenScale * zoom))
+    guard pixels > 0 else { return }
+    let axis: WritableKeyPath<CGPoint, CGFloat> = isHorizontalLayout ? \.x : \.y
+    let before = scrollView.contentOffset
+    var offset = before
+    offset[keyPath: axis] = min(before[keyPath: axis] + CGFloat(pixels) / screenScale, end)
+    isAutoScrollWriting = true
+    scrollView.contentOffset = offset
+    isAutoScrollWriting = false
+    autoScroller.moved(Double((scrollView.contentOffset[keyPath: axis] - before[keyPath: axis]) * screenScale))
   }
 
   private func reportScale() {
@@ -1104,26 +1208,31 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
   }
 
   private func reportViewport() {
-    guard let pdfView, let document = pdfView.document, fitScale > 0,
-          let scale = relativeScale(pdfView), let anchor = pdfView.topLeftAnchor(topClearance: clearance.top) else { return }
-    let page = document.index(for: anchor.page)
-    let visible = pdfView.visiblePages.map { document.index(for: $0) }.filter { $0 != NSNotFound }
-    guard page != NSNotFound, let first = visible.min(), let last = visible.max() else { return }
-    let isAtEnd = isPagedLayout || isSinglePage
-      ? last == document.pageCount - 1 && pdfView.isDocumentEndVisible()
-      : pdfView.isDocumentEndVisible(topClearance: clearance.top, bottomClearance: clearance.bottom)
-    let event = PdfViewportChangeEvent(
-      viewport: PdfViewport(page: Double(page), x: Double(anchor.point.x), y: Double(anchor.point.y), scale: scale),
-      firstVisiblePage: Double(first),
-      lastVisiblePage: Double(last),
-      isAtEnd: isAtEnd
-    )
+    guard let pdfView, fitScale > 0, let scale = relativeScale(pdfView), let event = currentViewport(scale: scale) else { return }
     if let lastReportedViewport, lastReportedViewport.isClose(to: event) { return }
     lastReportedViewport = event
     onViewportChange?(event)
   }
 
+  private func currentViewport(scale: Double) -> PdfViewportChangeEvent? {
+    guard let pdfView, let document = pdfView.document,
+          let anchor = pdfView.topLeftAnchor(topClearance: clearance.top) else { return nil }
+    let page = document.index(for: anchor.page)
+    let visible = pdfView.visiblePages.map { document.index(for: $0) }.filter { $0 != NSNotFound }
+    guard page != NSNotFound, let first = visible.min(), let last = visible.max() else { return nil }
+    let isAtEnd = isPagedLayout || isSinglePage
+      ? last == document.pageCount - 1 && pdfView.isDocumentEndVisible()
+      : pdfView.isDocumentEndVisible(topClearance: clearance.top, bottomClearance: clearance.bottom)
+    return PdfViewportChangeEvent(
+      viewport: PdfViewport(page: Double(page), x: Double(anchor.point.x), y: Double(anchor.point.y), scale: scale),
+      firstVisiblePage: Double(first),
+      lastVisiblePage: Double(last),
+      isAtEnd: isAtEnd
+    )
+  }
+
   private static let settleDelay: CFTimeInterval = 0.1
+  private static let autoScrollRetryDelay: CFTimeInterval = 0.15
 
   /// PDFKit applies one scale to every page. Fit width in a vertical layout
   /// uses PDFKit's own size-to-fit, which fits the widest page; the other
@@ -1184,13 +1293,21 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     }
     let destination = PDFDestination(page: page, at: CGPoint(x: x, y: bounds.maxY))
     if animated {
-      UIView.animate(withDuration: 0.3) {
+      animate(duration: 0.3) {
         pdfView.go(to: destination)
         self.alignTopBelowClearance(page)
       }
     } else {
       pdfView.go(to: destination)
       alignTopBelowClearance(page)
+    }
+  }
+
+  private func animate(duration: TimeInterval, _ changes: @escaping () -> Void) {
+    runningAnimations += 1
+    UIView.animate(withDuration: duration, animations: changes) { [weak self] _ in
+      self?.runningAnimations -= 1
+      self?.settle.noteMotion()
     }
   }
 
@@ -1338,6 +1455,7 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     guard index != lastReportedPage else { return }
     lastReportedPage = index
     onPageChange?(PdfPageChangeEvent(page: Double(index), pageCount: Double(document.pageCount)))
+    if autoScrollTicker != nil { reportViewport() }
     // PDFKit exposes the page text to VoiceOver but never says which page
     // is showing (its scroll bar counts screens, not pages).
     if UIAccessibility.isVoiceOverRunning {
@@ -1355,9 +1473,10 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       self?.layoutOverlays()
       self?.reportCurrentPage()
       self?.searchController.viewportDidChange()
+      guard let self, !self.isAutoScrollWriting else { return }
       // Every scroll frame, including animated zooms (PDFKit's double tap
       // posts PDFViewScaleChanged only when it starts).
-      self?.settle.noteMotion()
+      self.stopAutoScroll()
     }
     contentSizeObservation = scrollView?.observe(\.contentSize, options: []) { [weak self] _, _ in
       self?.applyScrollInsets()

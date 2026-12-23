@@ -95,6 +95,9 @@ example/e2e/run.sh <device> stress-open-close stress-rapid        # stress flows
 | `viewer-forms` | the `forms` fixture filled in by touch (text when editing ends, checkbox, radio, Android's choice list, a field above the keyboard) and from code (all or none), `onFormChange` for the reader's changes only, filling turned off, export and the reopened copy |
 | `viewer-overlays` | `PdfPageOverlay`s tapped by testID on 100 pages: at fit, after their page scrolls in, after a far jump and back (hidden meanwhile), after a resize, zoomed 2.5× (also paged), in paged RTL and in pairs (screenshots for review) |
 | `viewer-overlay-reuse` | overlays replaced by plain views in one render, with and without their `PdfView`: iOS recycles the overlays' native views, so each plain view must show (#136); overlays back after a full-screen modal, gone while the source is `null` |
+| `viewer-auto-scroll` | `autoScrollSpeed` moves at the asked speed (measured with `getViewport`), at zoom 2 and without `autoScrollScalesWithZoom` too; goes on after `goToPage` |
+| `viewer-auto-scroll-layouts` | auto-scroll to the end vertically, horizontally, right to left and with `contentInset`; goes on after a swipe back; nothing in a paged layout |
+| `viewer-auto-scroll-pauses` | auto-scroll waits while text is selected or a form field is edited, and goes on after the background and a full-screen modal |
 | `viewer-spreads` | facing pages (`pairs`, `book`) on 100 pages: the indicator names a spread's first page, the last page at the end; switching layouts keeps the reader's page |
 | `viewer-short-document` | a one-page document starts at the top (also after zooming in and out); rounded card on the Embedded screen (screenshot) |
 | `viewer-mixed-sizes` | estimated page sizes corrected on render (portrait, landscape, receipt, square) |

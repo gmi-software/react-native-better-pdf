@@ -28,6 +28,8 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `pageSpacing` | `number` | `8` | dp / pt; negative, `NaN` and infinite values are the default |
 | `enableDoubleTapZoom` | `boolean` | `true` | double tap toggles zoom; `false` also delivers `onPageTap` without the ~300 ms double-tap wait |
 | `scrollEnabled` | `boolean` | `true` | `false`: drags go to parent views (a surrounding `ScrollView` scrolls); zoom, taps and `goToPage` still work |
+| `autoScrollSpeed` | `number` | `0` | (1.4+) scrolls by itself towards the end of the document, in dp / pt per second at zoom 1; `0` is off, as are negative, `NaN` and infinite values. Continuous layouts only; see [Auto-scroll](guides/navigation.md#auto-scroll) |
+| `autoScrollScalesWithZoom` | `boolean` | `true` | (1.4+) `false`: `autoScrollSpeed` is the speed on screen at every zoom, instead of growing with it |
 | `pageAccessibilityLabel` | `string` | `'Page {page} of {pageCount}'` | how screen readers name a page; localise it |
 | `showsVerticalScrollIndicator` | `boolean` | `true` | platform scroll bar while scrolling |
 | `showsHorizontalScrollIndicator` | `boolean` | `true` | shown only while zoomed wider than the view |
@@ -53,7 +55,7 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `onPageTap` | `({ page, x, y }) => void` | | tap on a page outside links; zero-based page, `x`/`y` in PDF points from the top-left of the page as displayed (crop box, rotation applied) |
 | `onScaleChange` | `({ scale }) => void` | | once per settled zoom change (pinch/double-tap end, `zoomTo`); relative to the fitted page |
 | `onTextSelectionChange` | `({ text }) => void` | | once per settled selection (long press, handle drag or Select all ends); `text` is `''` when cleared |
-| `onViewportChange` | `({ viewport, firstVisiblePage, lastVisiblePage, isAtEnd }) => void` | | once after loading and after every settled scroll, zoom or rotation, never per frame; see [Reading position](guides/navigation.md#reading-position) |
+| `onViewportChange` | `({ viewport, firstVisiblePage, lastVisiblePage, isAtEnd }) => void` | | once after loading and after every settled scroll, zoom or rotation, and with every new page of [auto-scroll](guides/navigation.md#auto-scroll), never per frame; see [Reading position](guides/navigation.md#reading-position) |
 | `onFormChange` | `({ field }) => void` | | the reader changed a form field: at once for a checkbox, radio button or choice, when editing ends for text; see [Forms](guides/forms.md) |
 | `onSearchChange` | `({ query, matchCount, currentMatch?, currentPage?, isComplete, isSupported }) => void` | | search progress and the current match; see [Search](guides/search.md) |
 
@@ -73,6 +75,7 @@ each page. The viewer adds no safe-area insets on either platform, like
 | `goToPage(page, options?)` | Scroll to a zero-based page (clamped to the document), animated unless `{ animated: false }`. Ignored before `onLoad`: the first page is `initialPage` |
 | `zoomTo(scale, options?)` | Zoom relative to the fitted page, clamped to `minScale` / `maxScale`. Ignored before `onLoad`: the first zoom is `initialScale` |
 | `goToViewport(viewport)` | Jump to a position from `onViewportChange`. Ignored before `onLoad`: the first position is `initialViewport` |
+| `getViewport()` | (1.4+) Where the viewport is now, also while it moves: a promise of `onViewportChange`'s event |
 | `getOutline()` | The table of contents |
 | `getPageSizes()` | Every page's size in PDF points |
 | `renderPage(page, options)` | A PNG or JPEG file of a page |
@@ -252,7 +255,7 @@ invalid source, with the same message `download` gives.
 
 ### Method errors
 
-The ref's promise methods (`getOutline`, `getPageSizes`, `renderPage`,
+The ref's promise methods (`getViewport`, `getOutline`, `getPageSizes`, `renderPage`,
 `print`, `getFormFields`, `setFormFieldValues`, `exportDocument`),
 `PdfDocument`'s reads and `PdfCache`'s methods other than `download`
 reject with a `PdfMethodError`. Its `code`

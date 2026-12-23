@@ -5,6 +5,10 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MAX_SCALE, type Library } from './bench/BenchViewer';
 import { FIXTURES, type FixtureName } from './documents';
 import { launchLink } from './launchArguments';
+import {
+  AutoScrollScreen,
+  parseAutoScrollLink,
+} from './screens/AutoScrollScreen';
 import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
@@ -94,6 +98,8 @@ export default function App() {
     useState<ReturnType<typeof parseReopenLink>>(null);
   const [pager, setPager] = useState(false);
   const [overlayReuse, setOverlayReuse] = useState(false);
+  const [autoScroll, setAutoScroll] =
+    useState<ReturnType<typeof parseAutoScrollLink>>(null);
 
   useEffect(() => {
     const handle = (url: string | null) => {
@@ -102,7 +108,9 @@ export default function App() {
       const isOverlayReuse =
         url != null && /^[a-z]+:\/\/overlay-reuse$/.test(url);
       setOverlayReuse(isOverlayReuse);
-      if (isPager || isOverlayReuse) {
+      const autoScrollRequest = parseAutoScrollLink(url);
+      setAutoScroll(autoScrollRequest);
+      if (isPager || isOverlayReuse || autoScrollRequest != null) {
         setReopen(null);
         setShowcase(null);
         return;
@@ -164,6 +172,17 @@ export default function App() {
         <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
           <StatusBar style="dark" />
           <OverlayReuseScreen />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (autoScroll != null) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <AutoScrollScreen key={autoScroll.id} {...autoScroll} />
         </SafeAreaView>
       </SafeAreaProvider>
     );

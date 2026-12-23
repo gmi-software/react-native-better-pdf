@@ -530,6 +530,54 @@ open class HybridBetterPdfViewSpec_cxx {
     }
   }
   
+  public final var autoScrollSpeed: bridge.std__optional_double_ {
+    @inline(__always)
+    get {
+      return { () -> bridge.std__optional_double_ in
+        if let __unwrappedValue = self.__implementation.autoScrollSpeed {
+          return bridge.create_std__optional_double_(__unwrappedValue)
+        } else {
+          return .init()
+        }
+      }()
+    }
+    @inline(__always)
+    set {
+      self.__implementation.autoScrollSpeed = { () -> Double? in
+        if bridge.has_value_std__optional_double_(newValue) {
+          let __unwrapped = bridge.get_std__optional_double_(newValue)
+          return __unwrapped
+        } else {
+          return nil
+        }
+      }()
+    }
+  }
+  
+  public final var autoScrollScalesWithZoom: bridge.std__optional_bool_ {
+    @inline(__always)
+    get {
+      return { () -> bridge.std__optional_bool_ in
+        if let __unwrappedValue = self.__implementation.autoScrollScalesWithZoom {
+          return bridge.create_std__optional_bool_(__unwrappedValue)
+        } else {
+          return .init()
+        }
+      }()
+    }
+    @inline(__always)
+    set {
+      self.__implementation.autoScrollScalesWithZoom = { () -> Bool? in
+        if bridge.has_value_std__optional_bool_(newValue) {
+          let __unwrapped = bridge.get_std__optional_bool_(newValue)
+          return __unwrapped
+        } else {
+          return nil
+        }
+      }()
+    }
+  }
+  
   public final var showsVerticalScrollIndicator: bridge.std__optional_bool_ {
     @inline(__always)
     get {
@@ -1101,6 +1149,25 @@ open class HybridBetterPdfViewSpec_cxx {
     } catch (let __error) {
       let __exceptionPtr = __error.toCpp()
       return bridge.create_Result_void_(__exceptionPtr)
+    }
+  }
+  
+  @inline(__always)
+  public final func getViewport() -> bridge.Result_std__shared_ptr_Promise_PdfViewportChangeEvent___ {
+    do {
+      let __result = try self.__implementation.getViewport()
+      let __resultCpp = { () -> bridge.std__shared_ptr_Promise_PdfViewportChangeEvent__ in
+        let __promise = bridge.create_std__shared_ptr_Promise_PdfViewportChangeEvent__()
+        let __promiseHolder = bridge.wrap_std__shared_ptr_Promise_PdfViewportChangeEvent__(__promise)
+        __result
+          .then({ __result in __promiseHolder.resolve(__result) })
+          .catch({ __error in __promiseHolder.reject(__error.toCpp()) })
+        return __promise
+      }()
+      return bridge.create_Result_std__shared_ptr_Promise_PdfViewportChangeEvent___(__resultCpp)
+    } catch (let __error) {
+      let __exceptionPtr = __error.toCpp()
+      return bridge.create_Result_std__shared_ptr_Promise_PdfViewportChangeEvent___(__exceptionPtr)
     }
   }
   
