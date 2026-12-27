@@ -13,6 +13,7 @@ import {
   hold,
   readStats,
   setLayout,
+  tapCount,
   turnPage,
   expectPage,
   lastEvent,
@@ -127,6 +128,8 @@ test('a double tap zooms in and a second one zooms back out', async ({
       ? 'scale: 2.00 (#1)'
       : /^scale: (1\.[5-9]|[2-9]\.)\d* \(#1\)$/,
   );
+  // Neither of its taps was a page tap: still the one from above.
+  await expect(tapCount(screen)).toHaveText('taps: 1');
   await expectDrawn(app, screen, 'double-tapped');
   // Zoomed, the same screen point is another page point.
   await screen.tapAt(await viewerPoint(screen, 0.85, 0.55));

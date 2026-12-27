@@ -80,28 +80,27 @@ test('onViewportChange reports where a user scroll ended', async ({
   device,
   screen,
 }) => {
-  // The event comes once the motion stops (iOS decelerates for a second or
-  // more after a fling): poll for it, never read it right after a swipe.
   await openEntry({ app, device, screen }, 'fixture-medium');
   await expectPage(screen, 1, 100, LOAD_TIMEOUT);
-  await expect
-    .poll(
-      async () => {
-        await drag(screen, 'up', 150);
-        return currentPage(screen);
-      },
-      { timeout: 30_000, intervals: [200] },
-    )
-    .toBeGreaterThanOrEqual(3);
+  await expectViewport(screen, /^p 1 · /);
+  // The event comes once the motion stops (iOS decelerates for a second or
+  // more after a fling), and the page can change until then: after each
+  // drag, wait for a new event before reading either.
+  let centre = 1;
+  for (let i = 0; i < 10 && centre < 3; i++) {
+    const before = await viewportText(screen);
+    await drag(screen, 'up', 150);
+    await expect
+      .poll(() => viewportText(screen), { timeout: 15_000 })
+      .not.toBe(before);
+    centre = await currentPage(screen);
+  }
+  expect(centre).toBeGreaterThanOrEqual(3);
   // The viewport's page is the one at the view's top-left, onPageChange's
   // the one at its centre: the same page or the one before it.
-  const centre = await currentPage(screen);
-  await expect
-    .poll(async () => (await readViewport(screen))?.page ?? 0, {
-      timeout: 10_000,
-    })
-    .toBeGreaterThanOrEqual(centre - 1);
-  expect((await readViewport(screen))?.page).toBeLessThanOrEqual(centre);
+  const top = (await readViewport(screen))?.page;
+  expect(top).toBeGreaterThanOrEqual(centre - 1);
+  expect(top).toBeLessThanOrEqual(centre);
 });
 
 test('initialPage and initialScale apply on load', async ({
@@ -173,8 +172,9 @@ test('goToViewport and initialViewport restore a position exactly (vertical)', a
   await button(screen, 'Last').tap();
   await expectViewport(screen, /^p 1[12] · .* · 1\.00x/);
   await dragUp(screen, 0.75, 0.4, 800);
-  await expectViewport(screen, /^p 1[12] · .* · 1\.00x · end$/);
-  const end = await viewportText(screen);
+  // "Last" may have ended at the end already: read where the drag stopped.
+  const end = await settledViewport(screen);
+  expect(end).toMatch(/^p 1[12] · .* · 1\.00x · end$/);
   // initialViewport: "Resume" reopens where the reader left off.
   await backToList(screen);
   // The row sits far down the list.

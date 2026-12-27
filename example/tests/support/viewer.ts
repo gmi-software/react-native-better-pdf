@@ -25,6 +25,11 @@ export function lastEvent(screen: Screen): Locator {
   return screen.getByTestId('last-event');
 }
 
+/** "taps: 2": page taps since the entry was opened, also those a later event replaced on the event line. */
+export function tapCount(screen: Screen): Locator {
+  return screen.getByTestId('tap-count');
+}
+
 /** The `PdfError.code` of a failed load. */
 export function errorCode(screen: Screen): Locator {
   return screen.getByTestId('error-code');
@@ -400,8 +405,18 @@ export async function tapInView(
 ): Promise<void> {
   const target = button(screen, title);
   const { height } = await device.viewport();
+  let lastY: number | undefined;
+  let unmoved = 0;
   for (let attempt = 0; attempt < 16; attempt++) {
     const box = (await target.count()) > 0 ? await target.boundingBox() : null;
+    // Two swipes that move nothing: the list ends here, outside the band.
+    unmoved = box != null && box.y === lastY ? unmoved + 1 : 0;
+    lastY = box?.y;
+    if (unmoved === 2) {
+      // A tap while the list still bounces back only stops it.
+      await hold(500);
+      break;
+    }
     if (
       box != null &&
       box.y >= height * 0.15 &&

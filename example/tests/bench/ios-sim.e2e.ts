@@ -74,16 +74,21 @@ test(
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     );
     // The unified log cuts a message at about 1 KB, and the better library's
-    // result (with its native stats) is longer: read the two fields the
-    // table needs, which come before the cut.
-    const line = log.match(/\{"library".*$/gm)?.pop() ?? '';
+    // result (with its native stats) is longer, so it is not whole JSON: read
+    // the fields the table needs, which come first (BenchResult).
+    const line = log.match(/\{"library".*$/gm)?.pop();
+    if (line === undefined) throw new Error('no result line in the log');
+    // A failed run logs a result too; its numbers are placeholders.
+    const failure = /"error":"((?:[^"\\]|\\.)*)/.exec(line)?.[1];
+    if (failure !== undefined) {
+      throw new Error(`the benchmark failed in the app: ${failure}`);
+    }
     const field = (name: string) => {
-      const value = new RegExp(`"${name}":(\\d+(?:\\.\\d+)?)`).exec(line)?.[1];
-      return value === undefined ? null : Number(value);
-    };
-    const result = {
-      timeToLoadMs: field('timeToLoadMs'),
-      jsCallbacksDuringScroll: field('jsCallbacksDuringScroll'),
+      const value = new RegExp(`"${name}":(-?\\d+(?:\\.\\d+)?)`).exec(
+        line,
+      )?.[1];
+      if (value === undefined) throw new Error(`no ${name} in: ${line}`);
+      return Number(value);
     };
     const directory = join(process.cwd(), '.e2e', 'bench');
     mkdirSync(directory, { recursive: true });
@@ -93,8 +98,8 @@ test(
         fixture,
         library,
         source,
-        timeToLoadMs: result.timeToLoadMs ?? null,
-        jsCallbacksDuringScroll: result.jsCallbacksDuringScroll ?? null,
+        timeToLoadMs: field('timeToLoadMs'),
+        jsCallbacksDuringScroll: field('jsCallbacksDuringScroll'),
         peakFootprint: megabytes('phys_footprint_peak'),
         footprintAfterRun: megabytes('phys_footprint'),
       })}\n`,

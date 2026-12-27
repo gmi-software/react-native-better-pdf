@@ -111,6 +111,8 @@ export function ViewerScreen({
   const [stats, setStats] = useState<PdfViewStats | null>(null);
   /** Last link press / page tap, shown under the toolbar. */
   const [lastEvent, setLastEvent] = useState('');
+  /** onPageTap events since the entry was opened: `lastEvent` keeps only the latest event. */
+  const [tapCount, setTapCount] = useState(0);
   const [showIndicators, setShowIndicators] = useState(true);
   const [layoutIndex, setLayoutIndex] = useState(0);
   const layout = LAYOUTS[layoutIndex] ?? LAYOUTS[0];
@@ -169,6 +171,7 @@ export function ViewerScreen({
       setPage(0);
       setStats(null);
       setLastEvent('');
+      setTapCount(0);
       setProgress(null);
       setOutline(null);
       setSearch(null);
@@ -572,6 +575,9 @@ export function ViewerScreen({
         <Text testID="last-event" style={styles.lastEvent} numberOfLines={1}>
           {lastEvent === '' ? ' ' : lastEvent}
         </Text>
+        <Text testID="tap-count" style={styles.viewport}>
+          {`taps: ${tapCount}`}
+        </Text>
         <Text testID="viewport-status" style={styles.viewport}>
           {formatViewport(viewport)}
         </Text>
@@ -660,11 +666,12 @@ export function ViewerScreen({
                 `selection #${selectionEvents.current}: "${event.text.replace(/\s+/g, ' ').trim()}"`,
               );
             }}
-            onPageTap={(event) =>
+            onPageTap={(event) => {
+              setTapCount((count) => count + 1);
               setLastEvent(
                 `tap: page ${event.page + 1} at ${Math.round(event.x)}, ${Math.round(event.y)} pt`,
-              )
-            }
+              );
+            }}
             onError={(pdfError) => {
               if (pdfError.page != null) {
                 setLastEvent(

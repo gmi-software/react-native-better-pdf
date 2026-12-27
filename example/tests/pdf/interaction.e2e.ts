@@ -20,6 +20,7 @@ import {
   openTab,
   pagePoint,
   setLayout,
+  tapCount,
   turnPage,
   viewerPoint,
 } from '../support/viewer';
@@ -54,11 +55,15 @@ test(
   async ({ app, device, screen }) => {
     await openEntry({ app, device, screen }, 'fixture-links');
     await expectPage(screen, 1, 3, LOAD_TIMEOUT);
-    await screen.tapAt(await pagePoint(app, screen, 150, 200));
-    await expectEvent(screen, 'link: https://example.com/better-pdf');
-    await doubleTapAt(device, screen, await pagePoint(app, screen, 505, 340));
+    const plain = await pagePoint(app, screen, 505, 340);
+    // The count grows with a plain tap, so it would show a tap that a later
+    // event replaced on the event line.
+    await screen.tapAt(plain);
+    await expect(tapCount(screen)).toHaveText('taps: 1');
+    await doubleTapAt(device, screen, plain);
+    await expectEvent(screen, /^scale: /);
     await hold(1_500);
-    await expect(lastEvent(screen)).not.toHaveText(/^tap: /);
+    await expect(tapCount(screen)).toHaveText('taps: 1');
   },
 );
 

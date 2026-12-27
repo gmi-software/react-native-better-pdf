@@ -16,6 +16,10 @@ export interface PageJump {
   pixelsMs: number | null;
 }
 
+/**
+ * Logged as one JSON line. The iOS unified log cuts a line at about 1 KB:
+ * what tests/bench/ios-sim.e2e.ts reads comes before the long fields.
+ */
 export interface BenchResult {
   library: Library;
   fixture: FixtureName;
@@ -23,8 +27,11 @@ export interface BenchResult {
   /** Zoom of the scroll window. */
   zoom: number;
   pageCount: number;
+  error: string | null;
   /** Mount → load event. */
   timeToLoadMs: number;
+  /** Viewer → JS callbacks received during the scroll window (page changes). */
+  jsCallbacksDuringScroll: number;
   jumps: PageJump[];
   js: {
     idle: JsFrameStats;
@@ -32,14 +39,11 @@ export interface BenchResult {
     zoom: JsFrameStats;
     scroll: JsFrameStats;
   };
-  /** Viewer → JS callbacks received during the scroll window (page changes). */
-  jsCallbacksDuringScroll: number;
   nativeStats: PdfViewStats | null;
   /** Read as the scroll window starts, to tell the window's counts from the jumps'. */
   nativeStatsAtScrollStart: PdfViewStats | null;
   /** Read as the scroll window ends; `nativeStats` may be read later, once pages settle. */
   nativeStatsAtScrollEnd: PdfViewStats | null;
-  error: string | null;
 }
 
 export interface ScenarioHooks {
@@ -150,13 +154,13 @@ export async function runScenario(
     platform,
     zoom,
     pageCount,
+    error: null,
     timeToLoadMs,
+    jsCallbacksDuringScroll,
     jumps,
     js: { idle, jumps: jumpStats, zoom: zoomFrames, scroll },
-    jsCallbacksDuringScroll,
     nativeStats: hooks.viewer()?.getStats() ?? null,
     nativeStatsAtScrollStart,
     nativeStatsAtScrollEnd,
-    error: null,
   };
 }
