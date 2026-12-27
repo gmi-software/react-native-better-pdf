@@ -14,6 +14,7 @@ import {
   fling,
   hold,
   lastEvent,
+  launchWithLink,
   LOAD_TIMEOUT,
   openEntry,
   openTab,
@@ -263,6 +264,71 @@ test('page overlays sit on their page and follow it through scrolls, zoom and la
   await setLayout(screen, 'Pairs');
   await tapOverlay(screen, 'pin', 'pin');
   await tapOverlay(screen, 'sign', 'sign here');
+});
+
+/** All 24 plain views of the overlay-reuse screen, each on screen. */
+async function expectCells(screen: Screen) {
+  await expect(screen.getByText(/^Cell \d+$/, { visible: true })).toHaveCount(
+    24,
+  );
+  for (let cell = 1; cell <= 24; cell++) {
+    await expect(screen.getByText(`Cell ${cell}`)).toBeInViewport();
+  }
+}
+
+test('plain views rendered in place of page overlays all show', async ({
+  app,
+  device,
+  screen,
+}) => {
+  // iOS recycles a removed view at once: a plain view made from an overlay
+  // that kept its transform, or stayed hidden, would be missing (#136). The
+  // bundled sample has four overlays on page 1 and four on page 2.
+  const overlay = (id: string) => screen.getByText(`Overlay ${id}`);
+  const status = (text: string) => screen.getByText(text);
+  const expectFirstPageOverlays = async () => {
+    for (const id of ['1.1', '1.2', '1.3', '1.4']) {
+      await expect(overlay(id)).toBeInViewport();
+    }
+  };
+  await launchWithLink({ app, device }, 'overlay-reuse');
+  await expect(status('overlays 1 / 3')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expectFirstPageOverlays();
+  // A full-screen modal takes the viewer out of its window; its overlays are
+  // back on their pages afterwards.
+  await button(screen, 'Cover').tap();
+  await button(screen, 'Uncover').tap();
+  await expect(button(screen, 'Uncover')).toHaveCount(0);
+  await expectFirstPageOverlays();
+  // Reordered overlays leave the layer and return to it in one mount.
+  await button(screen, 'Reverse').tap();
+  await hold(1_000);
+  await expectFirstPageOverlays();
+  // Without a source the document goes, and its overlays with it.
+  await button(screen, 'Source').tap();
+  await expect(overlay('1.1')).not.toBeInViewport();
+  await expect(overlay('1.4')).not.toBeInViewport();
+  await button(screen, 'Source').tap();
+  await expectFirstPageOverlays();
+  // The overlays go, the viewer stays.
+  await button(screen, 'Swap').tap();
+  await expect(status('cells-in-viewer 1 / 3')).toBeVisible();
+  await expectCells(screen);
+  // The viewer goes with its overlays.
+  await button(screen, 'Overlays').tap();
+  await expectFirstPageOverlays();
+  await button(screen, 'Close').tap();
+  await expect(status('cells-only 1 / 3')).toBeVisible();
+  await expectCells(screen);
+  // The other pages' overlays placed, the first page's hidden.
+  await button(screen, 'Overlays').tap();
+  await expectFirstPageOverlays();
+  await button(screen, 'Last').tap();
+  await expect(status('overlays 3 / 3')).toBeVisible();
+  await expect(overlay('1.1')).not.toBeInViewport();
+  await button(screen, 'Swap').tap();
+  await expect(status('cells-in-viewer 3 / 3')).toBeVisible();
+  await expectCells(screen);
 });
 
 test('scrollEnabled={false}: drags do nothing, code and taps still work', async ({
