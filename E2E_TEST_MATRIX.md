@@ -92,9 +92,10 @@ Each error test returns to the list: the app stays responsive.
 | Links to a point inside a page (`/XYZ`, `/FitH`, a named `/XYZ null`, `/Fit`) | ✅ (PDFKit honours `/XYZ` with both coordinates only; page 3 for the rest) | ✅ (exact `y`) |
 | A pager parent: a drag the document can't scroll turns the parent's page (vertical, horizontal to its end, paged) | ✅ | ✅ |
 | A drag after a held press scrolls (selection on and off) and still turns a pager | — | ✅ (adb `motionevent`, checked with the finger down) |
-| A double tap is a zoom, not two page taps | ✅ | — |
+| A double tap is a zoom, not two page taps (counted) | ✅ | ✅ |
 | Text selection: long press, Copy menu, handle drag, tap clears, `enableTextSelection={false}` (vertical and paged) | ✅ | ✅ |
 | Page overlays: placed in page points, follow scroll, jumps, resize, zoom (and grow), paged, RTL, pairs | ✅ | ✅ |
+| Plain views rendered in place of overlays show (#136); overlays after a full-screen modal, reordered, and gone with the source | ✅ | ✅ |
 | `scrollEnabled={false}`: no drag scrolling or panning; code and taps work; inside a `ScrollView` the parent scrolls | ✅ | ✅ |
 | Search: matches, next / previous, wrap, case, none; custom highlight colours; 1,000 pages cleared and retyped | ✅ | ✅ |
 | Outline: nesting, scripts, each destination kind, no destination, compressed streams, no outline | ✅ (catalog `/Dests` —) | ✅ |
@@ -105,6 +106,16 @@ Each error test returns to the list: the app stays responsive.
 | Screen readers: page nodes with text and a localised label (Android); PDFKit's text (iOS) | ✅ | ✅ |
 | Forms by touch: text (on return), checkbox, radio, choice (picker / list), a field under the keyboard | ✅ | ✅ |
 | Forms from code, rejected exports, filling off, export and reopen; a downloaded form never writes the cache; base64 form export | ✅ | ✅ |
+
+## Auto-scroll (`pdf/auto-scroll`)
+
+| Scenario | iOS | Android |
+| --- | --- | --- |
+| Speed measured with `getViewport` at 1×, at 2×, and at 2× without `autoScrollScalesWithZoom`; paused: none | ✅ | ✅ |
+| Goes on after `goToPage`, after a swipe back from the end, after the background and a full-screen modal | ✅ | ✅ |
+| To the end: vertical, horizontal, right to left, with `contentInset`; nothing in a paged layout | ✅ (a continuous layout stays left to right) | ✅ |
+| Waits while text is selected, a form field is edited, or no part of the viewer shows in a parent scroll view | ✅ | ✅ |
+| A page tap during it is placed where the finger was | ✅ | ✅ |
 
 ## Documents, cache, printing, lifecycle
 
@@ -119,6 +130,7 @@ Each error test returns to the list: the app stays responsive.
 | Print dialog previews and cancels (plain, RC4, AES protected) | ✅ | ✅ |
 | Save as PDF submits under the source's name | — (no printer) | ✅ |
 | Leaving while iOS prepares the print copy opens no dialog | ✅ | — |
+| An entry opened by a link stays closed after leaving its tab (the example app) | ✅ | ✅ |
 | Documents opened in a row, 10 mounts, swaps (`start, load, p5 s1` each time), backgrounding, rotation | ✅ | ✅ |
 
 ## Android API levels
@@ -164,9 +176,10 @@ an old image.
   goToPage(last) on page-boxes…`; the `renderPage` test there taps twice
   to get on with its own checks.
 - **iOS stress: closing documents while their work runs** timed out
-  reading the screen on c95da70 (likely #78). On 640321c it passed, but
-  stopping that test's 8-minute video timed out afterwards, so
-  `bun run e2e:stress` exits with code 3 on iOS although all 3 tests pass.
+  reading the screen on c95da70 (likely #78). It has passed since, but
+  stopping that test's 7-minute video times out afterwards, so the run
+  exits with code 3 on iOS although the tests pass. With `--video off` it
+  exits 0.
 
 ## Known limitations of the automation
 
@@ -199,20 +212,24 @@ an old image.
 
 ## Validation
 
-Local runs, 2026-12-12/13, on `main` at 640321c plus this suite: Release
+Local runs, 2026-12-27, on `main` at 861d49b plus this suite: Release
 builds, iPhone 17 Pro simulator on iOS 26.5 (Xcode 27.2), Pixel 7 arm64
-emulators, on one Mac. "Passed" counts the expected failures (⚠️), which
-e2e reports as failed as expected; all four still fail as expected.
+emulators, on one Mac that ran both platforms (and other work) at the same
+time. "Passed" counts the expected failures (⚠️), which e2e reports as
+failed as expected.
 
 | Run | iOS | Android |
 | --- | --- | --- |
-| Default suite, 3 full passes | 103/103, 102/103, 102/103 (4 agent tests skipped: no key). The two failures are the rotation test on a simulator that had stopped rotating; after a simulator restart it passed 6/6, and it now fails with "the viewer never turned landscape" if that happens again | API 35: 106/107, 107/107, 107/107. The failure: the adb double tap arrived as two single taps once (`zoom › onScaleChange…`) |
-| Default suite after the fixes (print "Close" tapped until the sheet is gone; "Mark" after the viewport settles) | 103/103 | 107/107 |
-| Legacy renderer (`bun run e2e:android-legacy`) | — | API 34, SDK extension 7: 11/11 (4 legacy tests; links, link kinds, link destinations, capabilities, `content://`) |
-| Stress (`e2e:stress`) | 3/3. The run exits with code 3 all the same: after the 470 s close-during-work test, stopping its video timed out (`CLEANUP_TIMEOUT`) | API 35: 3/3 |
+| Default suite, one full pass (4 agent tests skipped: no key) | 115/115 in CI mode (`CI=1`, `--shard 1/2` and `2/2` on two simulators, no video), 14 and 11 minutes, no retry used. The changed tests had been repeated 3 times before: 20/21; a tap on "Back" did nothing once, cause not established, and not again in 24 runs of the two offline tests that open and close stored copies | API 35: 117/119. "Save as PDF": a tap on the file picker's SAVE did nothing, cause not established. Overlay reuse: a second local run closed the shared device session. Both passed 5/5 afterwards |
+| Legacy renderer (`bun run e2e:android-legacy`) | — | API 34, SDK extension 7: 11/11 |
 | Probes (`e2e:probe`) | 4/4 | API 35: 4/4 |
-| Benchmark driver (`benchmarks/run-ios-sim.sh <udid> small`) | table written for both libraries | — |
-| CI workflow | `actionlint` clean (it also shellchecks every `run:` block); the build script and the suite commands run locally; **not run on GitHub** (needs a push) | same |
+| Stress (`e2e:stress`) | 2/3: the simulator did not confirm typed text once in the close-during-work test; that test alone passed on a rerun with `--video off` | API 35: 3/3 |
+| Benchmark driver (`benchmarks/run-ios-sim.sh <udid> small`) | table written for both libraries; a run whose download fails now fails with the app's error and writes no result | — |
+
+On GitHub (run 49105957051, 4dfc8d8, 2026-12-13), Android passed: 106
+passed, 1 passed on retry, legacy 11/11, 52 minutes. The iOS job was
+cancelled at its 120-minute limit: stopping each test's video hung for a
+minute. iOS now records no video in CI and runs in two shards.
 
 Not run: Android pinch (manual), the agent tests (no `AI_GATEWAY_API_KEY`),
-CI on hosted runners, API 36 and 37 in this round.
+API 36 and 37 in this round.

@@ -24,6 +24,7 @@ example/
     │   ├── inset.e2e.ts           contentInset
     │   ├── zoom.e2e.ts            zoomTo, onScaleChange, double tap, pinch, zoom tiles
     │   ├── interaction.e2e.ts     links, page taps, text selection, overlays, scrollEnabled
+    │   ├── auto-scroll.e2e.ts     autoScrollSpeed: speed, layouts, what it waits for
     │   ├── features.e2e.ts        search, outline, page images and sizes, annotations, dark, screen readers
     │   ├── forms.e2e.ts           AcroForm by touch and from code, export
     │   ├── document.e2e.ts        PdfDocument (no view)
@@ -66,7 +67,8 @@ example/
   viewer's callbacks, by testID: `page-label` (`onLoad` page count and
   `onPageChange`), `viewport-status` (`onViewportChange`: page, offset,
   scale, end), `last-event` (`onLoad` file, link presses, page taps, scale
-  and selection events, method results), `error-code` (`onError`),
+  and selection events, method results), `tap-count` (page taps, also those
+  a later event replaced on that line), `error-code` (`onError`),
   `load-count` and `event-order`.
 - **Rendering is checked in pixels**, without stored baselines:
   `expectDrawn` screenshots the screen, crops to the viewer, and requires
@@ -164,7 +166,7 @@ bun run e2e:ios --last-failed                  # what failed last time
 bun run e2e:android-legacy                     # API 34 emulator: tags legacy-renderer and any-renderer
 bun run e2e:stress --target ios                # stress (slow: extreme.pdf is 414 MB)
 bun run e2e:probe --target android             # timing and memory probes: .e2e/probes/*.json
-bun run e2e:no-cache --tag agent               # agent tests without replaying recordings
+bun run e2e:no-cache --tag agent               # agent tests live: recordings neither replayed nor written
 CI=1 bun run e2e:android                       # CI defaults: 1 retry, strict read-only agent cache
 bun run e2e:ios --video on                     # keep a video of every test
 ```
@@ -206,7 +208,7 @@ Every run writes to `example/.e2e/` (gitignored):
 | `report.json`, `junit.xml` | Machine-readable results |
 | `results/<test>/trace.md` | For a failed test: each step with its duration and screen changes, the screen tree at the failure, the error |
 | `results/<test>/attempt-N/screenshots/` | The failure screenshot and every `expectDrawn` screenshot |
-| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`) |
+| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`; not on iOS in CI, where recording hangs) |
 | `logs/fixture-server.log` | Every request the app made to the fixture server |
 
 - Read `trace.md` first: its screen tree shows exactly what the locator saw.
@@ -246,14 +248,14 @@ touch the library, the example, the fixtures or the lockfile, and on demand
 
 | Job | Runner | Device | Build |
 | --- | --- | --- | --- |
-| iOS | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch |
+| iOS, two shards | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch |
 | Android | `ubuntu-24.04` + KVM | API 35 `google_apis` x86_64 emulator (`reactivecircus/android-emulator-runner`) for the default suite, then API 34 for `e2e:android-legacy` | Release APK, `x86_64`, built once |
 
 - Each job builds the app once and installs it through the suite.
 - Reports (`report.html`, `report.json`, `junit.xml`, `summary.md`) and the
-  failed tests' traces, screenshots and videos are uploaded as the `e2e-ios`
-  and `e2e-android` artifacts, also when the run fails. `summary.md` is
-  copied to the job summary.
+  failed tests' traces, screenshots and (Android) videos are uploaded as the
+  `e2e-ios-1`, `e2e-ios-2` and `e2e-android` artifacts, also when the run
+  fails. `summary.md` is copied to the job summary.
 - CI mode: one worker, one retry (a test that passes on retry is reported
   as flaky), the agent cache read-only and strict: a recording that no
   longer replays fails with `REPLAY_STALE` instead of calling the model.
@@ -282,6 +284,8 @@ on a model: `expectDrawn` decides that from pixels.
   Record with `AI_GATEWAY_API_KEY=… bunx e2e run --tag agent`.
 - CI reads it strictly (`cache` in e2e.config.ts): a stale recording fails
   as `REPLAY_STALE` rather than silently paying for a live run. Re-record
-  with `bun run e2e:no-cache --tag agent` and commit the result.
+  with the command above, `CI` unset, and commit the result.
+  `bun run e2e:no-cache --tag agent` neither replays nor records: it checks
+  the tests against the live model.
 - No recording has been made yet: the agent tests have not run with a key.
 - The rest of the suite (all deterministic tests) never needs a key.

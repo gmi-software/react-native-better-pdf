@@ -1,9 +1,9 @@
 # E2E migration: Maestro to e2e.com
 
-Every Maestro flow of `example/e2e/` (71 YAML files and 3 scripts: 45
+Every Maestro flow of `example/e2e/` (76 YAML files and 3 scripts: 49
 regression flows, 4 of them outside `run.sh`'s default list, 3 stress
 flows, 4 probes, 5 legacy-renderer flows, the adb double-tap and held-drag
-scripts with their 5 and 6 subflows, the 3 shared subflows and `run.sh`)
+scripts with their 5 and 6 subflows, the 4 shared subflows and `run.sh`)
 and the Maestro driver of the iOS simulator benchmark
 (`benchmarks/ios-sim-bench.yaml`) now has an e2e.com counterpart in `example/tests/`. Maestro is gone from
 the repository: no flow, script, CI step or document needs it.
@@ -13,7 +13,7 @@ the repository: no flow, script, CI step or document needs it.
 | | Maestro (removed) | e2e.com |
 | --- | --- | --- |
 | Build | Debug + Metro + dev-client UI to dismiss | Release, no Metro |
-| CI | None | `.github/workflows/e2e.yml` (iOS, Android 15, Android 14 legacy); not yet run on GitHub |
+| CI | None | `.github/workflows/e2e.yml` (iOS, Android 15, Android 14 legacy) |
 | Targeting | Text and screen percentages, tuned to one text size | testIDs, roles, and page points from the fixture's PDF geometry |
 | Rendering | Screenshots for a human | Pixel check (`expectDrawn`) |
 | Android double tap | A separate adb script around 5 subflows | `doubleTapAt` in support/host.ts, same test on both platforms |
@@ -60,6 +60,10 @@ test checks beyond the flow.
 | `viewer-links` | pdf/interaction › links…, link kinds…, links to a point inside a page land there (link-destinations), a double tap on the page is a zoom (iOS) | taps from the fixtures' PDF rectangles; per-platform landing points as in the flow |
 | `viewer-text-selection` | pdf/interaction › text selection… | with selection off, the flow required the line to stay `selection #5: ""`; the test requires no new selection and no edit menu, and accepts a page tap there (PDFKit reports one in some runs) |
 | `viewer-overlays` | pdf/interaction › page overlays… | + the overlay's position in page points, its growth when zoomed |
+| `viewer-overlay-reuse` + `_assert-overlay-reuse-cells` | pdf/interaction › plain views rendered in place of page overlays all show | also the overlays after a modal, reordered, and without a source |
+| `viewer-auto-scroll` | pdf/auto-scroll › …moves at the asked speed…, …goes on after goToPage | speeds measured with the screen left alone, as reading it blocks iOS's main thread |
+| `viewer-auto-scroll-layouts` | pdf/auto-scroll › …stops at the end…, …reaches the end of a horizontal…, …does nothing in a paged layout | |
+| `viewer-auto-scroll-pauses` | pdf/auto-scroll › …waits while text is selected, …a form field is edited, …no part of the viewer shows…, …goes on after the background…, a page tap during auto-scroll… | the form field tapped at its PDF rectangle |
 | `viewer-scroll-enabled` | pdf/interaction › scrollEnabled={false} (2 tests) | |
 | `viewer-search` | pdf/features › search… (2 tests) | |
 | `viewer-outline` | pdf/features › the outline… | catalog `/Dests` Android-only, as before |
@@ -94,7 +98,8 @@ test checks beyond the flow.
 Only what the tests needed, none of it library code:
 
 - testIDs on the list rows (`entry-<id>`), the page label, the event line,
-  the viewer, error code and message, and the Stats text.
+  the viewer, error code and message, and the Stats text; a page-tap counter
+  (`tap-count`).
 - `accessibilityRole="button"` on the shared `Button`, so buttons are found
   by role and exact title.
 - `betterpdfexample://open?entry=<id>` to open an entry directly; on iOS
