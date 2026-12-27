@@ -107,7 +107,9 @@ export function BenchmarkScreen({ autoRun }: { autoRun: BenchRequest | null }) {
         platform: Platform.OS,
         zoom: request.zoom ?? 1,
         pageCount: 0,
+        error: String(error),
         timeToLoadMs: -1,
+        jsCallbacksDuringScroll: 0,
         jumps: [],
         js: {
           idle: emptyFrames,
@@ -115,11 +117,9 @@ export function BenchmarkScreen({ autoRun }: { autoRun: BenchRequest | null }) {
           zoom: emptyFrames,
           scroll: emptyFrames,
         },
-        jsCallbacksDuringScroll: 0,
         nativeStats: null,
         nativeStatsAtScrollStart: null,
         nativeStatsAtScrollEnd: null,
-        error: String(error),
       };
     }
     benchLog(

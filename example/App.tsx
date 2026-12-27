@@ -87,6 +87,16 @@ function parseReopenLink(
   return { count, source, key: Date.now() };
 }
 
+/**
+ * `betterpdfexample://open?entry=<id>` opens an entry of the Viewer tab's
+ * list (DOCUMENTS in documents.ts); the e2e suite starts its tests with it.
+ */
+function parseOpenLink(url: string | null): string | null {
+  const match =
+    url == null ? null : /^[a-z]+:\/\/open\?entry=([\w-]+)$/.exec(url);
+  return match?.[1] ?? null;
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('viewer');
   const [autoRun, setAutoRun] = useState<BenchRequest | null>(null);
@@ -100,6 +110,7 @@ export default function App() {
   const [overlayReuse, setOverlayReuse] = useState(false);
   const [autoScroll, setAutoScroll] =
     useState<ReturnType<typeof parseAutoScrollLink>>(null);
+  const [openRequest, setOpenRequest] = useState<string | null>(null);
 
   useEffect(() => {
     const handle = (url: string | null) => {
@@ -113,6 +124,14 @@ export default function App() {
       if (isPager || isOverlayReuse || autoScrollRequest != null) {
         setReopen(null);
         setShowcase(null);
+        return;
+      }
+      const entry = parseOpenLink(url);
+      if (entry != null) {
+        setShowcase(null);
+        setReopen(null);
+        setTab('viewer');
+        setOpenRequest(entry);
         return;
       }
       const reopenRequest = parseReopenLink(url);
@@ -229,7 +248,12 @@ export default function App() {
             onPress={() => setTab('benchmark')}
           />
         </View>
-        {tab === 'viewer' && <ViewerScreen />}
+        {tab === 'viewer' && (
+          <ViewerScreen
+            openRequest={openRequest}
+            onOpenRequestHandled={() => setOpenRequest(null)}
+          />
+        )}
         {tab === 'embedded' && <EmbeddedScreen />}
         {tab === 'offline' && <OfflineScreen />}
         {tab === 'documents' && <DocumentsScreen />}

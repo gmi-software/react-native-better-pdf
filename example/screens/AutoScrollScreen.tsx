@@ -238,6 +238,7 @@ export function AutoScrollScreen({
         {source != null && frameHeight > 0 && (
           <PdfView
             ref={ref}
+            testID="pdf-view"
             source={source}
             initialScale={zoom}
             pageSpacing={PAGE_SPACING}

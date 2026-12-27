@@ -531,7 +531,7 @@ function outlineEntry(writer, pageRefs, items) {
 /**
  * Every destination form found in real documents. The expected flattened
  * result is asserted by the Android unit tests (PdfOutlineReaderTest) and
- * the viewer-outline e2e flow.
+ * the outline e2e test (example/tests/pdf/features.e2e.ts).
  */
 const OUTLINE_ITEMS = [
   {
@@ -899,7 +899,8 @@ const FIXTURES = {
   // upper-right = a JavaScript action (a page tap), lower-right = plain.
   'links-all': () => linksAllDocument(),
   // Every destination form with a position (ISO 32000-1 §12.3.2.2), to the
-  // middle of a page; see PdfLinkReaderTest and e2e viewer-links.
+  // middle of a page; see PdfLinkReaderTest and
+  // example/tests/pdf/interaction.e2e.ts.
   'link-destinations': () => linkDestinationsDocument(),
   // The same through PdfRenderer on Android (the parser does not decrypt);
   // password "secret".

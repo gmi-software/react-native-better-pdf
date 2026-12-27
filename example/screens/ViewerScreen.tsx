@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -90,7 +90,15 @@ function toLoading(current: LoadState): LoadState {
   return current;
 }
 
-export function ViewerScreen() {
+export function ViewerScreen({
+  openRequest,
+  onOpenRequestHandled,
+}: {
+  /** Opens the entry of DOCUMENTS with this id (the `open?entry=<id>` link). */
+  openRequest?: string | null;
+  /** The request was taken: clear it, or the next mount opens it again. */
+  onOpenRequestHandled?: () => void;
+} = {}) {
   const ref = useRef<PdfViewRef>(null);
   const [entry, setEntry] = useState<DocumentEntry | null>(null);
   const [state, setState] = useState<LoadState>({ kind: 'idle' });
@@ -103,6 +111,8 @@ export function ViewerScreen() {
   const [stats, setStats] = useState<PdfViewStats | null>(null);
   /** Last link press / page tap, shown under the toolbar. */
   const [lastEvent, setLastEvent] = useState('');
+  /** onPageTap events since the entry was opened: `lastEvent` keeps only the latest event. */
+  const [tapCount, setTapCount] = useState(0);
   const [showIndicators, setShowIndicators] = useState(true);
   const [layoutIndex, setLayoutIndex] = useState(0);
   const layout = LAYOUTS[layoutIndex] ?? LAYOUTS[0];
@@ -161,6 +171,7 @@ export function ViewerScreen() {
       setPage(0);
       setStats(null);
       setLastEvent('');
+      setTapCount(0);
       setProgress(null);
       setOutline(null);
       setSearch(null);
@@ -188,6 +199,15 @@ export function ViewerScreen() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (openRequest == null) return;
+    const requested = DOCUMENTS.find((item) => item.id === openRequest);
+    // An external event (a link or launch argument), as a tap on the list is.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (requested != null) void open(requested);
+    onOpenRequestHandled?.();
+  }, [open, openRequest, onOpenRequestHandled]);
 
   const swap = async (target: DocumentEntry) => {
     isAlternate.current = !isAlternate.current;
@@ -221,7 +241,11 @@ export function ViewerScreen() {
           const saved = savedViewports.get(document.id);
           return (
             <View key={document.id} style={styles.rowWithAction}>
-              <Pressable style={styles.rowMain} onPress={() => open(document)}>
+              <Pressable
+                testID={`entry-${document.id}`}
+                style={styles.rowMain}
+                onPress={() => open(document)}
+              >
                 <Text style={styles.rowTitle}>{document.title}</Text>
                 <Text style={styles.rowSubtitle}>{document.subtitle}</Text>
               </Pressable>
@@ -284,7 +308,7 @@ export function ViewerScreen() {
     <View style={styles.fill}>
       <View style={styles.toolbar}>
         <Button title="‹ Back" onPress={() => setEntry(null)} />
-        <Text style={styles.pageLabel}>
+        <Text testID="page-label" style={styles.pageLabel}>
           {pageCount > 0 ? `${page + 1} / ${pageCount}` : entry.title}
         </Text>
         <Button
@@ -548,8 +572,11 @@ export function ViewerScreen() {
 
       {/* Always rendered: a row appearing mid-gesture would resize the viewer. */}
       <View style={styles.eventRow}>
-        <Text style={styles.lastEvent} numberOfLines={1}>
+        <Text testID="last-event" style={styles.lastEvent} numberOfLines={1}>
           {lastEvent === '' ? ' ' : lastEvent}
+        </Text>
+        <Text testID="tap-count" style={styles.viewport}>
+          {`taps: ${tapCount}`}
         </Text>
         <Text testID="viewport-status" style={styles.viewport}>
           {formatViewport(viewport)}
@@ -560,6 +587,7 @@ export function ViewerScreen() {
         {source != null && (
           <PdfView
             ref={ref}
+            testID="pdf-view"
             style={[styles.pdf, isCollapsed && styles.collapsed]}
             source={source}
             password={password}
@@ -638,11 +666,12 @@ export function ViewerScreen() {
                 `selection #${selectionEvents.current}: "${event.text.replace(/\s+/g, ' ').trim()}"`,
               );
             }}
-            onPageTap={(event) =>
+            onPageTap={(event) => {
+              setTapCount((count) => count + 1);
               setLastEvent(
                 `tap: page ${event.page + 1} at ${Math.round(event.x)}, ${Math.round(event.y)} pt`,
-              )
-            }
+              );
+            }}
             onError={(pdfError) => {
               if (pdfError.page != null) {
                 setLastEvent(
@@ -707,16 +736,22 @@ export function ViewerScreen() {
           <View style={styles.overlay}>
             <View style={styles.errorCard}>
               {typeof error === 'string' ? (
-                <Text style={styles.errorText}>{error}</Text>
+                <Text testID="error-message" style={styles.errorText}>
+                  {error}
+                </Text>
               ) : (
                 <>
-                  <Text style={styles.errorCode}>{error.code}</Text>
+                  <Text testID="error-code" style={styles.errorCode}>
+                    {error.code}
+                  </Text>
                   {Array.isArray(source) && error.sourceIndex != null && (
                     <Text style={styles.errorText}>
                       {`source ${error.sourceIndex + 1} of ${source.length}`}
                     </Text>
                   )}
-                  <Text style={styles.errorText}>{error.message}</Text>
+                  <Text testID="error-message" style={styles.errorText}>
+                    {error.message}
+                  </Text>
                   {error.nativeDescription != null && (
                     <Text style={styles.errorNative}>
                       {error.nativeDescription}
@@ -776,7 +811,9 @@ export function ViewerScreen() {
         )}
         {stats != null && (
           <Pressable style={styles.stats} onPress={() => setStats(null)}>
-            <Text style={styles.statsText}>{formatStats(stats)}</Text>
+            <Text testID="stats" style={styles.statsText}>
+              {formatStats(stats)}
+            </Text>
           </Pressable>
         )}
       </View>

@@ -1,8 +1,0 @@
-appId: software.gmi.betterpdf.example
----
-- runFlow: ../_start.yaml
-- tapOn: "Viewer"
-- runFlow: { file: ../_open-list-entry.yaml, env: { ENTRY: "medium.*" } }
-- extendedWaitUntil: { visible: "1 / 100", timeout: 60000 }
-- tapOn: { point: "85%, 55%" }
-- extendedWaitUntil: { visible: "tap: page 1 at 50[0-9], .*", timeout: 5000 }

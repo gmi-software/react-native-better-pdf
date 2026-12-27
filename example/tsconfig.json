@@ -4,5 +4,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx"],
+  // The e2e suite runs on Node, not in the app: tests/tsconfig.json.
+  "exclude": ["node_modules", "tests", "e2e.config.ts"]
 }
