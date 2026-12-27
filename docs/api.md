@@ -28,8 +28,8 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `pageSpacing` | `number` | `8` | dp / pt; negative, `NaN` and infinite values are the default |
 | `enableDoubleTapZoom` | `boolean` | `true` | double tap toggles zoom; `false` also delivers `onPageTap` without the ~300 ms double-tap wait |
 | `scrollEnabled` | `boolean` | `true` | `false`: drags go to parent views (a surrounding `ScrollView` scrolls); zoom, taps and `goToPage` still work |
-| `autoScrollSpeed` | `number` | `0` | (1.4+) scrolls by itself towards the end of the document, in dp / pt per second at zoom 1; `0` is off, as are negative, `NaN` and infinite values. Continuous layouts only; see [Auto-scroll](guides/navigation.md#auto-scroll) |
-| `autoScrollScalesWithZoom` | `boolean` | `true` | (1.4+) `false`: `autoScrollSpeed` is the speed on screen at every zoom, instead of growing with it |
+| `autoScrollSpeed` | `number` | `0` | (1.3.2+) scrolls by itself towards the end of the document, in dp / pt per second at zoom 1; `0` is off, as are negative, `NaN` and infinite values. Continuous layouts only; see [Auto-scroll](guides/navigation.md#auto-scroll) |
+| `autoScrollScalesWithZoom` | `boolean` | `true` | (1.3.2+) `false`: `autoScrollSpeed` is the speed on screen at every zoom, instead of growing with it |
 | `pageAccessibilityLabel` | `string` | `'Page {page} of {pageCount}'` | how screen readers name a page; localise it |
 | `showsVerticalScrollIndicator` | `boolean` | `true` | platform scroll bar while scrolling |
 | `showsHorizontalScrollIndicator` | `boolean` | `true` | shown only while zoomed wider than the view |
@@ -46,7 +46,7 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `children` | `PdfPageOverlay` elements | | React views placed on pages, moving with them; see [Page overlays](guides/page-overlays.md) |
 | `searchHighlightColor` | `ColorValue` | `'rgba(255, 214, 0, 0.4)'` | background of search matches; use a translucent colour |
 | `searchCurrentHighlightColor` | `ColorValue` | `'rgba(255, 140, 0, 0.6)'` | background of the current match |
-| `onLoadStart` | `() => void` | | (1.4+) a load starts: on mount, when `source` changes to another document or `password` changes, and on `reload()`; then `onLoadProgress` (remote only), then `onLoad` or `onError`. Not sent for a `source` that is the same document (only cache options, or the `uri` / `headers` under an unchanged `cacheKey`, differ) unless the last load failed, nor for an `invalid-source` found before loading (a malformed `source` or an empty list); see [Loading state](guides/sources-and-loading.md#loading-state) |
+| `onLoadStart` | `() => void` | | (1.3.2+) a load starts: on mount, when `source` changes to another document or `password` changes, and on `reload()`; then `onLoadProgress` (remote only), then `onLoad` or `onError`. Not sent for a `source` that is the same document (only cache options, or the `uri` / `headers` under an unchanged `cacheKey`, differ) unless the last load failed, nor for an `invalid-source` found before loading (a malformed `source` or an empty list); see [Loading state](guides/sources-and-loading.md#loading-state) |
 | `onLoad` | `({ pageCount, firstPageWidth, firstPageHeight, filePath?, isStale, sources }) => void` | | first page's size in PDF points, as displayed (crop box, rotation applied); `filePath`: the local file being displayed (downloaded copy, local file or extracted asset; not for `{ base64 }`, `content://` or several sources); `isStale`: an outdated stored copy shown because the server could not be reached (see [Offline reading and caching](guides/offline-and-caching.md)); `sources`: each source's `{ pageCount, firstPage, filePath?, isStale }` |
 | `onLoadProgress` | `({ loadedBytes, totalBytes? }) => void` | | remote downloads (not when a stored copy is used) and, on Android, `content://` documents that are copied (see [Sources and loading](guides/sources-and-loading.md#content-uris-on-android)); at most every 100 ms plus once on completion |
 | `onPageChange` | `({ page, pageCount }) => void` | | zero-based; once for the first page shown, after `onLoad` (also after a `source` change), then on every change. On iOS a view that has no width at load can report page 0 first, then `initialPage` once laid out |
@@ -75,7 +75,7 @@ each page. The viewer adds no safe-area insets on either platform, like
 | `goToPage(page, options?)` | Scroll to a zero-based page (clamped to the document), animated unless `{ animated: false }`. Ignored before `onLoad`: the first page is `initialPage` |
 | `zoomTo(scale, options?)` | Zoom relative to the fitted page, clamped to `minScale` / `maxScale`. Ignored before `onLoad`: the first zoom is `initialScale` |
 | `goToViewport(viewport)` | Jump to a position from `onViewportChange`. Ignored before `onLoad`: the first position is `initialViewport` |
-| `getViewport()` | (1.4+) Where the viewport is now, also while it moves: a promise of `onViewportChange`'s event |
+| `getViewport()` | (1.3.2+) Where the viewport is now, also while it moves: a promise of `onViewportChange`'s event |
 | `getOutline()` | The table of contents |
 | `getPageSizes()` | Every page's size in PDF points |
 | `renderPage(page, options)` | A PNG or JPEG file of a page |
@@ -83,14 +83,14 @@ each page. The viewer adds no safe-area insets on either platform, like
 | `getFormFields()` / `setFormFieldValues(values)` / `exportDocument(options?)` | Read, fill in and save the form; reject with several sources |
 | `search(query)` / `searchNext()` / `searchPrevious()` / `clearSearch()` | Full-text search. `search` is ignored before `onLoad` |
 | `getStats()` | Render and cache statistics, for diagnostics |
-| `reload()` | (1.4+) Load the current `source` again, with its cache options, e.g. to retry after `onError` (see [Retrying a failed load](guides/sources-and-loading.md#retrying-a-failed-load)); sends `onLoadStart`, then `onLoad` or `onError`, and opens at `initialPage` / `initialScale` / `initialViewport`. Also after a successful load, and during one (which it replaces). Ignored without a source |
+| `reload()` | (1.3.2+) Load the current `source` again, with its cache options, e.g. to retry after `onError` (see [Retrying a failed load](guides/sources-and-loading.md#retrying-a-failed-load)); sends `onLoadStart`, then `onLoad` or `onError`, and opens at `initialPage` / `initialScale` / `initialViewport`. Also after a successful load, and during one (which it replaces). Ignored without a source |
 
 Before the native view is mounted, `goToPage`, `zoomTo`, `goToViewport`,
 `search`, `searchNext`, `searchPrevious`, `clearSearch` and `reload` are no-ops,
 `getStats()` returns `null`, and the promise methods reject with code
 `not-loaded`.
 
-In development builds (1.4+), `goToPage`, `zoomTo`, `goToViewport` and
+In development builds (1.3.2+), `goToPage`, `zoomTo`, `goToViewport` and
 `search` warn once per method and view when they are called before `onLoad`
 (also while a new `source` or `reload()` loads), e.g.
 `goToPage() was ignored: the document has not loaded yet. Use initialPage,
@@ -138,14 +138,14 @@ pdf.current?.reload();                         // load the same source again
 | --- | --- |
 | `PdfDocument` | `PdfDocument.open(source, options?)`: a document without a view — `pageCount`, `getMetadata()`, `getPageSizes()`, `getOutline()`, `renderPage()`, `close()` |
 | `PdfCache` | Stored downloads: `download()`, `getEntry()`, `remove()`, `getByteSize()`, `clear()` |
-| `PdfCapabilities` | `PdfCapabilities.get()` (1.4+): what this device supports, see [Device capabilities](#device-capabilities) |
+| `PdfCapabilities` | `PdfCapabilities.get()` (1.3.2+): what this device supports, see [Device capabilities](#device-capabilities) |
 | `PdfOpenError` | Rejection of `PdfDocument.open`, with the view's error `code` |
 | `PdfDownloadError` | Rejection of `PdfCache.download`, with a `code` and `httpStatus` |
 | `PdfMethodError` | Rejection of the ref's promise methods, `PdfDocument`'s reads and `PdfCache`'s other methods, with a `code` |
 
 ## Device capabilities
 
-`PdfCapabilities.get()` (1.4+) says which features this device supports,
+`PdfCapabilities.get()` (1.3.2+) says which features this device supports,
 before any `PdfView` mounts, so an app can leave out UI the device cannot
 back. It is synchronous and returns the same frozen
 `PdfDeviceCapabilities` object on every call: the answer cannot change
@@ -296,7 +296,7 @@ is the platform's text (on Android with the stack trace), for logging.
 | `PdfPageImage` | A rendered page: `{ uri, width, height }` |
 | `PdfFitPolicy` / `PdfSpreadMode` / `PdfColorScheme` | Layout options |
 | `PdfCacheEntry` / `PdfCacheMode` | Stored downloads |
-| `PdfDeviceCapabilities` | `PdfCapabilities.get()`'s result: `{ search, textSelection, formFilling, passwords }` (1.4+) |
+| `PdfDeviceCapabilities` | `PdfCapabilities.get()`'s result: `{ search, textSelection, formFilling, passwords }` (1.3.2+) |
 | `PdfDocumentMetadata` | Title, author, dates and the rest of the information dictionary |
 | `Pdf…Event` | Event payloads (`PdfLoadEvent`, `PdfPageTapEvent`, `PdfSearchChangeEvent`, …) |
 

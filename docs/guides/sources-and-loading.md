@@ -91,7 +91,7 @@ Both platforms follow redirects the same way:
 ### Cookies
 
 The download uses the cookie store of the app's `fetch`, on both
-platforms (Android since 1.4; before, it sent none):
+platforms (Android since 1.3.2; before, it sent none):
 
 - Cookies stored for a URL are sent with each request to it, so a session
   your app signed in to with `fetch` reaches the document. After a redirect,
@@ -110,9 +110,9 @@ The stored copy is identified by the URL and `headers` (or `cacheKey`),
 not by cookies. When another user can sign in on the same device, put the
 user in `cacheKey`, or at sign-out call `PdfCache.clear()` and wait for it
 before the next user signs in. Otherwise the next user may get the previous user's copy while it is fresh enough (by
-default, a copy is never asked about again) or offline. Since 1.4,
+default, a copy is never asked about again) or offline. Since 1.3.2,
 `clear()` also covers downloads still running: a later request never joins
-one, and none of them stores its result. Before 1.4, close the PDF screens
+one, and none of them stores its result. Before 1.3.2, close the PDF screens
 and abort `PdfCache.download` calls before `clear()`.
 
 ## `content://` URIs on Android
@@ -268,7 +268,7 @@ state.
 
 ## Loading state
 
-There is no built-in spinner. Show your own from `onLoadStart` (1.4+) until
+There is no built-in spinner. Show your own from `onLoadStart` (1.3.2+) until
 `onLoad`, or `onError` without `error.page`; for remote documents
 `onLoadProgress` reports the download. Native code sends the events of one
 load in this order:
@@ -333,7 +333,7 @@ See the [API reference](../api.md#errors) for the error codes.
 ### Retrying a failed load
 
 An equal `source` does not load again, so a Retry button calls
-`ref.reload()` (1.4+). It loads the current source again with its cache
+`ref.reload()` (1.3.2+). It loads the current source again with its cache
 options and opens the document at `initialPage`, `initialScale` or
 `initialViewport`; a load in progress is replaced. Like the first load, it
 sends `onLoadStart`, then `onLoad` or `onError` (see

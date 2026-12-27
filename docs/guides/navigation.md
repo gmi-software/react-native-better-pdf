@@ -46,7 +46,7 @@ const saved = storage.get(documentId); // a PdfViewport, or undefined
   fires with every new page. `firstVisiblePage` / `lastVisiblePage`
   give the pages on screen; `isAtEnd` is true while the end of the last
   page is on screen.
-- `ref.getViewport()` (1.4+) asks for the same event at any time, also while
+- `ref.getViewport()` (1.3.2+) asks for the same event at any time, also while
   the view moves, e.g. to save the position when the screen closes.
 - `ref.goToViewport(viewport)` jumps back to a position without animation,
   e.g. for "back to where I was" after following a table-of-contents entry.
@@ -58,7 +58,7 @@ const saved = storage.get(documentId); // a PdfViewport, or undefined
 ## Auto-scroll
 
 The document scrolls by itself, like a teleprompter: sheet music, lyrics, a
-script (1.4+).
+script (1.3.2+).
 
 ```tsx
 function Teleprompter({ source }: { source: PdfSource }) {
