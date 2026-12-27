@@ -107,13 +107,10 @@ export default function App() {
   const [reopen, setReopen] =
     useState<ReturnType<typeof parseReopenLink>>(null);
   const [pager, setPager] = useState(false);
-  const [openRequest, setOpenRequest] = useState<{
-    id: string;
-    key: number;
-  } | null>(null);
   const [overlayReuse, setOverlayReuse] = useState(false);
   const [autoScroll, setAutoScroll] =
     useState<ReturnType<typeof parseAutoScrollLink>>(null);
+  const [openRequest, setOpenRequest] = useState<string | null>(null);
 
   useEffect(() => {
     const handle = (url: string | null) => {
@@ -134,7 +131,7 @@ export default function App() {
         setShowcase(null);
         setReopen(null);
         setTab('viewer');
-        setOpenRequest({ id: entry, key: Date.now() });
+        setOpenRequest(entry);
         return;
       }
       const reopenRequest = parseReopenLink(url);
@@ -251,7 +248,12 @@ export default function App() {
             onPress={() => setTab('benchmark')}
           />
         </View>
-        {tab === 'viewer' && <ViewerScreen openRequest={openRequest} />}
+        {tab === 'viewer' && (
+          <ViewerScreen
+            openRequest={openRequest}
+            onOpenRequestHandled={() => setOpenRequest(null)}
+          />
+        )}
         {tab === 'embedded' && <EmbeddedScreen />}
         {tab === 'offline' && <OfflineScreen />}
         {tab === 'documents' && <DocumentsScreen />}

@@ -4,12 +4,14 @@
 import { afterEach, describe, expect, test } from '../support/fixtures';
 import { BUNDLE_ID, replaceText } from '../support/host';
 import {
+  backToList,
   button,
   expectEvent,
   expectDrawn,
   expectPage,
   LOAD_TIMEOUT,
   openEntry,
+  openTab,
   pageLabel,
   readViewport,
   viewerBox,
@@ -54,6 +56,22 @@ test('mounting and unmounting the viewer 10 times keeps it working', async ({
   // a check that earlier views released their memory.)
   await button(screen, 'Stats').tap();
   await expect(screen.getByTestId('stats')).toContainText('pages 3');
+});
+
+test('an entry opened by a link stays closed when its tab comes back', async ({
+  app,
+  device,
+  screen,
+}) => {
+  await openEntry({ app, device, screen }, 'bundled');
+  await expectPage(screen, 1, 3, LOAD_TIMEOUT);
+  await backToList(screen);
+  // Leaving the tab unmounts it.
+  await openTab(screen, 'Embedded');
+  await expect(screen.getByTestId('embedded-pdf')).toBeVisible();
+  await openTab(screen, 'Viewer');
+  await expect(screen.getByTestId('entry-bundled')).toBeVisible();
+  await expect(button(screen, '‹ Back')).toHaveCount(0);
 });
 
 test('swapping the source reloads once and keeps initialPage semantics', async ({

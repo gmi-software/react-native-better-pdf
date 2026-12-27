@@ -92,9 +92,12 @@ function toLoading(current: LoadState): LoadState {
 
 export function ViewerScreen({
   openRequest,
+  onOpenRequestHandled,
 }: {
-  /** Opens this entry of DOCUMENTS (the `open?entry=<id>` link); a new key reopens it. */
-  openRequest?: { id: string; key: number } | null;
+  /** Opens the entry of DOCUMENTS with this id (the `open?entry=<id>` link). */
+  openRequest?: string | null;
+  /** The request was taken: clear it, or the next mount opens it again. */
+  onOpenRequestHandled?: () => void;
 } = {}) {
   const ref = useRef<PdfViewRef>(null);
   const [entry, setEntry] = useState<DocumentEntry | null>(null);
@@ -195,11 +198,13 @@ export function ViewerScreen({
   );
 
   useEffect(() => {
-    const requested = DOCUMENTS.find((item) => item.id === openRequest?.id);
+    if (openRequest == null) return;
+    const requested = DOCUMENTS.find((item) => item.id === openRequest);
     // An external event (a link or launch argument), as a tap on the list is.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (requested != null) void open(requested);
-  }, [open, openRequest?.id, openRequest?.key]);
+    onOpenRequestHandled?.();
+  }, [open, openRequest, onOpenRequestHandled]);
 
   const swap = async (target: DocumentEntry) => {
     isAlternate.current = !isAlternate.current;
