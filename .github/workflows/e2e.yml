@@ -39,11 +39,15 @@ env:
 
 jobs:
   ios:
-    name: iOS
+    name: iOS ${{ matrix.shard }}/2
     runs-on: macos-26
-    # The Release build takes ~12 min and the suite ~33 min on an M-series
-    # Mac; hosted runners are slower.
+    # Hosted runners are slower than an M-series Mac (~34 min for the whole
+    # suite), so two of them take half of the tests each.
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       # The accessibility tree changes between iOS releases: pin the runtime
       # so a runner image update cannot fail a locator on its own.
@@ -124,7 +128,7 @@ jobs:
           # Agent tests skip without a key. Only trusted events get it, and
           # only once the E2E_AGENT_TESTS repository variable is 'true'.
           AI_GATEWAY_API_KEY: ${{ github.event_name != 'pull_request' && vars.E2E_AGENT_TESTS == 'true' && secrets.AI_GATEWAY_API_KEY || '' }}
-        run: bun run e2e:ios --reporter list,junit,markdown
+        run: bun run e2e:ios --shard ${{ matrix.shard }}/2 --reporter list,junit,markdown
 
       - name: Write the job summary
         if: ${{ !cancelled() }}
@@ -133,12 +137,12 @@ jobs:
             cat example/.e2e/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # Reports, and for each failed test its trace, screenshots and video.
+      # Reports, and for each failed test its trace and screenshots.
       - name: Upload the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-ios
+          name: e2e-ios-${{ matrix.shard }}
           path: |
             example/.e2e/report.json
             example/.e2e/report.html

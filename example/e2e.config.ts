@@ -43,6 +43,10 @@ export default {
     {
       name: 'ios',
       engine: mobile({ platform: 'ios', device: process.env.E2E_IOS_DEVICE }),
+      // On GitHub's macOS runners `simctl recordVideo` hangs: stopping it
+      // took a minute per test, and a failed start lost the device session.
+      // Traces and screenshots still show a failure.
+      video: process.env.CI ? 'off' : 'retain-on-failure',
       app: {
         ...app,
         appPath: process.env.E2E_IOS_APP,
