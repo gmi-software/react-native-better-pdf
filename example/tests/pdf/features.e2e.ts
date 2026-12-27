@@ -64,28 +64,36 @@ test('search finds matches, steps and wraps through them, and reports none', asy
   await expect(status).toHaveText('0 / 0', { timeout: 15_000 });
 });
 
-test('a search on 1,000 pages, cleared and retyped, leaves the reader where they are', async ({
+test('a search on a long document, cleared and retyped, leaves the reader where they are', async ({
   app,
   device,
   screen,
 }) => {
-  await openEntry({ app, device, screen }, 'fixture-outline-large');
-  await expectPage(screen, 1, 1000, LOAD_TIMEOUT);
+  // Each read of the iOS screen has PDFKit join the text of every page, on
+  // the main thread: over 15 s for 1,000 pages on a CI runner.
+  const isIos = device.unstable_raw.platform === 'ios';
+  const count = isIos ? 100 : 1000;
+  await openEntry(
+    { app, device, screen },
+    isIos ? 'fixture-medium' : 'fixture-outline-large',
+  );
+  await expectPage(screen, 1, count, LOAD_TIMEOUT);
   await button(screen, 'Last').tap();
-  await expectPage(screen, 1000, 1000);
+  await expectPage(screen, count, count);
   await button(screen, 'Find').tap();
   const input = screen.getByTestId('search-input');
   // Cleared mid-search: nothing moves.
   await replaceText(device, input, 'l');
   await replaceText(device, input, '');
   await hold(2_000);
-  await expectPage(screen, 1000, 1000);
+  await expectPage(screen, count, count);
   // Typed letter by letter, each letter a new search.
   for (const letter of 'lorem') await typeText(device, letter);
-  await expect(screen.getByTestId('search-status')).toHaveText(/^\d+ \/ \d+$/, {
-    timeout: 60_000,
-  });
-  await expectPage(screen, 1000, 1000);
+  await expect(screen.getByTestId('search-status')).toHaveText(
+    /^\d+ \/ [1-9]\d*$/,
+    { timeout: 60_000 },
+  );
+  await expectPage(screen, count, count);
 });
 
 test('the outline lists every entry and each kind of destination jumps to its page', async ({
