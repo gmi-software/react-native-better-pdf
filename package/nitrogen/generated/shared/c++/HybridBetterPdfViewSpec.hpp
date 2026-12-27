@@ -94,8 +94,8 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "PdfTextSelectionChangeEvent.hpp"
 #include "PdfViewStats.hpp"
 #include "PdfViewport.hpp"
-#include "PdfOutlineEntry.hpp"
 #include <NitroModules/Promise.hpp>
+#include "PdfOutlineEntry.hpp"
 #include "PdfPageSize.hpp"
 #include "PdfPageImage.hpp"
 #include "PdfRenderPageOptions.hpp"
@@ -167,6 +167,10 @@ namespace margelo::nitro::betterpdf {
       virtual void setScrollEnabled(std::optional<bool> scrollEnabled) = 0;
       virtual std::optional<std::string> getPageAccessibilityLabel() = 0;
       virtual void setPageAccessibilityLabel(const std::optional<std::string>& pageAccessibilityLabel) = 0;
+      virtual std::optional<double> getAutoScrollSpeed() = 0;
+      virtual void setAutoScrollSpeed(std::optional<double> autoScrollSpeed) = 0;
+      virtual std::optional<bool> getAutoScrollScalesWithZoom() = 0;
+      virtual void setAutoScrollScalesWithZoom(std::optional<bool> autoScrollScalesWithZoom) = 0;
       virtual std::optional<bool> getShowsVerticalScrollIndicator() = 0;
       virtual void setShowsVerticalScrollIndicator(std::optional<bool> showsVerticalScrollIndicator) = 0;
       virtual std::optional<bool> getShowsHorizontalScrollIndicator() = 0;
@@ -210,6 +214,7 @@ namespace margelo::nitro::betterpdf {
       virtual void zoomTo(double scale, bool animated) = 0;
       virtual PdfViewStats getStats() = 0;
       virtual void goToViewport(const PdfViewport& viewport) = 0;
+      virtual std::shared_ptr<Promise<PdfViewportChangeEvent>> getViewport() = 0;
       virtual std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> getOutline() = 0;
       virtual std::shared_ptr<Promise<std::vector<PdfPageSize>>> getPageSizes() = 0;
       virtual std::shared_ptr<Promise<PdfPageImage>> renderPage(double page, const PdfRenderPageOptions& options) = 0;

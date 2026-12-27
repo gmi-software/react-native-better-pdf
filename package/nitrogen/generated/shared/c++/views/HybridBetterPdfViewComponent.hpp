@@ -80,6 +80,8 @@ namespace margelo::nitro::betterpdf::views {
     nitro::ReactProp<std::optional<bool>> enableDoubleTapZoom;
     nitro::ReactProp<std::optional<bool>> scrollEnabled;
     nitro::ReactProp<std::optional<std::string>> pageAccessibilityLabel;
+    nitro::ReactProp<std::optional<double>> autoScrollSpeed;
+    nitro::ReactProp<std::optional<bool>> autoScrollScalesWithZoom;
     nitro::ReactProp<std::optional<bool>> showsVerticalScrollIndicator;
     nitro::ReactProp<std::optional<bool>> showsHorizontalScrollIndicator;
     nitro::ReactProp<std::optional<bool>> enableTextSelection;
@@ -120,6 +122,8 @@ namespace margelo::nitro::betterpdf::views {
              enableDoubleTapZoom.hasSameValue(other.enableDoubleTapZoom) &&
              scrollEnabled.hasSameValue(other.scrollEnabled) &&
              pageAccessibilityLabel.hasSameValue(other.pageAccessibilityLabel) &&
+             autoScrollSpeed.hasSameValue(other.autoScrollSpeed) &&
+             autoScrollScalesWithZoom.hasSameValue(other.autoScrollScalesWithZoom) &&
              showsVerticalScrollIndicator.hasSameValue(other.showsVerticalScrollIndicator) &&
              showsHorizontalScrollIndicator.hasSameValue(other.showsHorizontalScrollIndicator) &&
              enableTextSelection.hasSameValue(other.enableTextSelection) &&
@@ -161,6 +165,8 @@ namespace margelo::nitro::betterpdf::views {
              enableDoubleTapZoom.isProvided() ||
              scrollEnabled.isProvided() ||
              pageAccessibilityLabel.isProvided() ||
+             autoScrollSpeed.isProvided() ||
+             autoScrollScalesWithZoom.isProvided() ||
              showsVerticalScrollIndicator.isProvided() ||
              showsHorizontalScrollIndicator.isProvided() ||
              enableTextSelection.isProvided() ||

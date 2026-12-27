@@ -5,10 +5,15 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MAX_SCALE, type Library } from './bench/BenchViewer';
 import { FIXTURES, type FixtureName } from './documents';
 import { launchLink } from './launchArguments';
+import {
+  AutoScrollScreen,
+  parseAutoScrollLink,
+} from './screens/AutoScrollScreen';
 import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
 import { OfflineScreen } from './screens/OfflineScreen';
+import { OverlayReuseScreen } from './screens/OverlayReuseScreen';
 import { PagerScreen } from './screens/PagerScreen';
 import { ReopenScreen, type ReopenSource } from './screens/ReopenScreen';
 import {
@@ -106,12 +111,20 @@ export default function App() {
     id: string;
     key: number;
   } | null>(null);
+  const [overlayReuse, setOverlayReuse] = useState(false);
+  const [autoScroll, setAutoScroll] =
+    useState<ReturnType<typeof parseAutoScrollLink>>(null);
 
   useEffect(() => {
     const handle = (url: string | null) => {
       const isPager = url != null && /^[a-z]+:\/\/pager$/.test(url);
       setPager(isPager);
-      if (isPager) {
+      const isOverlayReuse =
+        url != null && /^[a-z]+:\/\/overlay-reuse$/.test(url);
+      setOverlayReuse(isOverlayReuse);
+      const autoScrollRequest = parseAutoScrollLink(url);
+      setAutoScroll(autoScrollRequest);
+      if (isPager || isOverlayReuse || autoScrollRequest != null) {
         setReopen(null);
         setShowcase(null);
         return;
@@ -170,6 +183,28 @@ export default function App() {
         <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
           <StatusBar style="dark" />
           <PagerScreen />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (overlayReuse) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <OverlayReuseScreen />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (autoScroll != null) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <AutoScrollScreen key={autoScroll.id} {...autoScroll} />
         </SafeAreaView>
       </SafeAreaProvider>
     );

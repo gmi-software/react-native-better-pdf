@@ -73,6 +73,13 @@ export interface PdfViewProps extends HybridViewProps {
   scrollEnabled?: boolean;
   /** Screen-reader page label; {page} (1-based) and {pageCount} are replaced. Default 'Page {page} of {pageCount}'. */
   pageAccessibilityLabel?: string;
+  /**
+   * Scrolls by itself towards the end of the document, in dp / pt per
+   * second; continuous layouts only. 0 is off. Default 0.
+   */
+  autoScrollSpeed?: number;
+  /** The speed is at zoom 1 and grows with the zoom; when false it is the same at every zoom. Default true. */
+  autoScrollScalesWithZoom?: boolean;
   /** Default true. */
   showsVerticalScrollIndicator?: boolean;
   /** Default true. Only visible while zoomed wider than the view. */
@@ -97,7 +104,10 @@ export interface PdfViewProps extends HybridViewProps {
   onScaleChange?: (event: PdfScaleChangeEvent) => void;
   /** Search progress and navigation; at most 10 per second while searching, plus one on completion. */
   onSearchChange?: (event: PdfSearchChangeEvent) => void;
-  /** Once per settled scroll or zoom (and once after loading), never per frame. */
+  /**
+   * Once per settled scroll or zoom (and once after loading), and once per
+   * page while it scrolls by itself; never per frame.
+   */
   onViewportChange?: (event: PdfViewportChangeEvent) => void;
   /** Once per change the reader makes to a form field: a toggle or choice, or text when editing ends. */
   onFormChange?: (event: NativePdfFormChangeEvent) => void;
@@ -114,6 +124,8 @@ export interface PdfViewMethods extends HybridViewMethods {
   getStats(): PdfViewStats;
   /** Jumps (without animation) so `viewport`'s page point is at the top-left corner, at its zoom. */
   goToViewport(viewport: PdfViewport): void;
+  /** Where the viewport is now. Rejects before a document has loaded and been laid out. */
+  getViewport(): Promise<PdfViewportChangeEvent>;
   /**
    * The document outline, flattened depth-first. Parsed off the main thread
    * on first call and cached. Rejects before a document has loaded, and on

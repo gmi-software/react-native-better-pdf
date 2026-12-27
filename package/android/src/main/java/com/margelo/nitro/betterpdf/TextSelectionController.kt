@@ -46,6 +46,9 @@ internal class TextSelectionController(private val view: View, private val host:
     fun submit(query: TextSelectionQuery)
 
     fun onSelectionSettled(text: String)
+
+    /** At once, unlike [onSelectionSettled]. */
+    fun onSelectionCleared()
   }
 
   /** Set by the view: the prop, on Android 15+ only. */
@@ -181,6 +184,7 @@ internal class TextSelectionController(private val view: View, private val host:
     if (selection != null) {
       selection = null
       view.invalidate()
+      host.onSelectionCleared()
     }
     report("")
   }

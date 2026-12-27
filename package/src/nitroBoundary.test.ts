@@ -32,6 +32,8 @@ describe('Nitro boundary', () => {
   test('exposes exactly the reviewed props and events', () => {
     expect(attributes).toEqual(
       [
+        'autoScrollScalesWithZoom',
+        'autoScrollSpeed',
         'colorScheme',
         'contentInset',
         'enableDoubleTapZoom',
@@ -91,8 +93,8 @@ describe('Nitro boundary', () => {
       // Once per settled selection, never per handle move (react-native-pdf
       // sent one per move; see docs/api-design.md "Text selection").
       'onTextSelectionChange',
-      // Once per settled scroll / zoom and once after loading, never per
-      // frame (see docs/api-design.md "Viewport").
+      // Once per settled scroll / zoom, once after loading and once per page
+      // of auto-scroll, never per frame (see docs/api-design.md "Viewport").
       'onViewportChange',
     ]);
     const perFrame = attributes.filter(

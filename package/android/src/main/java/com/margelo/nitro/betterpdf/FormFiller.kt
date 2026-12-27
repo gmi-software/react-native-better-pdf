@@ -67,6 +67,7 @@ internal class FormFiller(
     val editText = field ?: return
     editing = null
     field = null
+    updateFilling()
     val text = editText.text.toString()
     inputMethodManager?.hideSoftInputFromWindow(editText.windowToken, 0)
     container.removeView(editText)
@@ -77,9 +78,11 @@ internal class FormFiller(
   fun cancel() {
     dialog?.dismiss()
     dialog = null
+    updateFilling()
     val editText = field ?: return
     editing = null
     field = null
+    updateFilling()
     inputMethodManager?.hideSoftInputFromWindow(editText.windowToken, 0)
     container.removeView(editText)
   }
@@ -139,6 +142,7 @@ internal class FormFiller(
     }
     editing = page to widget
     field = editText
+    updateFilling()
     container.addView(editText, FrameLayout.LayoutParams(0, 0))
     place()
     editText.requestFocus()
@@ -181,7 +185,15 @@ internal class FormFiller(
       }
     }
     dialog?.dismiss()
-    dialog = builder.setOnDismissListener { dialog = null }.show()
+    dialog = builder.setOnDismissListener {
+      dialog = null
+      updateFilling()
+    }.show()
+    updateFilling()
+  }
+
+  private fun updateFilling() {
+    documentView.isFillingForm = editing != null || dialog != null
   }
 
   private val inputMethodManager: InputMethodManager?

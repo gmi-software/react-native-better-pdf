@@ -116,8 +116,8 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "PdfFormWidget.hpp"
 #include "PdfTextSelectionChangeEvent.hpp"
 #include "PdfViewStats.hpp"
-#include "PdfOutlineEntry.hpp"
 #include <NitroModules/Promise.hpp>
+#include "PdfOutlineEntry.hpp"
 #include "PdfPageSize.hpp"
 #include "PdfPageImage.hpp"
 #include "PdfRenderPageOptions.hpp"
@@ -298,6 +298,20 @@ namespace margelo::nitro::betterpdf {
     inline void setPageAccessibilityLabel(const std::optional<std::string>& pageAccessibilityLabel) noexcept override {
       _swiftPart.setPageAccessibilityLabel(pageAccessibilityLabel);
     }
+    inline std::optional<double> getAutoScrollSpeed() noexcept override {
+      auto __result = _swiftPart.getAutoScrollSpeed();
+      return __result;
+    }
+    inline void setAutoScrollSpeed(std::optional<double> autoScrollSpeed) noexcept override {
+      _swiftPart.setAutoScrollSpeed(autoScrollSpeed);
+    }
+    inline std::optional<bool> getAutoScrollScalesWithZoom() noexcept override {
+      auto __result = _swiftPart.getAutoScrollScalesWithZoom();
+      return __result;
+    }
+    inline void setAutoScrollScalesWithZoom(std::optional<bool> autoScrollScalesWithZoom) noexcept override {
+      _swiftPart.setAutoScrollScalesWithZoom(autoScrollScalesWithZoom);
+    }
     inline std::optional<bool> getShowsVerticalScrollIndicator() noexcept override {
       auto __result = _swiftPart.getShowsVerticalScrollIndicator();
       return __result;
@@ -452,6 +466,14 @@ namespace margelo::nitro::betterpdf {
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
+    }
+    inline std::shared_ptr<Promise<PdfViewportChangeEvent>> getViewport() override {
+      auto __result = _swiftPart.getViewport();
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
     }
     inline std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> getOutline() override {
       auto __result = _swiftPart.getOutline();

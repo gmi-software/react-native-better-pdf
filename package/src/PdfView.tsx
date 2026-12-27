@@ -168,6 +168,14 @@ export interface PdfViewRef {
    * when a field is `NaN` or `±Infinity` or `scale` is not positive.
    */
   goToViewport(viewport: PdfViewport): void;
+  /**
+   * Where the viewport is now, as {@linkcode PdfViewProps.onViewportChange}
+   * reports it — also while it moves, e.g. to save the position during
+   * {@linkcode PdfViewProps.autoScrollSpeed} as often as the app wants.
+   * Rejects before {@linkcode PdfViewProps.onLoad} and while the view has no
+   * size.
+   */
+  getViewport(): Promise<PdfViewportChangeEvent>;
   /** Native diagnostics. `null` before the native view has mounted. */
   getStats(): PdfViewStats | null;
   /**
@@ -418,6 +426,32 @@ export interface PdfViewProps extends ViewProps {
    */
   scrollEnabled?: boolean | undefined;
   /**
+   * Scrolls the document by itself towards its end, in dp / pt per second,
+   * like a teleprompter: down, with {@linkcode PdfViewProps.horizontal} to
+   * the right, and with {@linkcode PdfViewProps.enableRTL} on Android to the
+   * left. `0` stops it; negative, `NaN` and infinite values count as `0`.
+   * Default `0`.
+   *
+   * It waits while the reader touches, scrolls or zooms the document,
+   * selects text or edits a form field, during `ref` navigation, and while
+   * the view is off screen, then goes on from where the viewport is. It
+   * stops at the end of the document (`isAtEnd` of
+   * {@linkcode PdfViewProps.onViewportChange}) and goes on when the reader
+   * scrolls back. Works with {@linkcode PdfViewProps.scrollEnabled} `false`.
+   *
+   * Continuous layouts only: no effect with
+   * {@linkcode PdfViewProps.enablePaging} and
+   * {@linkcode PdfViewProps.singlePage}.
+   */
+  autoScrollSpeed?: number | undefined;
+  /**
+   * Whether {@linkcode PdfViewProps.autoScrollSpeed} grows with the zoom, so
+   * a page takes the same time at every zoom: at zoom `2` it scrolls twice
+   * as fast. When `false` it moves at the same speed on screen at every
+   * zoom. Default `true`.
+   */
+  autoScrollScalesWithZoom?: boolean | undefined;
+  /**
    * How screen readers (VoiceOver, TalkBack) name a page, e.g. when it comes
    * into view: `{page}` is replaced by the 1-based page number and
    * `{pageCount}` by the number of pages. Localise it for your app's
@@ -539,8 +573,11 @@ export interface PdfViewProps extends ViewProps {
   /**
    * The viewport settled at a new position: once after loading, then after
    * each scroll, fling, zoom, page turn, rotation or `ref` navigation ends —
-   * never while it moves. Save `event.viewport` to reopen the document where
-   * the reader left off; `isAtEnd` tells that the end was reached.
+   * never while it moves. {@linkcode PdfViewProps.autoScrollSpeed} reports
+   * whenever the current page changes and when it stops; for a position in
+   * between, call `ref.getViewport()`. Save `event.viewport` to reopen the
+   * document where the reader left off; `isAtEnd` tells that the end was
+   * reached.
    */
   onViewportChange?: ((event: PdfViewportChangeEvent) => void) | undefined;
   /**
@@ -588,6 +625,10 @@ function useInitialPosition(
         : { page, scale, x, y },
     [page, scale, x, y],
   );
+}
+
+function toNativeSpeed(speed: number | undefined): number {
+  return speed !== undefined && Number.isFinite(speed) && speed > 0 ? speed : 0;
 }
 
 const EMPTY_NORMALIZED_SOURCES: readonly NormalizedSource[] = [];
@@ -680,6 +721,8 @@ export function PdfView({
   contentInset,
   enableDoubleTapZoom,
   scrollEnabled,
+  autoScrollSpeed,
+  autoScrollScalesWithZoom,
   pageAccessibilityLabel,
   showsVerticalScrollIndicator,
   showsHorizontalScrollIndicator,
@@ -844,6 +887,9 @@ export function PdfView({
         warnBeforeLoad('goToViewport');
         nativeRef.current?.goToViewport({ page, x, y, scale });
       },
+      getViewport() {
+        return withNativeView(nativeRef, (native) => native.getViewport());
+      },
       getPageSizes() {
         return withNativeView(nativeRef, (native) => native.getPageSizes());
       },
@@ -987,6 +1033,8 @@ export function PdfView({
           contentInset={nativeContentInset}
           enableDoubleTapZoom={enableDoubleTapZoom ?? true}
           scrollEnabled={scrollEnabled ?? true}
+          autoScrollSpeed={toNativeSpeed(autoScrollSpeed)}
+          autoScrollScalesWithZoom={autoScrollScalesWithZoom ?? true}
           pageAccessibilityLabel={
             pageAccessibilityLabel ?? 'Page {page} of {pageCount}'
           }

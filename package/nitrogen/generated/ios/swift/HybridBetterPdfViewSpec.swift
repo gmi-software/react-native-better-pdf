@@ -28,6 +28,8 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   var enableDoubleTapZoom: Bool? { get set }
   var scrollEnabled: Bool? { get set }
   var pageAccessibilityLabel: String? { get set }
+  var autoScrollSpeed: Double? { get set }
+  var autoScrollScalesWithZoom: Bool? { get set }
   var showsVerticalScrollIndicator: Bool? { get set }
   var showsHorizontalScrollIndicator: Bool? { get set }
   var enableTextSelection: Bool? { get set }
@@ -52,6 +54,7 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   func zoomTo(scale: Double, animated: Bool) throws -> Void
   func getStats() throws -> PdfViewStats
   func goToViewport(viewport: PdfViewport) throws -> Void
+  func getViewport() throws -> Promise<PdfViewportChangeEvent>
   func getOutline() throws -> Promise<[PdfOutlineEntry]>
   func getPageSizes() throws -> Promise<[PdfPageSize]>
   func renderPage(page: Double, options: PdfRenderPageOptions) throws -> Promise<PdfPageImage>

@@ -6,7 +6,7 @@ import kotlin.math.abs
  * Where the viewport is: the page point at its top-left corner ([anchor],
  * PDF points; negative or past the page outside it), the zoom relative to
  * the fitted page, the pages on screen, and whether the end of the last
- * page is on screen. Reported by [PdfDocumentView.Listener.onViewportSettled].
+ * page is on screen. Reported by [PdfDocumentView.Listener.onViewportChanged].
  */
 data class DocumentViewport(
   val anchor: PagePoint,

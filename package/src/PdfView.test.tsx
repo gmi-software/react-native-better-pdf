@@ -53,6 +53,13 @@ const nativeCheckbox = {
   isSigned: false,
 };
 
+const viewportEvent = {
+  viewport: { page: 2, x: 0, y: 40, scale: 1.5 },
+  firstVisiblePage: 2,
+  lastVisiblePage: 3,
+  isAtEnd: false,
+};
+
 const nativeInstance = {
   goToPage: (page: number, animated: boolean) =>
     nativeCalls.push(`goToPage(${page}, ${animated})`),
@@ -65,6 +72,7 @@ const nativeInstance = {
   clearSearch: () => nativeCalls.push('clearSearch()'),
   reload: () => nativeCalls.push('reload()'),
   getPageSizes: () => Promise.resolve([{ width: 595, height: 842 }]),
+  getViewport: () => Promise.resolve(viewportEvent),
   renderPage: (page: number, options: { width: number }) =>
     Promise.resolve({
       uri: `file:///page-${page}.png`,
@@ -582,6 +590,8 @@ describe('PdfView', () => {
         spreadMode="pairs"
         horizontal
         enableTextSelection={false}
+        autoScrollSpeed={20}
+        autoScrollScalesWithZoom={false}
         searchHighlightColor="blue"
         onPageTap={() => calls.push('tap')}
       />,
@@ -603,6 +613,8 @@ describe('PdfView', () => {
       singlePage: false,
       enableRTL: false,
       scrollEnabled: true,
+      autoScrollSpeed: 0,
+      autoScrollScalesWithZoom: true,
       enableDoubleTapZoom: true,
       pageAccessibilityLabel: 'Page {page} of {pageCount}',
       enableTextSelection: true,
@@ -634,6 +646,8 @@ describe('PdfView', () => {
       'contentInset',
       'enableDoubleTapZoom',
       'scrollEnabled',
+      'autoScrollSpeed',
+      'autoScrollScalesWithZoom',
       'pageAccessibilityLabel',
       'showsVerticalScrollIndicator',
       'showsHorizontalScrollIndicator',
@@ -991,6 +1005,32 @@ describe('PdfView', () => {
     expect(await ref.current!.getPageSizes()).toEqual([
       { width: 595, height: 842 },
     ]);
+  });
+
+  test('autoScrollSpeed keeps fractions and turns off for anything not above 0', () => {
+    const speedFor = (autoScrollSpeed: number) => {
+      render(
+        <PdfView source={{ uri: 'x' }} autoScrollSpeed={autoScrollSpeed} />,
+      );
+      return lastHost().autoScrollSpeed;
+    };
+    expect(speedFor(0.5)).toBe(0.5);
+    for (const speed of [0, -10, NaN, Infinity, -Infinity]) {
+      expect(speedFor(speed)).toBe(0);
+    }
+  });
+
+  test('getViewport rejects before mount and forwards after', async () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    await expect(ref.current!.getViewport()).rejects.toMatchObject({
+      code: 'not-loaded',
+    });
+    const hybridRef = lastHost().hybridRef as {
+      f: (instance: typeof nativeInstance) => void;
+    };
+    hybridRef.f(nativeInstance);
+    expect(await ref.current!.getViewport()).toEqual(viewportEvent);
   });
 
   test('renderPage rejects before mount and forwards after', async () => {
@@ -1432,6 +1472,7 @@ describe('PdfView', () => {
         [
           view.getOutline(),
           view.getPageSizes(),
+          view.getViewport(),
           view.renderPage(0, { width: 100 }),
           view.print(),
           view.getFormFields(),
@@ -1450,6 +1491,7 @@ describe('PdfView', () => {
       ...nativeInstance,
       getOutline: reject,
       getPageSizes: reject,
+      getViewport: reject,
       renderPage: reject,
       print: reject,
       getFormFields: reject,

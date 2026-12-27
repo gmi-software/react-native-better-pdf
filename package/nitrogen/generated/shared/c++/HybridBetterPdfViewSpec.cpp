@@ -50,6 +50,10 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridSetter("scrollEnabled", &HybridBetterPdfViewSpec::setScrollEnabled);
       prototype.registerHybridGetter("pageAccessibilityLabel", &HybridBetterPdfViewSpec::getPageAccessibilityLabel);
       prototype.registerHybridSetter("pageAccessibilityLabel", &HybridBetterPdfViewSpec::setPageAccessibilityLabel);
+      prototype.registerHybridGetter("autoScrollSpeed", &HybridBetterPdfViewSpec::getAutoScrollSpeed);
+      prototype.registerHybridSetter("autoScrollSpeed", &HybridBetterPdfViewSpec::setAutoScrollSpeed);
+      prototype.registerHybridGetter("autoScrollScalesWithZoom", &HybridBetterPdfViewSpec::getAutoScrollScalesWithZoom);
+      prototype.registerHybridSetter("autoScrollScalesWithZoom", &HybridBetterPdfViewSpec::setAutoScrollScalesWithZoom);
       prototype.registerHybridGetter("showsVerticalScrollIndicator", &HybridBetterPdfViewSpec::getShowsVerticalScrollIndicator);
       prototype.registerHybridSetter("showsVerticalScrollIndicator", &HybridBetterPdfViewSpec::setShowsVerticalScrollIndicator);
       prototype.registerHybridGetter("showsHorizontalScrollIndicator", &HybridBetterPdfViewSpec::getShowsHorizontalScrollIndicator);
@@ -90,6 +94,7 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridMethod("zoomTo", &HybridBetterPdfViewSpec::zoomTo);
       prototype.registerHybridMethod("getStats", &HybridBetterPdfViewSpec::getStats);
       prototype.registerHybridMethod("goToViewport", &HybridBetterPdfViewSpec::goToViewport);
+      prototype.registerHybridMethod("getViewport", &HybridBetterPdfViewSpec::getViewport);
       prototype.registerHybridMethod("getOutline", &HybridBetterPdfViewSpec::getOutline);
       prototype.registerHybridMethod("getPageSizes", &HybridBetterPdfViewSpec::getPageSizes);
       prototype.registerHybridMethod("renderPage", &HybridBetterPdfViewSpec::renderPage);

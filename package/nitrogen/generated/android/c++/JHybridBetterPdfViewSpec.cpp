@@ -148,9 +148,9 @@ namespace margelo::nitro::betterpdf { struct NativePdfFormValue; }
 #include "JPdfTextSelectionChangeEvent.hpp"
 #include "PdfViewStats.hpp"
 #include "JPdfViewStats.hpp"
-#include "PdfOutlineEntry.hpp"
 #include <NitroModules/Promise.hpp>
 #include <NitroModules/JPromise.hpp>
+#include "PdfOutlineEntry.hpp"
 #include "JPdfOutlineEntry.hpp"
 #include "PdfPageSize.hpp"
 #include "JPdfPageSize.hpp"
@@ -395,6 +395,24 @@ namespace margelo::nitro::betterpdf {
   void JHybridBetterPdfViewSpec::setPageAccessibilityLabel(const std::optional<std::string>& pageAccessibilityLabel) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JString> /* pageAccessibilityLabel */)>("setPageAccessibilityLabel");
     method(_javaPart, pageAccessibilityLabel.has_value() ? jni::make_jstring(pageAccessibilityLabel.value()) : nullptr);
+  }
+  std::optional<double> JHybridBetterPdfViewSpec::getAutoScrollSpeed() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JDouble>()>("getAutoScrollSpeed");
+    auto __result = method(_javaPart);
+    return __result != nullptr ? std::make_optional(__result->value()) : std::nullopt;
+  }
+  void JHybridBetterPdfViewSpec::setAutoScrollSpeed(std::optional<double> autoScrollSpeed) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JDouble> /* autoScrollSpeed */)>("setAutoScrollSpeed");
+    method(_javaPart, autoScrollSpeed.has_value() ? jni::JDouble::valueOf(autoScrollSpeed.value()) : nullptr);
+  }
+  std::optional<bool> JHybridBetterPdfViewSpec::getAutoScrollScalesWithZoom() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JBoolean>()>("getAutoScrollScalesWithZoom");
+    auto __result = method(_javaPart);
+    return __result != nullptr ? std::make_optional(static_cast<bool>(__result->value())) : std::nullopt;
+  }
+  void JHybridBetterPdfViewSpec::setAutoScrollScalesWithZoom(std::optional<bool> autoScrollScalesWithZoom) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<jni::JBoolean> /* autoScrollScalesWithZoom */)>("setAutoScrollScalesWithZoom");
+    method(_javaPart, autoScrollScalesWithZoom.has_value() ? jni::JBoolean::valueOf(autoScrollScalesWithZoom.value()) : nullptr);
   }
   std::optional<bool> JHybridBetterPdfViewSpec::getShowsVerticalScrollIndicator() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<jni::JBoolean>()>("getShowsVerticalScrollIndicator");
@@ -672,6 +690,22 @@ namespace margelo::nitro::betterpdf {
   void JHybridBetterPdfViewSpec::goToViewport(const PdfViewport& viewport) {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void(jni::alias_ref<JPdfViewport> /* viewport */)>("goToViewport");
     method(_javaPart, JPdfViewport::fromCpp(viewport));
+  }
+  std::shared_ptr<Promise<PdfViewportChangeEvent>> JHybridBetterPdfViewSpec::getViewport() {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("getViewport");
+    auto __result = method(_javaPart);
+    return [&]() {
+      auto __promise = Promise<PdfViewportChangeEvent>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<JPdfViewportChangeEvent>(__boxedResult);
+        __promise->resolve(__result->toCpp());
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
   }
   std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> JHybridBetterPdfViewSpec::getOutline() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>()>("getOutline");
