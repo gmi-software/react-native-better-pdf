@@ -91,8 +91,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-pods-
 
-      # Before the build: a new simulator is busy for minutes after it boots,
-      # and the app took over 30 s to open for the first tests.
+      # Before the build: a new simulator keeps the runner busy for up to
+      # 25 minutes, and the app takes 30 s and more to open meanwhile.
       - name: Boot a simulator
         id: simulator
         run: |
@@ -116,23 +116,18 @@ jobs:
       # agent-device builds its XCUITest runner here on the first run. Only
       # this directory: a restored daemon state breaks the next run.
       - name: Restore the agent-device runner
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: runner-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.agent-device/apple-runner/derived
           key: agent-device-runner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
 
-      - name: Wait until the simulator settles
+      - name: Wait for the simulator
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           xcrun simctl bootstatus "$UDID" -b
-          limit=$(( $(sysctl -n hw.ncpu) * 2 ))
-          for _ in $(seq 30); do
-            load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')"
-            echo "load $load, limit $limit"
-            if [ "$load" -lt "$limit" ]; then break; fi
-            sleep 10
-          done
+          sleep 300
 
       - name: Run the suite
         working-directory: example
@@ -143,6 +138,15 @@ jobs:
           # only once the E2E_AGENT_TESTS repository variable is 'true'.
           AI_GATEWAY_API_KEY: ${{ github.event_name != 'pull_request' && vars.E2E_AGENT_TESTS == 'true' && secrets.AI_GATEWAY_API_KEY || '' }}
         run: bun run e2e:ios --shard ${{ matrix.shard }}/2 --reporter list,junit,markdown
+
+      # Also after a failed run, unlike actions/cache: the runner is built
+      # before the first test, in two minutes.
+      - name: Save the agent-device runner
+        if: ${{ !cancelled() && steps.runner-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.agent-device/apple-runner/derived
+          key: ${{ steps.runner-cache.outputs.cache-primary-key }}
 
       - name: Write the job summary
         if: ${{ !cancelled() }}

@@ -240,5 +240,10 @@ one retry. Both iOS shards finished, in 46 and 58 minutes, and failed: the
 took over 30 s to open the app. The search test is now shorter on iOS, the
 simulator boots before the build, and CI waits longer for the app to open.
 
+Run 52146124653 (6ec23cd, 2026-12-27): Android 119/119, legacy 11/11 with
+one retry. iOS 113/115: the first test, while the new simulator still kept
+the runner busy, and `facing pages`, which ran out of its 180 s after 43
+passed steps. CI now gives a test 420 s and the reads after an action 45 s.
+
 Not run: Android pinch (manual), the agent tests (no `AI_GATEWAY_API_KEY`),
 API 36 and 37 in this round.

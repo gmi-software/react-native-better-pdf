@@ -10,6 +10,9 @@ import { type Coverage, measure, pageFrame } from './pixels';
 /** The first open of a fixture downloads it onto the device. */
 export const LOAD_TIMEOUT = 60_000;
 
+/** For the state after an action. One read of the screen can take over 5 s on a hosted macOS runner. */
+const STATE_TIMEOUT = process.env.CI ? 45_000 : 15_000;
+
 /** A toolbar button by its exact title ("Last", "2.5×", "‹ Back"). */
 export function button(screen: Screen, title: string): Locator {
   return screen.getByRole('button', title);
@@ -77,7 +80,7 @@ export async function openEntry(
   await launchWithLink(context, `open?entry=${id}`);
   // The viewer's toolbar replaces the list.
   await expect(button(context.screen, '‹ Back')).toBeVisible({
-    timeout: 15_000,
+    timeout: STATE_TIMEOUT,
   });
 }
 
@@ -86,7 +89,7 @@ export async function expectPage(
   screen: Screen,
   page: number,
   count: number,
-  timeout = 15_000,
+  timeout = STATE_TIMEOUT,
 ): Promise<void> {
   await expect(pageLabel(screen)).toHaveText(`${page} / ${count}`, { timeout });
 }
@@ -153,7 +156,7 @@ export async function expectDrawn(
         return last.detail > MIN_DETAIL;
       },
       {
-        timeout: 15_000,
+        timeout: STATE_TIMEOUT,
         intervals: [1_000],
         message: `${label}: nothing drawn`,
       },
@@ -239,7 +242,7 @@ export function setFit(screen: Screen, to: Fit): Promise<void> {
 export async function expectViewport(
   screen: Screen,
   pattern: RegExp,
-  timeout = 10_000,
+  timeout = STATE_TIMEOUT,
 ): Promise<void> {
   await expect(screen.getByTestId('viewport-status')).toHaveText(pattern, {
     timeout,
@@ -264,7 +267,7 @@ export async function settledViewport(screen: Screen): Promise<string> {
         previous = now;
         return same;
       },
-      { timeout: 15_000, intervals: [1_000] },
+      { timeout: STATE_TIMEOUT, intervals: [1_000] },
     )
     .toBe(true);
   return previous;
@@ -344,7 +347,9 @@ export async function openFromList(screen: Screen, id: string): Promise<void> {
     await screen.scrollUntilVisible(row, { direction: 'up', timeout: 60_000 });
   }
   await row.tap();
-  await expect(button(screen, '‹ Back')).toBeVisible({ timeout: 15_000 });
+  await expect(button(screen, '‹ Back')).toBeVisible({
+    timeout: STATE_TIMEOUT,
+  });
 }
 
 /** Back from the viewer to the list. */
@@ -365,7 +370,7 @@ export async function openTab(
 export async function expectEvent(
   screen: Screen,
   pattern: RegExp | string,
-  timeout = 10_000,
+  timeout = STATE_TIMEOUT,
 ): Promise<void> {
   await expect(lastEvent(screen)).toHaveText(pattern, { timeout });
 }
