@@ -67,6 +67,10 @@ export default {
   workers: 1,
   // Large documents on a software-rendered CI emulator take a while.
   timeout: 180_000,
+  // A hosted macOS runner can take over 30 s to open the app. An open that
+  // times out also keeps the session busy, and the next tests cannot start.
+  actionTimeout: process.env.CI ? 90_000 : 30_000,
+  launchTimeout: process.env.CI ? 180_000 : 60_000,
   assertionTimeout: 10_000,
   reporters: ['list', 'junit', htmlReporter()],
   trace: 'retain-on-failure',

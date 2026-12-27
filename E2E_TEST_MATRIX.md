@@ -97,7 +97,7 @@ Each error test returns to the list: the app stays responsive.
 | Page overlays: placed in page points, follow scroll, jumps, resize, zoom (and grow), paged, RTL, pairs | ✅ | ✅ |
 | Plain views rendered in place of overlays show (#136); overlays after a full-screen modal, reordered, and gone with the source | ✅ | ✅ |
 | `scrollEnabled={false}`: no drag scrolling or panning; code and taps work; inside a `ScrollView` the parent scrolls | ✅ | ✅ |
-| Search: matches, next / previous, wrap, case, none; custom highlight colours; 1,000 pages cleared and retyped | ✅ | ✅ |
+| Search: matches, next / previous, wrap, case, none; custom highlight colours; a long document (iOS 100 pages, Android 1,000) cleared and retyped | ✅ | ✅ |
 | Outline: nesting, scripts, each destination kind, no destination, compressed streams, no outline | ✅ (catalog `/Dests` —) | ✅ |
 | `renderPage` (PNG, JPEG, crop and rotation) and `getPageSizes`, also on an encrypted copy | ✅ | ✅ |
 | Annotations: which kinds render, by colour, per the documented platform matrix (API 35 and 37) | ✅ | ✅ |
@@ -187,6 +187,9 @@ an old image.
   Google Maps on the same emulator but not the viewer (agent-device
   0.21.39, 2026-11-22; not retried on 0.21.42). Cause not established.
   Manual check.
+- **Long text documents on iOS**: each read of the screen has PDFKit join
+  the text of every page on the main thread (6 s for 1,000 pages on a busy
+  Mac, over 15 s on a CI runner). The search test uses 100 pages there.
 - **Android double tap** is two `adb shell input tap` calls in one shell;
   e2e's own double tap arrives as single taps there.
 - **iOS typing into the search field** goes through backspaces typed at the
@@ -230,6 +233,12 @@ On GitHub (run 49105957051, 4dfc8d8, 2026-12-13), Android passed: 106
 passed, 1 passed on retry, legacy 11/11, 52 minutes. The iOS job was
 cancelled at its 120-minute limit: stopping each test's video hung for a
 minute. iOS now records no video in CI and runs in two shards.
+
+Run 52137242819 (d419abb, 2026-12-27): Android 119/119, legacy 11/11 with
+one retry. Both iOS shards finished, in 46 and 58 minutes, and failed: the
+1,000-page search test, and 4 tests at the start, when the new simulator
+took over 30 s to open the app. The search test is now shorter on iOS, the
+simulator boots before the build, and CI waits longer for the app to open.
 
 Not run: Android pinch (manual), the agent tests (no `AI_GATEWAY_API_KEY`),
 API 36 and 37 in this round.

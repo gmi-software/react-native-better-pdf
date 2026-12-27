@@ -91,6 +91,20 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-pods-
 
+      # Before the build: a new simulator is busy for minutes after it boots,
+      # and the app took over 30 s to open for the first tests.
+      - name: Boot a simulator
+        id: simulator
+        run: |
+          if ! xcrun simctl list runtimes | grep -q "$IOS_RUNTIME"; then
+            xcrun simctl list runtimes
+            echo "::error::$IOS_RUNTIME is not on this runner image; update IOS_RUNTIME."
+            exit 1
+          fi
+          udid="$(xcrun simctl create e2e "$IOS_DEVICE_TYPE" "$IOS_RUNTIME")"
+          xcrun simctl boot "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
       - name: Build the Release app
         id: build
         working-directory: example
@@ -107,18 +121,18 @@ jobs:
           path: ~/.agent-device/apple-runner/derived
           key: agent-device-runner-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
 
-      - name: Boot a simulator
-        id: simulator
+      - name: Wait until the simulator settles
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
         run: |
-          if ! xcrun simctl list runtimes | grep -q "$IOS_RUNTIME"; then
-            xcrun simctl list runtimes
-            echo "::error::$IOS_RUNTIME is not on this runner image; update IOS_RUNTIME."
-            exit 1
-          fi
-          udid="$(xcrun simctl create e2e "$IOS_DEVICE_TYPE" "$IOS_RUNTIME")"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl bootstatus "$UDID" -b
+          limit=$(( $(sysctl -n hw.ncpu) * 2 ))
+          for _ in $(seq 30); do
+            load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')"
+            echo "load $load, limit $limit"
+            if [ "$load" -lt "$limit" ]; then break; fi
+            sleep 10
+          done
 
       - name: Run the suite
         working-directory: example
