@@ -4,7 +4,7 @@ The library can't load in Jest: Nitro looks up its native module when it is
 imported, and Jest has no native binary. Under `@react-native/jest-preset`
 the import fails even earlier, because the package's `react-native` entry
 is TypeScript the preset doesn't transform. Use the mock that ships with
-the package (1.4+) instead:
+the package (1.3.2+) instead:
 
 ```js
 // jest.setup.js, listed in the app's `setupFiles`
