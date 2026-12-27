@@ -365,6 +365,7 @@ test('scrollEnabled={false}: drags do nothing, code and taps still work', async 
   const point = await viewerPoint(screen, 0.5, 0.6);
   await screen.tapAt(point);
   await expectEvent(screen, /^tap: page 21 at /);
+  await expect(tapCount(screen)).toHaveText('taps: 2');
   const before = await eventText(screen);
   await screen.swipe({
     from: await viewerPoint(screen, 0.5, 0.75),
@@ -374,7 +375,7 @@ test('scrollEnabled={false}: drags do nothing, code and taps still work', async 
   await hold(1_500);
   // The same point still hits the same page point.
   await screen.tapAt(point);
-  await hold(1_000);
+  await expect(tapCount(screen)).toHaveText('taps: 3');
   expect(await eventText(screen)).toBe(before);
   await button(screen, '1×').tap();
   // On again: dragging turns the page.

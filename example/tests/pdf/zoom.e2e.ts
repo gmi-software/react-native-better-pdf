@@ -149,6 +149,7 @@ test('enableDoubleTapZoom={false}: both taps are page taps and nothing zooms', a
   // At 85% of an unzoomed A4 page's width a tap reports x ≈ 505 pt.
   await screen.tapAt(await viewerPoint(screen, 0.85, 0.55));
   await expectEvent(screen, /^tap: page 1 at 50\d, \d+ pt$/);
+  await expect(tapCount(screen)).toHaveText('taps: 1');
   await button(screen, '2×tap on').tap();
   await expect(button(screen, '2×tap off')).toBeVisible();
   // Text selection off too: on iOS a double tap on text selects a word.
@@ -156,6 +157,7 @@ test('enableDoubleTapZoom={false}: both taps are page taps and nothing zooms', a
   await expect(button(screen, 'Sel off')).toBeVisible();
   await doubleTapAt(device, screen, await viewerPoint(screen, 0.5, 0.55));
   await expectEvent(screen, /^tap: page 1 at 29\d, \d+ pt$/);
+  await expect(tapCount(screen)).toHaveText('taps: 3');
   // Long enough for the zoom animation a double tap would start.
   await hold(2_000);
   expect((await readViewport(screen))?.scale).toBe(1);
