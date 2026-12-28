@@ -210,7 +210,7 @@ Every run writes to `example/.e2e/` (gitignored):
 | `report.json`, `junit.xml` | Machine-readable results |
 | `results/<test>/trace.md` | For a failed test: each step with its duration and screen changes, the screen tree at the failure, the error |
 | `results/<test>/attempt-N/screenshots/` | The failure screenshot and every `expectDrawn` screenshot |
-| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`; not on iOS in CI, where recording hangs) |
+| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`; not in CI, where recording fails tests) |
 | `logs/fixture-server.log` | Every request the app made to the fixture server |
 
 - Read `trace.md` first: its screen tree shows exactly what the locator saw.
@@ -244,23 +244,34 @@ client starts it with.
 
 ## CI
 
-`.github/workflows/e2e.yml` runs on pull requests and pushes to `main` that
-touch the library, the example, the fixtures or the lockfile, and on demand
-(`workflow_dispatch`):
+`.github/workflows/e2e.yml` runs in two sizes:
 
-| Job | Runner | Device | Build |
-| --- | --- | --- | --- |
-| iOS, two shards | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch |
-| Android build | `ubuntu-24.04` | none | Release APK, `x86_64`, built once for the next two |
-| Android smoke, API 34 and 35 | `ubuntu-24.04` + KVM | one `google_apis` x86_64 emulator each (`reactivecircus/android-emulator-runner`) | the APK above |
-| Android | `ubuntu-24.04` + KVM | API 35 for the default suite, then API 34 for `e2e:android-legacy` | the APK above |
+- **Smoke**, about 12 minutes with the build: on every pull request that
+  touches the library, the example, the fixtures or the lockfile.
+- **Full**, about an hour: on pushes to `main` that touch the same paths,
+  every night, and on demand. Run it before merging a change to gestures,
+  layout, forms or printing, and any iOS change: the smoke tests run on
+  Android only. Either add the `full e2e` label to the pull request (it runs
+  once; remove and add the label to run it again), or start it for a branch
+  with `gh workflow run e2e.yml --ref <branch>`.
 
+| Job | Runs in | Runner | Device | Build |
+| --- | --- | --- | --- | --- |
+| Android build | both | `ubuntu-24.04` | none | Release APK, `x86_64`, built once for the Android jobs |
+| Android smoke, API 34 and 35 | smoke, and full except by label | `ubuntu-24.04` + KVM | one `google_apis` x86_64 emulator each (`reactivecircus/android-emulator-runner`) | the APK above |
+| Android 1/2 and 2/2 | full | `ubuntu-24.04` + KVM | API 35, half of the default suite each | the APK above |
+| Android legacy | full | `ubuntu-24.04` + KVM | API 34, `e2e:android-legacy` | the APK above |
+| iOS 1/2 and 2/2 | full | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch, built in each job |
+
+- Each iOS job builds the app itself: a new simulator is busy for minutes
+  after its first boot, and the build uses that time.
+  `tests/scripts/wait-for-simulator.sh` then waits until the app launches
+  quickly, for 5 minutes at most.
 - The suite installs the app before its first test.
 - Reports (`report.html`, `report.json`, `junit.xml`, `summary.md`) and the
-  failed tests' traces, screenshots and (Android) videos are uploaded as the
-  `e2e-ios-1`, `e2e-ios-2`, `e2e-android-smoke-34`, `e2e-android-smoke-35`
-  and `e2e-android` artifacts, also when the run
-  fails. `summary.md` is copied to the job summary.
+  failed tests' traces and screenshots are uploaded as one artifact per job
+  (`e2e-ios-1`, `e2e-android-2`, `e2e-android-smoke-34`, …), also when the
+  run fails. `summary.md` is copied to the job summary.
 - CI mode: one worker, one retry (a test that passes on retry is reported
   as flaky), the agent cache read-only and strict: a recording that no
   longer replays fails with `REPLAY_STALE` instead of calling the model.

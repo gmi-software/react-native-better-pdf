@@ -1,0 +1,18 @@
+name: Full E2E
+
+# Adding the `full e2e` label to a pull request runs the full suite on it once.
+# Remove and add the label to run it again. Its own workflow: any label starts
+# a `labeled` run, which in e2e.yml would cancel the smoke run of the pull
+# request.
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    if: github.event.label.name == 'full e2e'
+    uses: ./.github/workflows/e2e.yml
