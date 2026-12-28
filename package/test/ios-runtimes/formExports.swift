@@ -401,8 +401,9 @@ func describeUnamendableForm() throws {
 
 /// A change to a field the file to write does not have.
 func describeMissingField() throws {
-  let form = DocumentForm(document: ColorSchemeDocument(url: fixtures.appendingPathComponent("forms.pdf"))!)
   for value in [NativePdfFormValue(name: "agree", isChecked: true), NativePdfFormValue(name: "name", text: "Ada")] {
+    // A new form each time: a form keeps its earlier changes.
+    let form = DocumentForm(document: ColorSchemeDocument(url: fixtures.appendingPathComponent("forms.pdf"))!)
     try form.setValues([value])
     let destination = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
     try Data("earlier export".utf8).write(to: destination)

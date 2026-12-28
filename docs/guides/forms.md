@@ -52,10 +52,11 @@ const { filePath } = await pdf.current!.exportDocument(); // share or upload it
   `filePath` is the library's downloaded copy: exporting over it, or
   anywhere else in that cache, is rejected (`invalid-argument`).
   Printing and `renderPage` show the form as filled in too. On iOS, an
-  export or print job whose file would miss a change to a field rejects with
-  `io-error` (since 1.3.3), and a file already at `filePath` stays as it was.
-  On iOS 27 this happens for a radio group whose options have no names in
-  the file: PDFKit then turns on more than the chosen one.
+  export or print job whose file is known to miss a change to a field rejects
+  with `io-error` (since 1.3.3), and a file already at `filePath` stays as it
+  was. On iOS 27 this happens for a radio group whose options have no names
+  in the file: PDFKit then turns on more than the chosen one. A checkbox or
+  radio button whose state cannot be read back from the file does not reject.
 - Password protection of an export: the password that opened the document
   opens the export, with the same permissions (printing, copying, form
   filling), and a document that opens without a password still does.
