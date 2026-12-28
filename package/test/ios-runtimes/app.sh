@@ -14,18 +14,38 @@ minimum="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist
 # shellcheck source=simulator.sh
 . "$here/simulator.sh"
 
+# From `simctl launch` to the app's first report. On CI, the launch and the
+# documents together took over 3 minutes on a just booted iOS 27.2, with no
+# document near its own limit.
+launch_limit=300
+# From the first report to the last. The app itself gives up on a document after
+# 10 s (ReopenScreen.tsx) and on delivering a report after 28 s.
+documents_limit=90
+
 work="$(mktemp -d)"
-# What the app reports (example/launchArguments.ts), a line per request.
-touch "$work/reports.txt"
+# What the app reports (example/launchArguments.ts): the reports of each check
+# in a file named after the request's path, a line each with its number, when
+# the app sent it, when it came (ms) and the text, tab-separated.
+mkdir "$work/reports"
 /usr/bin/python3 -c '
-import http.server, sys, urllib.parse
+import http.server, os, sys, threading, time, urllib.parse
+
+lock = threading.Lock()
+seen = set()
 
 class Report(http.server.BaseHTTPRequestHandler):
     timeout = 5
 
     def do_GET(self):
-        with open(sys.argv[1], "a") as reports:
-            reports.write(urllib.parse.unquote(urllib.parse.urlsplit(self.path).query) + "\n")
+        url = urllib.parse.urlsplit(self.path)
+        check = os.path.basename(url.path)
+        report = dict(urllib.parse.parse_qsl(url.query))
+        with lock:
+            # Sent again when the app missed the answer.
+            if (check, report["n"]) not in seen:
+                seen.add((check, report["n"]))
+                with open(os.path.join(sys.argv[1], check), "a") as reports:
+                    print(report["n"], report["at"], int(time.time() * 1000), report["line"], sep="\t", file=reports)
         self.send_response(204)
         self.end_headers()
 
@@ -36,15 +56,22 @@ class Report(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Report)
 print(server.server_address[1], flush=True)
 server.serve_forever()
-' "$work/reports.txt" > "$work/port" &
+' "$work/reports" > "$work/port" &
 server=$!
 disown "$server"
-trap 'kill "$server"; rm -rf "$work"' EXIT
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+udid=
+trap 'kill "$server"; rm -rf "$work"; [ -z "$udid" ] || remove_simulator "$udid"' EXIT
+for _ in {1..60}; do
   [ -s "$work/port" ] && break
   sleep 0.5
 done
-report_url="http://127.0.0.1:$(cat "$work/port")/"
+[ -s "$work/port" ] || { echo "The report server did not start." >&2; exit 1; }
+report_url="http://127.0.0.1:$(cat "$work/port")"
+
+# limited <seconds> <command> ...: a simctl that hangs fails.
+limited() {
+  perl -e 'alarm shift; exec @ARGV' "$@"
+}
 
 # older <a> <b>: whether iOS a is older than iOS b (major.minor).
 older() {
@@ -55,42 +82,93 @@ older() {
   (( a[0] < b[0] || (a[0] == b[0] && ${a[1]:-0} < ${b[1]:-0}) ))
 }
 
-# Not piped into grep -q: under pipefail its early exit fails the pipe.
-running() {
-  local services
-  services="$(xcrun simctl spawn "$1" launchctl list)"
-  grep -q "UIKitApplication:$bundle" <<< "$services"
+# print_reports <file> <launched, ms>: each report with the time since the
+# launch, since the report before it, and how long it took to arrive.
+print_reports() {
+  awk -F '\t' -v launched="$2" '
+    $1 > next_number { printf "  (%d reports never arrived)\n", $1 - next_number }
+    {
+      printf "  %6.1fs  %+6.1fs  %s", ($2 - launched) / 1000, ($2 - (NR > 1 ? sent : launched)) / 1000, $4
+      if ($3 - $2 >= 1000) printf "  (arrived %.1fs later)", ($3 - $2) / 1000
+      print ""
+      sent = $2
+      next_number = $1 + 1
+    }' "$1"
 }
 
-# check <udid> <name> <link> <seconds> <line>: starts the app on the link
-# and waits for it to report the line.
+# where <report>: what the app was doing after its last report.
+where() {
+  case "$1" in
+    '') echo 'before its first report' ;;
+    'Reopening '*)
+      # Reopening <opened> / <count>
+      local opened=${1#Reopening }
+      echo "opening document $(( ${opened%% *} + 1 )) of ${1##* }"
+      ;;
+    *) echo "after \"$1\"" ;;
+  esac
+}
+
+app_pid=
+# check <udid> <name> <link> <line>: starts the app on the link and waits for
+# it to report the line. On a failure, sets `reason`:
+#   launch     simctl or the simulator, or an app that hangs before its JS runs
+#   crashed    the app's process ended
+#   documents  the app says a document failed, or reports nothing more
 check() {
-  local udid=$1 name=$2 link=$3 line=$5 result=1
-  local deadline=$(( $(date +%s) + $4 ))
-  xcrun simctl terminate "$udid" "$bundle" > /dev/null 2>&1
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    running "$udid" || break
-    sleep 1
-  done
-  : > "$work/reports.txt"
-  xcrun simctl launch "$udid" "$bundle" -BetterPdfLink "$link" -BetterPdfReport "$report_url" > /dev/null || return 1
-  while [ "$(date +%s)" -lt "$deadline" ]; do
-    sleep 2
-    if grep -qxF "$line" "$work/reports.txt"; then
-      result=0
-      break
-    fi
-    grep -qE '^(Stalled|Failed at)' "$work/reports.txt" && break
-    running "$udid" || { echo "The app is not running."; break; }
-  done
-  xcrun simctl io "$udid" screenshot "$screenshots/$name.png" > /dev/null 2>&1
-  if [ $result -eq 0 ]; then
-    echo "ok: $name"
-  else
-    echo "FAILED: $name. The app reported:"
-    sed 's/^/  /' "$work/reports.txt"
+  local udid=$1 name=$2 link=$3 line=$4
+  local reports="$work/reports/$version-$name" launched deadline output lines last='' alive time
+  reason=
+  if [ -n "$app_pid" ]; then
+    limited 60 xcrun simctl terminate "$udid" "$bundle" > /dev/null 2>&1
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      kill -0 "$app_pid" 2> /dev/null || break
+      sleep 1
+    done
   fi
-  return $result
+  : > "$reports"
+  launched="$(now_ms)"
+  if output="$(limited "$launch_limit" xcrun simctl launch "$udid" "$bundle" \
+    -BetterPdfLink "$link" -BetterPdfReport "$report_url/$version-$name")"; then
+    # Prints "<bundle id>: <pid>"; a simulator's processes are the Mac's.
+    app_pid="${output##* }"
+    echo "$name: simctl launch took $(seconds_since "$launched")s"
+  else
+    reason="launch: simctl launch failed after $(seconds_since "$launched")s"
+  fi
+  deadline=$(( launched / 1000 + launch_limit ))
+  while [ -z "$reason" ]; do
+    sleep 1
+    # Both before the reports are read, so what came until then counts.
+    alive=1
+    kill -0 "$app_pid" 2> /dev/null || alive=0
+    time="$(date +%s)"
+    lines="$(cut -f 4- "$reports")"
+    if [ -z "$last" ] && [ -n "$lines" ]; then
+      deadline=$(( time + documents_limit ))
+    fi
+    last="${lines##*$'\n'}"
+    if grep -qxF "$line" <<< "$lines"; then
+      break
+    elif grep -qE '^(Stalled|Failed at)' <<< "$lines"; then
+      reason="documents: the app reported \"$last\""
+    elif [ $alive -eq 0 ]; then
+      reason="crashed: the app's process ended $(where "$last")"
+    elif [ "$time" -ge "$deadline" ]; then
+      if [ -z "$last" ]; then
+        reason="launch: the app runs but reported nothing in ${launch_limit}s"
+      else
+        reason="documents: stuck $(where "$last"), ${documents_limit}s after the first report"
+      fi
+    fi
+  done
+  limited 60 xcrun simctl io "$udid" screenshot "$screenshots/$name.png" > /dev/null 2>&1
+  print_reports "$reports" "$launched"
+  if [ -n "$reason" ]; then
+    echo "FAILED: $name, $reason"
+    return 1
+  fi
+  echo "ok: $name"
 }
 
 failed=()
@@ -105,16 +183,25 @@ for version in "$@"; do
     continue
   fi
   touch "$work/started"
-  xcrun simctl install "$udid" "$app"
+  app_pid=
+  installing="$(now_ms)"
+  if ! xcrun simctl install "$udid" "$app"; then
+    failed+=("$version: the app did not install")
+    remove_simulator "$udid"
+    udid=
+    continue
+  fi
+  echo "app installed in $(seconds_since "$installing")s"
   screenshots="${SCREENSHOTS:-$work/screenshots}/$version"
   mkdir -p "$screenshots"
   # One viewer after another, each closed on its load event.
-  check "$udid" reopen 'betterpdfexample://reopen?count=5&source=bundled' 180 'Reopened 5 / 5' ||
-    failed+=("$version: reopen")
+  check "$udid" reopen 'betterpdfexample://reopen?count=5&source=bundled' 'Reopened 5 / 5' ||
+    failed+=("$version: reopen, $reason")
   # Typed into the form through setFormFieldValues, read back from PDFKit.
-  check "$udid" forms 'betterpdfexample://showcase?feature=forms' 90 'name: Anna Kowalska' ||
-    failed+=("$version: forms")
+  check "$udid" forms 'betterpdfexample://showcase?feature=forms' 'name: Anna Kowalska' ||
+    failed+=("$version: forms, $reason")
   remove_simulator "$udid"
+  udid=
   sleep 5
   if [ -n "$(print_crashes "$process" "$work/started")" ]; then
     print_crashes "$process" "$work/started"

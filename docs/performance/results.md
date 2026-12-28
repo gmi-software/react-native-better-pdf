@@ -11,6 +11,14 @@ Emulator timings are not device timings; use them for before/after and
 library-vs-library comparisons only. Differences below ~1 percentage point of
 janky frames or ~10% CPU are within run-to-run noise here.
 
+> **Correction (2026-12-28): do not use the total and render-thread CPU
+> figures in §1–§23.** The harness added up the CPU time of the threads
+> alive at each sample, so a thread that exited in between took its whole
+> time out of the total. Totals came out too low, and in some runs negative.
+> This applies to every library comparison made from them. Load, memory and
+> frame figures are not affected. The numbers are left as they were recorded.
+> §24 has the details.
+
 ## 1. Baseline (before optimization)
 
 `android-2026-09-29T14-33-32-528Z.json`
@@ -1214,3 +1222,88 @@ background variants have no raw file left.
 
 Grey pages: copies of `large`'s coverage bitmaps stayed `ALPHA_8` (325 of
 325; 98 colour copies stayed `ARGB_8888`), drawn with the page's own paint.
+
+## 24. Both libraries on a phone (2026-12-12), and the CPU correction (2026-12-28)
+
+Realme 8 Pro (RMX3081, Snapdragon 720G), Android 13 with SDK extension 23
+(so Better PDF uses the PDF module's renderer), 1080×2400, 61 Hz. Release
+build of the example app at `b3a7118` (1.3.1), react-native-pdf 7.0.5,
+`run-android.mjs --runs 10` on `large` and `extreme`: cold starts, libraries
+interleaved, no failed runs. Raw data:
+[`benchmarks/published/realme-8-pro-2026-12-12.json`](../../benchmarks/published/realme-8-pro-2026-12-12.json).
+Medians of 10, range in brackets:
+
+| Fixture | Library | Time to `onLoad` (ms) | Peak PSS (MB) | Frames in the scroll window | Window (s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| large | better | **76.5** (73–79) | **167.2** (164.4–167.9) | 534.5 (530–542) | 8.9 |
+| large | react-native-pdf | 581.5 (555–593) | 615.6 (613.9–620.2) | 537 (533–543) | 8.8 |
+| extreme | better | **78** (74–83) | **246.5** (238.5–251.2) | 535.5 (530–548) | 9.0 |
+| extreme | react-native-pdf | 1064.5 (884–1129) | 968.1 (966.6–971.3) | 541 (533–546) | 8.8 |
+
+- `onLoad` comes 7.6× (`large`) and 13.6× (`extreme`) sooner, and peak PSS is
+  27% and 25% of react-native-pdf's. The ranges are far apart.
+- `onLoad` fires before a page is drawn. The time to the first visible page
+  was not measured.
+- Scrolling is a tie: both draw about 60 frames per second, the screen's
+  rate. gfxinfo called 34–73% of the frames janky, for both libraries. In
+  Perfetto traces of three more runs per library (`extreme`), the app missed
+  its deadline on 5–7 (Better PDF) and 2–6 (react-native-pdf) of 414–430
+  frames, so that percentage is not used here.
+- One 60 Hz phone. Nothing here covers 90/120 Hz screens, small documents or
+  versions after 1.3.1.
+
+The warm-up pass before it, one run per cell and in no median:
+
+| Fixture | Time to `onLoad`: Better / rn-pdf | Peak PSS: Better / rn-pdf |
+| --- | --- | --- |
+| small | 243 / **178** ms | **139.2** / 150.2 MB |
+| medium | **91** / 385 ms | 212.3 / **184.7** MB |
+
+One run shows no difference either way, but Better PDF did not win every
+cell, so no claim is made for small documents.
+
+### Why the older CPU figures are wrong
+
+The harness added up utime + stime over the threads in `/proc/<pid>/task`,
+grouped by name, at the start and the end of the scroll window. That sum
+falls when a thread exits. The app unmounts the viewer as soon as its 10 s
+window ends, and the second sample could come after that:
+
+- Five more runs per cell with memory sampling paused during the scroll
+  window started it about 0.6 s later. All 10 react-native-pdf totals came
+  out negative (−48% to −51.2%), and Better PDF's render thread was missing
+  from all 10 of its runs (29.5–36.2%).
+- In the runs with sampling on, the render thread was missing from one of
+  Better PDF's 20 runs (44.2%, the others 84.9–94.8%).
+
+The traces (about 50 MB each, not in the repository) recorded the scheduler,
+which gives the process's real time on the CPU in the same runs, from the
+first swipe to the last (about 8 s), as percent of one core:
+
+| `extreme`, run | Better: scheduler / old harness | rn-pdf: scheduler / old harness |
+| --- | --- | --- |
+| 1 | 102.2 / 96.1 | 132.2 / 127.8 |
+| 2 | 101.9 / **50.3** | 131.6 / 126.8 |
+| 3 | 97.8 / 93.3 | 134.6 / 131 |
+
+By the scheduler, Better PDF used about three quarters of react-native-pdf's
+CPU here, not the quarter to a third the emulator tables suggest. That is
+three runs of one document, with tracing on and memory sampling running, so
+it is a cross-check and not a published comparison. In every run the app's
+binder threads, which answer the memory sampling among other things, took
+10–13% of a core. A corrected comparison needs a `--no-memory` run on a
+phone, which has not been done.
+
+The scheduler figure, in Perfetto's SQL (`w`: the app's `upid`, and the times
+of its first and last `deliverInputEvent` slice as `a` and `b`):
+
+```sql
+SELECT 100.0 * SUM(MIN(s.ts + s.dur, w.b) - MAX(s.ts, w.a)) / (w.b - w.a)
+FROM sched s JOIN thread t USING (utid) JOIN w ON t.upid = w.upid
+WHERE s.dur > 0 AND s.ts < w.b AND s.ts + s.dur > w.a
+```
+
+Since 1.3.3 the harness reads the process's own counter, keeps thread
+figures apart, stops swiping in time for the second sample and marks a
+sample it cannot trust as invalid (`benchmarks/android-metrics.mjs`, with
+tests).

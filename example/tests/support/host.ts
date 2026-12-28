@@ -44,13 +44,15 @@ export function adb(device: Device, ...args: string[]): string {
   );
 }
 
+const PORT_MAPPING = [`tcp:${APP_FIXTURE_PORT}`, `tcp:${HOST_FIXTURE_PORT}`];
+
 /**
  * Lets the app reach the fixture server: an emulator's `localhost` is the
  * emulator itself. A simulator shares the Mac's network and needs nothing.
  */
 export function prepareDevice(device: Device): void {
   if (device.unstable_raw.platform !== 'android') return;
-  adb(device, 'reverse', `tcp:${APP_FIXTURE_PORT}`, `tcp:${HOST_FIXTURE_PORT}`);
+  adb(device, 'reverse', ...PORT_MAPPING);
   // Android 14+ keyboards open a "Try out your stylus" sheet on the first
   // text input, which covers the search field.
   adb(
@@ -62,6 +64,17 @@ export function prepareDevice(device: Device): void {
     'stylus_handwriting_enabled',
     '0',
   );
+}
+
+/**
+ * Sets the port mapping again if it is gone: the device drops it when its
+ * adb connection breaks, and every later download would then fail.
+ */
+export function restorePortMapping(device: Device): void {
+  if (device.unstable_raw.platform !== 'android') return;
+  if (adb(device, 'reverse', '--list').includes(PORT_MAPPING.join(' '))) return;
+  console.warn('The fixture server port mapping was lost; setting it again.');
+  adb(device, 'reverse', ...PORT_MAPPING);
 }
 
 type Point = { x: number; y: number };
