@@ -481,7 +481,8 @@ export interface PdfViewProps extends ViewProps {
    * Form fields (text fields, checkboxes, radio buttons, choices) can be
    * filled in by touch; `false` shows them as they are. Read and set values
    * with `ref.getFormFields()` / `ref.setFormFieldValues()` either way.
-   * Android: needs Android 15+, or Android 12–14 with SDK extension 13.
+   * Android: needs Android 15+, or Android 12–14 with SDK extension 13;
+   * other devices do not draw form fields either.
    * Default `true`.
    */
   enableFormFilling?: boolean | undefined;

@@ -640,7 +640,8 @@ deliver (SDK extension 13).
 
 ## Annotations
 
-Annotations are drawn from their appearance streams, always on (no
+Annotations are drawn from their appearance streams where the platform
+renderer draws them (table below), always on (no
 `enableAnnotationRendering` switch — nothing to gain from hiding them).
 Measured with the `annotations` fixture (one annotation of each kind, with
 appearance stream and Print flag):
@@ -651,16 +652,19 @@ API 35 emulator).
 
 | Kind | iOS | Android < 15 | Android 15–16 | Android 17+ |
 | --- | --- | --- | --- | --- |
-| Form field (widget) | ✅ | ✅ | ✅ | ✅ |
+| Form field (widget) | ✅ | ❌ | ✅ | ✅ |
 | Highlight | ✅ | ❌ | ✅ | ✅ |
 | FreeText | ✅ | ❌ | ✅ | ✅ |
 | Text (sticky note) | ✅ | ❌ | ✅ | ✅ |
 | Stamp | ✅ | ❌ | ❌ | ✅ |
 | Square, Circle, Line, Polygon, Ink, Underline, StrikeOut | ✅ | ❌ | ❌ | ❌ |
 
-- Android's `PdfRenderer` draws no annotations but form fields unless asked
-  through `RenderParams` flags (API 35: highlight, text; API 37 adds stamp,
-  free text). Print mode draws none either (tested with the Print flag set).
+- From API 35, Android's `PdfRenderer` draws form fields, and other
+  annotations only when asked through `RenderParams` flags (API 35:
+  highlight, text; API 37 adds stamp, free text). Before that (and on 12–14
+  without SDK extension 13) it has no such flags and draws no
+  annotations, form fields included (API 24 and 34 emulators, `annotations`
+  and `forms` fixtures). Print mode draws none either (tested with the Print flag set).
   The flags are passed from API 35 on (`PdfRendererPage+renderForDisplay.kt`;
   API 37's as literals, as the module compiles against API 36; verified on an
   API 37 emulator). Measured cost: none beyond noise (mean page render
@@ -669,7 +673,8 @@ API 35 emulator).
   so it cannot fill the gap either. The remaining kinds would need drawing
   the appearance streams ourselves — e.g. by merging them into a rendering
   copy of the page — which is not implemented.
-- The earlier claim "annotations always render" was wrong for Android; it
+- The earlier claims "annotations always render" and, until 1.3.3, "form
+  fields are drawn on every version" were wrong for Android; the first
   was found while checking API parity with react-native-pdf (whose bundled
   PDFium draws every kind).
 
@@ -1580,7 +1585,8 @@ ref.exportDocument(options?: { filePath?: string }): Promise<{ filePath: string 
 
 Requested in react-native-pdf with annotation editing and signature
 fidelity (community request 6). PDFKit already let readers fill forms in
-on iOS; Android showed them read-only.
+on iOS; Android had no form support (see [Annotations](#annotations) for
+where it draws fields at all).
 
 - **Fields by name, typed by `type`**: a discriminated union (`text`,
   `checkbox`, `radio`, `combo-box`, `list-box`, `signature`,
@@ -2163,9 +2169,10 @@ every gesture to the list.
   only while every download reports its size.
 - **Viewing only.** `print`, `exportDocument`, `getFormFields` and
   `setFormFieldValues` reject when there are several sources, and form
-  fields cannot be filled in by touch (they are still drawn). Printing and
-  exporting need one file, and Android has no API that merges PDF files
-  (the library's own parser only reads); see principle 5.
+  fields cannot be filled in by touch (they are drawn as in one
+  document). Printing and exporting need one file, and Android has no API
+  that merges PDF files (the library's own parser only reads); see
+  principle 5.
 - **Links** within a source lead to its pages in the set. The named
   actions mean the whole set, as PDFKit handles them; Android follows:
   `FirstPage` and `LastPage` lead to the set's ends, and `NextPage` and
