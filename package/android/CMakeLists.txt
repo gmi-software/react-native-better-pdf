@@ -10,6 +10,7 @@ add_library(${PACKAGE_NAME} SHARED
         src/main/cpp/Base64Document.cpp
         src/main/cpp/NativeBase64Document.cpp
         src/main/cpp/NativePageCoverage.cpp
+        src/main/cpp/NativePdfRenderer.cpp
         src/main/cpp/PageCoverage.cpp
 )
 

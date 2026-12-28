@@ -17,7 +17,9 @@ internal inline fun <T> ResolvedSource.readOrRefetch(reopen: (mode: PdfCacheMode
   try {
     return read(fresh)
   } catch (failure: PdfFailure) {
-    if (failure.code == PdfErrorCode.INVALID_PDF) fresh.remote?.discard()
+    // Unsupported: after the first failure Android 8 can't tell whether this
+    // copy is readable (StickyOpenFailure).
+    if (failure.code == PdfErrorCode.INVALID_PDF || failure.code == PdfErrorCode.UNSUPPORTED_PDF) fresh.remote?.discard()
     throw failure
   }
 }

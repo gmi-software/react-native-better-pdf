@@ -52,6 +52,10 @@ For an overview of what each platform supports, see the
     [Forms and annotations](compatibility.md#forms-and-annotations).
   - Password-protected PDFs require Android 15+; other devices report
     `unsupported-pdf`.
+  - On Android 8.0 and 8.1, after a document that could not be opened
+    (damaged, or password-protected), no other document opens until the app
+    restarts: `unsupported-pdf`. A file that is not a PDF at all does not
+    cause this.
   - Text selection requires Android 15+; other devices ignore long presses.
   - Search requires Android 15+; other devices report `isSupported: false`.
   - Links work on every Android version, in every form (read from the

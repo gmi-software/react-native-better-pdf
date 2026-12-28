@@ -41,6 +41,7 @@ Results of the last runs: [Validation](#validation).
 | Not a PDF, empty file, not a PDF as base64 | `invalid-pdf` | ✅ | ✅ |
 | Invalid base64, `data:` URI | `invalid-source` + exact message | ✅ | ✅ |
 | Truncated file, garbage xref | `invalid-pdf` or recovered, no crash | ✅ | ✅ |
+| Documents after one that failed | They open, in the same process; on Android 8 `unsupported-pdf` until a restart | ✅ | ✅ from Android 9; run by hand on API 24 and 26, which is where it can fail |
 | Password-protected (file and base64) | `password-required` → `invalid-password` → unlocked, drawn | ✅ | ✅ |
 | Every new password loads again | `start, error` per wrong password, then `start, load, p1 s1` | ✅ | ✅ |
 | The drawn-page check on an error screen | must fail (guards `expectDrawn`) | ✅ | ✅ |

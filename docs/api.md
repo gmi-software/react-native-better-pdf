@@ -186,6 +186,15 @@ view showing several sources, still has nothing to fill in.
 `invalid-password` · `unsupported-pdf` · `page-render-failed` (`error.page`) ·
 `out-of-memory` (`error.page` while rendering)
 
+`unsupported-pdf` is a password-protected document on an Android device that
+can't open one. On Android 8.0 and 8.1 it is also every document after one
+that could not be opened (damaged, or password-protected), until the app
+restarts. A file that is not a PDF at all does not cause this.
+`error.message` says which, for logging; on those versions, don't tell
+readers that the document has a password. One that is already open keeps
+the pages it has drawn; others fail with `page-render-failed`, and
+`renderPage` rejects with `unknown`.
+
 A redirect that is not followed is an `http-error` with the redirect's
 status; see [Redirects](guides/sources-and-loading.md#redirects).
 
