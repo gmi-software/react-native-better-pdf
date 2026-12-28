@@ -1,5 +1,10 @@
 import { test as base } from '@e2e-dev/mobile';
-import { androidRenderer, prepareDevice, resetFixtureServer } from './host';
+import {
+  androidRenderer,
+  prepareDevice,
+  resetFixtureServer,
+  restorePortMapping,
+} from './host';
 
 /** iOS: PDFKit. Android: see androidRenderer in host.ts. */
 export type Renderer = 'pdfkit' | 'modern' | 'legacy';
@@ -13,8 +18,8 @@ export type Renderer = 'pdfkit' | 'modern' | 'legacy';
  *   instead of half the suite failing one test at a time;
  * - `renderer`: the device's renderer, for the few tests whose outcome
  *   depends on it;
- * - `cleanServer` (auto): the fixture server online and sending real PDFs
- *   before every test, whatever the last one left.
+ * - `cleanServer` (auto): the fixture server online, sending real PDFs and
+ *   reachable from the device before every test, whatever the last one left.
  */
 export const test = base.extend<
   { cleanServer: void },
@@ -54,9 +59,8 @@ export const test = base.extend<
     { scope: 'worker', auto: true },
   ],
   cleanServer: [
-    // A fixture without dependencies (e2e reads the names from the pattern).
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
+    async ({ device }, use) => {
+      restorePortMapping(device);
       await resetFixtureServer();
       await use();
     },

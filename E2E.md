@@ -32,6 +32,7 @@ example/
     │   ├── print.e2e.ts           ref.print and the system dialog
     │   └── lifecycle.e2e.ts       mounts, source swaps, background, rotation
     ├── android/               content:// sources; the legacy-renderer tests (tag legacy-renderer)
+    ├── smoke/                 five short tests for both Android renderers (tag smoke)
     ├── regression/            stress (tag stress) and measurement probes (tag probe)
     ├── bench/                 one iOS benchmark run for benchmarks/run-ios-sim.sh (tag bench)
     ├── agent/                 the only tests that call a model (tag agent)
@@ -86,8 +87,8 @@ example/
   model, and it skips without `AI_GATEWAY_API_KEY`. Everything else makes no
   model call.
 - **Tags pick the suites.** The default run (`bun run e2e`, `e2e:ios`,
-  `e2e:android`, CI) leaves out the tags `stress`, `probe`, `bench` and
-  `legacy-renderer`; each has its own script. Tests tagged `any-renderer`
+  `e2e:android`, CI) leaves out the tags `stress`, `probe`, `smoke`,
+  `bench` and `legacy-renderer`; each has its own script. Tests tagged `any-renderer`
   (links, `content://`) run in the default suite and in the legacy one.
 
 ## Requirements
@@ -164,6 +165,7 @@ bun run e2e:ios tests/pdf/zoom.e2e.ts:44       # the test declared on that line
 bun run e2e:ios --grep 'double tap'            # by title
 bun run e2e:ios --last-failed                  # what failed last time
 bun run e2e:android-legacy                     # API 34 emulator: tags legacy-renderer and any-renderer
+bun run e2e:android-smoke                      # under a minute; on API 34 with E2E_ANDROID_RENDERER=legacy; no video
 bun run e2e:stress --target ios                # stress (slow: extreme.pdf is 414 MB)
 bun run e2e:probe --target android             # timing and memory probes: .e2e/probes/*.json
 bun run e2e:no-cache --tag agent               # agent tests live: recordings neither replayed nor written
@@ -208,7 +210,7 @@ Every run writes to `example/.e2e/` (gitignored):
 | `report.json`, `junit.xml` | Machine-readable results |
 | `results/<test>/trace.md` | For a failed test: each step with its duration and screen changes, the screen tree at the failure, the error |
 | `results/<test>/attempt-N/screenshots/` | The failure screenshot and every `expectDrawn` screenshot |
-| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`; not on iOS in CI, where recording hangs) |
+| `results/<test>/attempt-N/video/video.mp4` | Screen recording of a failed attempt (`video: 'retain-on-failure'`; not in CI, where recording fails tests) |
 | `logs/fixture-server.log` | Every request the app made to the fixture server |
 
 - Read `trace.md` first: its screen tree shows exactly what the locator saw.
@@ -242,20 +244,34 @@ client starts it with.
 
 ## CI
 
-`.github/workflows/e2e.yml` runs on pull requests and pushes to `main` that
-touch the library, the example, the fixtures or the lockfile, and on demand
-(`workflow_dispatch`):
+`.github/workflows/e2e.yml` runs in two sizes:
 
-| Job | Runner | Device | Build |
-| --- | --- | --- | --- |
-| iOS, two shards | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch |
-| Android | `ubuntu-24.04` + KVM | API 35 `google_apis` x86_64 emulator (`reactivecircus/android-emulator-runner`) for the default suite, then API 34 for `e2e:android-legacy` | Release APK, `x86_64`, built once |
+- **Smoke**, about 12 minutes with the build: on every pull request that
+  touches the library, the example, the fixtures or the lockfile.
+- **Full**, about an hour: on pushes to `main` that touch the same paths,
+  every night, and on demand. Run it before merging a change to gestures,
+  layout, forms or printing, and any iOS change: the smoke tests run on
+  Android only. Either add the `full e2e` label to the pull request (it runs
+  once; remove and add the label to run it again), or start it for a branch
+  with `gh workflow run e2e.yml --ref <branch>`.
 
-- Each job builds the app once and installs it through the suite.
+| Job | Runs in | Runner | Device | Build |
+| --- | --- | --- | --- | --- |
+| Android build | both | `ubuntu-24.04` | none | Release APK, `x86_64`, built once for the Android jobs |
+| Android smoke, API 34 and 35 | smoke, and full except by label | `ubuntu-24.04` + KVM | one `google_apis` x86_64 emulator each (`reactivecircus/android-emulator-runner`) | the APK above |
+| Android 1/2 and 2/2 | full | `ubuntu-24.04` + KVM | API 35, half of the default suite each | the APK above |
+| Android legacy | full | `ubuntu-24.04` + KVM | API 34, `e2e:android-legacy` | the APK above |
+| iOS 1/2 and 2/2 | full | `macos-26` | iPhone 17 Pro, iOS 26.5 runtime (pinned; the job fails with the available list if the image lacks it) | Release simulator `.app`, host arch, built in each job |
+
+- Each iOS job builds the app itself: a new simulator is busy for minutes
+  after its first boot, and the build uses that time.
+  `tests/scripts/wait-for-simulator.sh` then waits until the app launches
+  quickly, for 5 minutes at most.
+- The suite installs the app before its first test.
 - Reports (`report.html`, `report.json`, `junit.xml`, `summary.md`) and the
-  failed tests' traces, screenshots and (Android) videos are uploaded as the
-  `e2e-ios-1`, `e2e-ios-2` and `e2e-android` artifacts, also when the run
-  fails. `summary.md` is copied to the job summary.
+  failed tests' traces and screenshots are uploaded as one artifact per job
+  (`e2e-ios-1`, `e2e-android-2`, `e2e-android-smoke-34`, …), also when the
+  run fails. `summary.md` is copied to the job summary.
 - CI mode: one worker, one retry (a test that passes on retry is reported
   as flaky), the agent cache read-only and strict: a recording that no
   longer replays fails with `REPLAY_STALE` instead of calling the model.
@@ -265,7 +281,23 @@ touch the library, the example, the fixtures or the lockfile, and on demand
   are skipped. They have not run yet: run them once locally with a key
   before turning the variable on.
 - The workflow is **not** a required check; `native-gate` stays the merge
-  gate. Make it required once it has a green record.
+  gate.
+
+### Making the Android smoke tests required
+
+The smoke jobs are the candidate for a required check: five tests that open,
+draw, scroll, zoom, search, unlock, fill in and export, replace, close and
+reopen documents on both Android renderers, without the long suite's time or
+its gestures. Before requiring them:
+
+1. Let them run on 20 pull requests and pushes in a row without a failure
+   that a rerun turns green, and without a test reported as flaky.
+2. Give them a gate job as `native-gate` in native.yml is one: it runs on
+   every pull request and passes when no path of this workflow changed. A
+   required check that a `paths` filter skips leaves a pull request waiting
+   for good.
+3. Then add that gate to the branch protection's required checks. The full
+   Android and iOS suites stay informative.
 
 ## Agent-driven tests and the replay cache
 

@@ -1,10 +1,20 @@
 # shellcheck shell=bash
 # Sourced by run.sh and app.sh.
 
+now_ms() {
+  perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+}
+
+# seconds_since <ms>: e.g. 12.3.
+seconds_since() {
+  perl -MTime::HiRes=time -e 'printf "%.1f", time - $ARGV[0] / 1000' "$1"
+}
+
 # new_simulator <iOS version>: boots a new iPhone simulator of that runtime
-# and prints its UDID; fails if the runtime is not installed.
+# and prints its UDID (the timings go to stderr); fails if the runtime is not
+# installed.
 new_simulator() {
-  local found runtime_id device_type udid
+  local found runtime_id device_type udid started
   found="$(xcrun simctl list runtimes -j | /usr/bin/python3 -c '
 import json, sys
 runtimes = [r for r in json.load(sys.stdin)["runtimes"]
@@ -21,11 +31,16 @@ for runtime in sorted(runtimes, key=lambda r: len(r["identifier"])):
     return 1
   fi
   read -r runtime_id device_type <<< "$found"
+  started="$(now_ms)"
   udid="$(xcrun simctl create "ios-runtimes $1" "$device_type" "$runtime_id")" || return 1
+  echo "simulator created in $(seconds_since "$started")s" >&2
+  started="$(now_ms)"
   if ! { xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b > /dev/null; }; then
+    echo "The iOS $1 simulator did not boot ($(seconds_since "$started")s)." >&2
     remove_simulator "$udid" > /dev/null
     return 1
   fi
+  echo "simulator booted in $(seconds_since "$started")s" >&2
   echo "$udid"
 }
 
