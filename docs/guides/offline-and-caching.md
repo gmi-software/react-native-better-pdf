@@ -24,10 +24,12 @@ const source: PdfUriSource = {
   unchanged document is not downloaded again; a changed one replaces the
   copy.
 - **Offline**: when the server cannot be reached (no connection, no answer
-  within 10 seconds, or a 5xx response), the view shows the stored copy and
-  `onLoad` reports `isStale: true`. Without a copy it fails with
-  `network-error`. A 4xx response is an error even with a copy, and so are
-  a redirect that is not followed and more than 10 redirects; see
+  within 10 seconds, a 5xx response, or an `http://` URL the platform
+  refuses; see [Plain `http://`](sources-and-loading.md#plain-http)), the
+  view shows the stored copy and `onLoad` reports `isStale: true`. Without a
+  copy it fails with `network-error`. A 4xx response is an error even with a
+  copy, and so are a redirect that is not followed and more than 10
+  redirects; see
   [Redirects](sources-and-loading.md#redirects).
 - **`cacheKey`** identifies the copy instead of `uri` and `headers`. Set it
   when they change between opens — signed URLs, rotating tokens — or the
