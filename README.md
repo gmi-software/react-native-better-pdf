@@ -2,7 +2,7 @@
 
 <div align="center">
 
-**On Android, your react-native-pdf screen ships its own PDFium and peaks at 550 MB on a 500-page scan? Use the PDF engine the OS already has.**
+**On Android, your react-native-pdf screen ships its own PDFium and peaks at 616 MB on a 500-page scan? Use the PDF engine the OS already has.**
 
 A replacement for **[react-native-pdf](https://github.com/wonday/react-native-pdf)**: PDFKit on iOS, the platform `PdfRenderer` on Android, rendered natively through **[Nitro Views](https://nitro.margelo.com/docs/guides/view-components)**. No bundled PDFium, no WebView, no `react-native-blob-util`, and no JS in the scroll, zoom and render path.
 
@@ -20,29 +20,27 @@ A replacement for **[react-native-pdf](https://github.com/wonday/react-native-pd
 <div align="center">
   <img src="./assets/montage.gif" alt="Two side-by-side scenes on Android, react-native-better-pdf 1.2 against react-native-pdf 7.0.5. Opening a 1,000-page scan: the first page is on screen 0.3 s after the tap against 4.5 s. Scrolling it: 99 to 138 MB of memory in use against 877 to 900 MB" width="540" />
   <br />
-  <sub>react-native-better-pdf 1.2.0 (built from 1c286a8, which has the same Android code) and react-native-pdf 7.0.5 in the same app, release builds on the Android emulator (API 37), with the same 1,000-page scan, already in the disk cache: opening it, then scrolling it with the app's memory (PSS) sampled about every 0.7 s. Each side is the median of 3 takes. The first scene plays at real speed and the second at 2×; the times shown are real seconds. Recorded on 2026-11-06: that day's benchmark runs took 1.6 to 4.6 s for react-native-pdf to open this document, against 0.6 s in the table below.</sub>
+  <sub>react-native-better-pdf 1.2.0 (built from 1c286a8, which has the same Android code) and react-native-pdf 7.0.5 in the same app, release builds on the Android emulator (API 37), with the same 1,000-page scan, already in the disk cache: opening it, then scrolling it with the app's memory (PSS) sampled about every 0.7 s. Each side is the median of 3 takes. The first scene plays at real speed and the second at 2×; the times shown are real seconds. Recorded on 2026-11-06, a slow day for react-native-pdf: its load event for this document took 1.6 to 4.6 s in that day's benchmark runs, against 0.6 s on the emulator on 2026-10-18 and 1.1 s on the phone below.</sub>
 </div>
 
 ## Benchmark
 
-The same app, the same documents and the same layout for both libraries. Medians of 3 runs of release builds on the Android emulator (API 37), both libraries in one session, from the [benchmark harness](docs/benchmarks.md):
+Large scans on a phone: a Realme 8 Pro (Snapdragon 720G, Android 13, 60 Hz), with the same app, documents and layout for both libraries. Medians of 10 cold starts of a release build, react-native-better-pdf 1.3.1, 2026-12-12 ([raw data](benchmarks/published/realme-8-pro-2026-12-12.json)):
 
-| Document | | Time to `onLoad` | Peak memory (PSS) | CPU while scrolling (all cores) |
+| Document | | Time to `onLoad` | Peak memory (PSS) | Frames in 9 s of scrolling |
 | --- | --- | --- | --- | --- |
-| 10 pages, text | react-native-pdf 7.0.5 | 67 ms | 90 MB | 33% |
-| | **react-native-better-pdf** | **57 ms** | **85 MB** | **16%** |
-| 100 pages, images | react-native-pdf 7.0.5 | 165 ms | 130 MB | 59% |
-| | **react-native-better-pdf** | **43 ms** | **128 MB** | **26%** |
-| 500 pages, scans | react-native-pdf 7.0.5 | 417 ms | 550 MB | 111% |
-| | **react-native-better-pdf** | **47 ms** | **104 MB** | **29%** |
-| 1,000 pages, scans | react-native-pdf 7.0.5 | 622 ms | 898 MB | 111% |
-| | **react-native-better-pdf** | **56 ms** | **142 MB** | **34%** |
+| 500 pages, grey scans, 225 MB | react-native-pdf 7.0.5 | 582 ms | 616 MB | 537 |
+| | **react-native-better-pdf** | **77 ms** | **167 MB** | 535 |
+| 1,000 pages, colour scans, 395 MB | react-native-pdf 7.0.5 | 1,065 ms | 968 MB | 541 |
+| | **react-native-better-pdf** | **78 ms** | **247 MB** | 536 |
 
-- **Memory.** react-native-pdf's peak grows with the document: 550 MB at 500 pages, 898 MB at 1,000. Here it stays between 85 and 142 MB, bounded by the pages around the viewport. Pages that are all grey (text, greyscale scans) are kept in one byte per pixel.
-- **Size.** Native code and dex for one Android ABI: ≈ 2.1 MB, against ≈ 5.3 MB for react-native-pdf with its bundled PDFium, AndroidPdfViewer, Gson and react-native-blob-util. `react-native-nitro-modules` adds ≈ 1 MB, shared by every Nitro module in the app.
-- **Load.** `onLoad` fires once the document is open and the first page's size is known, before that page is drawn. react-native-pdf fires `onLoadComplete` after its own load.
+- **Memory.** About a quarter of react-native-pdf's peak on these scans. Only the pages around the viewport are kept, grey ones in one byte per pixel instead of four.
+- **Load.** `onLoad` came 7.6× and 13.6× sooner. It fires once the document is open and the first page's size is known, before that page is drawn, so it is not the time until you see a page. That has not been measured yet, for either library.
+- **Scrolling.** A tie: both draw about 60 frames per second, which is all this screen can show. 90 and 120 Hz screens have not been measured.
+- **Small documents.** Much closer, and no memory advantage shown. On the Android emulator (3 runs, 2026-10-18), 10 pages of text peaked at 85 MB against 90 MB, and 100 pages with images at 128 MB against 130 MB. On the phone they ran only once, as a warm-up. There this library was slower to `onLoad` with the 10 pages (243 ms against 178 ms), and faster with the 100 pages (91 ms against 385 ms) but with a higher peak (212 MB against 185 MB).
+- **Size.** Native code and dex for one Android ABI: ≈ 2.1 MB, against ≈ 5.3 MB for react-native-pdf with its bundled PDFium, AndroidPdfViewer, Gson and react-native-blob-util (measured 2026-10-07). `react-native-nitro-modules` adds ≈ 1 MB, shared by every Nitro module in the app.
 
-Measured on an emulator: compare the libraries, not the absolute times. Frame times there are the same for both libraries, so comparing jank needs a device. On iOS both libraries render with PDFKit, so loads and memory are close, and this library links more code: 526 KB against 161 KB, most of it generated bindings. The [benchmarks](docs/benchmarks.md) describe the method, and the [full results](docs/performance/results.md) include every run and the iOS numbers.
+On iOS both libraries render with PDFKit. Loads and memory are close on the simulator, no iPhone has been measured, and this library links more code: 526 KB against 161 KB, most of it generated bindings. [Benchmarks](docs/benchmarks.md) describes the method and its limits, and the [full results](docs/performance/results.md) include the emulator and iOS numbers.
 
 ## Migration
 
