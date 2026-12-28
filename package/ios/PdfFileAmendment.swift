@@ -126,7 +126,7 @@ struct PdfFileAmendment {
     for (number, body) in objects {
       let offset = file.bytes.count + update.count
       let generation = file.objects[number]?.generation ?? 0
-      table += "\(number) 1\n" + String(format: "%010d %05d n \n", offset, generation)
+      table += "\(number) 1\n" + String(format: "%010ld %05d n \n", offset, generation)
       update.append(contentsOf: "\(number) \(generation) obj\n".utf8)
       update.append(contentsOf: body)
       update.append(contentsOf: "\nendobj\n".utf8)
