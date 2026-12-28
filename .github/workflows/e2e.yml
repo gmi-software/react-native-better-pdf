@@ -2,10 +2,11 @@ name: E2E
 
 # The e2e.com suite (example/tests) against a Release build of the example
 # app: iOS on a macOS runner's simulator, Android on a Linux runner's
-# emulators (hosted Macs cannot nest virtualization): Android 15 for the
-# default suite, Android 14 (API 34, SDK extension 7) for the tests of the
-# legacy PDF renderer. Stress tests, probes and benchmarks run by hand
-# (`bun run e2e:stress`, `e2e:probe`). See E2E.md.
+# emulators (hosted Macs cannot nest virtualization): a short smoke run on
+# both PDF renderers, Android 15 for the default suite, and Android 14 (API
+# 34, SDK extension 7) for the tests of the legacy renderer. Stress tests,
+# probes and benchmarks run by hand (`bun run e2e:stress`, `e2e:probe`). See
+# E2E.md.
 #
 # Not a required check: it is slow, and a simulator or emulator hiccup must
 # not block a merge. native-gate (native.yml) stays the merge gate.
@@ -171,17 +172,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  android:
-    name: Android
+  android-build:
+    name: Android build
     runs-on: ubuntu-24.04
-    # The suite takes ~30 min on an arm64 emulator on an M-series Mac; a
-    # software-rendered x86_64 emulator is slower, and the legacy step and
-    # the build come on top.
-    timeout-minutes: 150
-    env:
-      # Android 15: the platform PDF renderer the default flows need (older
-      # releases report unsupported-pdf for encrypted documents).
-      ANDROID_API_LEVEL: '35'
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -238,6 +232,152 @@ jobs:
           bash tests/scripts/build.sh android | tee "$RUNNER_TEMP/build.log"
           echo "apk=$(tail -n 1 "$RUNNER_TEMP/build.log")" >> "$GITHUB_OUTPUT"
 
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-android-app
+          path: ${{ steps.build.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 14
+
+  # A few minutes on both PDF renderers (tests/smoke): the first answer on a
+  # pull request, and the candidate for a required check (E2E.md, CI).
+  android-smoke:
+    name: Android smoke (API ${{ matrix.api-level }})
+    needs: android-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 34
+            renderer: legacy
+          - api-level: 35
+            renderer: modern
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Restore the Bun cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-android-app
+          path: ${{ runner.temp }}/app
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the smoke tests on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          E2E_ANDROID_DEVICE: emulator-5554
+          E2E_ANDROID_APP: ${{ runner.temp }}/app/app-release.apk
+          E2E_ANDROID_RENDERER: ${{ matrix.renderer }}
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          working-directory: example
+          script: bun run e2e:android-smoke --reporter list,junit,markdown
+
+      - name: Write the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f example/.e2e/summary.md ]; then
+            cat example/.e2e/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-android-smoke-${{ matrix.api-level }}
+          path: |
+            example/.e2e/report.json
+            example/.e2e/report.html
+            example/.e2e/junit.xml
+            example/.e2e/summary.md
+            example/.e2e/results
+            example/.e2e/logs
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android
+    needs: android-build
+    runs-on: ubuntu-24.04
+    # The suite takes ~30 min on an arm64 emulator on an M-series Mac; a
+    # software-rendered x86_64 emulator is slower, and the legacy step comes
+    # on top.
+    timeout-minutes: 150
+    env:
+      # Android 15: the platform PDF renderer the default flows need (older
+      # releases report unsupported-pdf for encrypted documents).
+      ANDROID_API_LEVEL: '35'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Restore the Bun cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download the app
+        id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-android-app
+          path: ${{ runner.temp }}/app
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -251,7 +391,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           E2E_ANDROID_DEVICE: emulator-5554
-          E2E_ANDROID_APP: ${{ steps.build.outputs.apk }}
+          E2E_ANDROID_APP: ${{ runner.temp }}/app/app-release.apk
           AI_GATEWAY_API_KEY: ${{ github.event_name != 'pull_request' && vars.E2E_AGENT_TESTS == 'true' && secrets.AI_GATEWAY_API_KEY || '' }}
         with:
           api-level: ${{ env.ANDROID_API_LEVEL }}
@@ -266,11 +406,11 @@ jobs:
       # The same APK on an image without PdfRenderer's newer API. Its own
       # output directory, so the default suite's report stays.
       - name: Run the legacy-renderer tests on an Android 14 emulator
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           E2E_ANDROID_DEVICE: emulator-5554
-          E2E_ANDROID_APP: ${{ steps.build.outputs.apk }}
+          E2E_ANDROID_APP: ${{ runner.temp }}/app/app-release.apk
         with:
           api-level: 34
           arch: x86_64
