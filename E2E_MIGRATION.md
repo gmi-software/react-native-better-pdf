@@ -45,7 +45,7 @@ test checks beyond the flow.
 | `viewer-event-order` | pdf/lifecycle › swapping the source…; pdf/sources › base64 sources… | `start, load, p5 s1`: `onLoadStart` first |
 | `viewer-scroll-zoom` | pdf/navigation › vertical scrolling…; pdf/zoom › zoomTo… | asserts pages and scale instead of "no crash" |
 | `viewer-viewport` | pdf/navigation › goToViewport and initialViewport… (vertical), …horizontal and paged… | exact viewport text compared, as the flow did |
-| `viewer-single-page` | pdf/navigation › singlePage thumbnails… | |
+| `viewer-single-page` | pdf/navigation › a singlePage preview… | |
 | `viewer-layout-modes` | pdf/layouts › switching layouts keeps the page… | `turnPage` resends a dropped swipe only |
 | `viewer-rtl` | pdf/layouts › enableRTL, continuous (Android), enableRTL, paged | iOS continuous RTL is a PDFKit limitation, as before |
 | `viewer-spreads` | pdf/layouts › facing pages… | |

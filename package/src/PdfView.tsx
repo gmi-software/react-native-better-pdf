@@ -343,7 +343,8 @@ export interface PdfViewProps extends ViewProps {
    */
   enableRTL?: boolean | undefined;
   /**
-   * Show only one page, as a static image — for thumbnails and previews.
+   * Show only one page, as a static image — for a preview. For thumbnails,
+   * show page images ({@linkcode PdfViewRef.renderPage}) instead of a view each.
    * The page is {@linkcode PdfViewProps.initialPage}; `ref.goToPage()`
    * switches it. The view ignores touches, so it can sit inside a
    * `Pressable` or a scrolling list: no scrolling, zooming,

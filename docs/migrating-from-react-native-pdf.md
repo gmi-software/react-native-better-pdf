@@ -317,24 +317,30 @@ react-native-pdf did not open links either; the callback shape changes:
 
 ### Thumbnails
 
+Replace a `<Pdf singlePage>` per thumbnail with page images from the viewer
+that has the document open:
+
 ```diff
 - <TouchableOpacity onPress={() => open(page)}>
 -   <Pdf source={source} singlePage page={page} style={styles.thumb} />
 - </TouchableOpacity>
++ // Once per page, after onLoad: page is zero-based, width in pixels.
++ const { uri } = await ref.current.renderPage(page - 1, { width: 160, format: 'jpeg' });
++
 + <Pressable onPress={() => open(page)}>
-+   <PdfView key={page} source={source} singlePage initialPage={page - 1} style={styles.thumb} />
++   <Image source={{ uri }} style={styles.thumb} resizeMode="contain" />
 + </Pressable>
 ```
 
-A `singlePage` view ignores touches, so the `Pressable` gets the tap and a
-surrounding list scrolls from on top of it. Only that page is rendered.
+The image files are yours to delete. [Thumbnails](guides/page-images-and-documents.md#thumbnails)
+has a complete component.
 
-`key={page}` loads the view again when a recycled list cell (FlashList) or
-a page picker reuses it for another page; without it, the old page stays.
-
-For an image file instead (lists of `<Image>`s, sharing, uploads), render
-the page once: `await ref.current?.renderPage(page, { width })` returns
-`{ uri, width, height }`.
+`<PdfView singlePage initialPage={page - 1} />` also exists, for a single
+preview. It ignores touches, so a surrounding `Pressable` gets the tap, and
+it needs `key={page}` when a recycled list cell reuses it for another page.
+Don't mount one per thumbnail: each opens the document again, and many
+of them at once can exhaust the app's threads on iOS 26 and later
+([Limitations](limitations.md)).
 
 ### Table of contents
 

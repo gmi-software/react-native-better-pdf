@@ -25,5 +25,6 @@
 | On Android, a `content://` document fails with `invalid-source` ("The PDF source is not seekable"), or with `file-not-found` and "Not a whole file" | The provider streams the document or hands out part of a file, which 1.1 and earlier cannot open. Later versions copy it first (see [`content://` URIs on Android](guides/sources-and-loading.md#content-uris-on-android)); on 1.1, copy it to a file and open that. |
 | A base64 source fails with `invalid-source` | `error.message` says why: a `data:` URI prefix to remove, URL-safe base64 (`-`, `_`) to convert, or another character that is not base64. |
 | Tapping a URL link does nothing | The viewer never opens URLs: open them in `onLinkPress`. |
+| On iOS 26 or later, work elsewhere in the app stops after many viewers were shown at once or in quick succession | An iOS bug that blocks threads, see [Limitations](limitations.md). Show thumbnails [as page images](guides/page-images-and-documents.md#thumbnails), not as one `singlePage` view each. |
 | `onPageTap` arrives about 300 ms after the tap | It waits for a possible double tap; `enableDoubleTapZoom={false}` reports taps at once. |
 | The first page sits under the status bar or a header | The viewer adds no safe-area insets: place it in a `SafeAreaView`, or use `contentInset` for translucent bars. |

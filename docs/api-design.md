@@ -555,18 +555,20 @@ fitPolicy?: 'width' | 'height' | 'page';
 ```
 
 - **Same meaning as react-native-pdf:** one page, touches disabled — a
-  thumbnail or preview. The page is `initialPage` (react-native-pdf used its
+  preview. The page is `initialPage` (react-native-pdf used its
   `page` prop); `ref.goToPage()` switches it without animation.
 - **Touches pass through** to React Native parents on both platforms, so a
-  `Pressable` receives taps and a scrolling list scrolls from on top of the
-  thumbnails (e2e: `navigation.e2e.ts` taps a thumbnail and scrolls a strip
-  of twelve by dragging on them). Consequently no `onPageTap`/`onLinkPress`,
+  `Pressable` receives taps and a scrolling list scrolls from on top of it
+  (e2e: `navigation.e2e.ts` taps a preview and scrolls a form by dragging on
+  it). Consequently no `onPageTap`/`onLinkPress`,
   no zoom.
 - **Only that page is rendered** (Android skips prefetch entirely); measured
   on Android: twelve thumbnails of the 100-page fixture added 0.2 MB PSS and
   4.8 MB native heap (one measurement, emulator). Each view opens the
-  document itself, so long thumbnail lists should be virtualized
-  (`FlatList`).
+  document itself, and on iOS 26 and later page analyses that overlap in
+  several viewers can leave blocked threads (#78), so thumbnail lists should
+  show page images instead: `renderPage` (see "Page images"), as the
+  example's strip does since 1.3.3.
 - Takes precedence over `horizontal` and `enablePaging`; default fit is
   `'page'`.
 

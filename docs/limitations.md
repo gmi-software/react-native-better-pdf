@@ -75,6 +75,16 @@ For an overview of what each platform supports, see the
     [Errors](api.md#errors)). iOS reports load failures only.
 - **iOS**: PDFKit does not expose cache statistics; `getStats()` reports
   `-1` for them.
+- **iOS 26 and later**: PDFKit analyses every page it shows, and when that
+  runs in several viewers at once it can leave threads blocked for the rest
+  of the process (an iOS bug,
+  [#78](https://github.com/gmi-software/react-native-better-pdf/issues/78)).
+  Since 1.2.0 documents still load afterwards, but once enough threads are
+  blocked (64 or more, depending on the device), other code in the app that
+  uses concurrent dispatch queues can stop working. Avoid many viewers side
+  by side, or opened quickly one after another: show
+  thumbnails [as page images](guides/page-images-and-documents.md#thumbnails),
+  not as one `singlePage` view each.
 - A base64 source's text is held twice while the document is shown (your
   string and its native copy, each a third larger than the document), so
   large documents are better opened as files. `data:` URIs are not accepted
