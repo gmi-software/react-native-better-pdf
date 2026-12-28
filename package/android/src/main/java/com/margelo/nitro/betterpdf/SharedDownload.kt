@@ -30,7 +30,8 @@ internal class SharedDownload(
   private val onProgress: (download: SharedDownload, loadedBytes: Long, totalBytes: Long?, isComplete: Boolean) -> Unit,
   /**
    * Gets the outcome by calling `settle`, which stores the result unless
-   * [isDetached] and must be called before `onFinished` returns.
+   * [isDetached], leaves no partial file, and must be called before
+   * `onFinished` returns.
    */
   private val onFinished: (download: SharedDownload, settle: (isDetached: Boolean) -> DownloadOutcome) -> Unit,
 ) : Runnable {
@@ -61,7 +62,7 @@ internal class SharedDownload(
     try {
       finish()
     } finally {
-      // Never leave a partial file behind; a no-op once committed.
+      // For a cancelled download, which is never settled.
       partial?.delete()
     }
   }
@@ -85,7 +86,10 @@ internal class SharedDownload(
       }
       failed(failure)
     }
-    onFinished(this, settle)
+    onFinished(this) { isDetached ->
+      // Before anyone hears of the outcome; a no-op once committed.
+      settle(isDetached).also { partial?.delete() }
+    }
   }
 
   private fun download(): (isDetached: Boolean) -> DownloadOutcome {

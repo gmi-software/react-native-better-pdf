@@ -206,6 +206,24 @@ class DocumentCacheTest {
   }
 
   @Test
+  fun `a failure is reported once its partial file is gone`() {
+    server.body = "<html>Sign in</html>".toByteArray()
+    val leftovers = CompletableFuture<List<String>>()
+    val listener = object : DocumentCache.Listener {
+      override fun onProgress(loadedBytes: Long, totalBytes: Long?, isComplete: Boolean) = Unit
+      override fun onReady(copy: CachedCopy, isStale: Boolean, isDownloaded: Boolean) {
+        leftovers.completeExceptionally(AssertionError("Expected a failure"))
+      }
+
+      override fun onFailed(failure: PdfFailure) {
+        leftovers.complete(partialDirectory.list().orEmpty().toList())
+      }
+    }
+    cache.fetch(source(), allowStale = false, listener)
+    assertEquals(emptyList<String>(), leftovers.get(5, TimeUnit.SECONDS))
+  }
+
+  @Test
   fun `non-http sources are rejected`() {
     assertEquals(PdfErrorCode.INVALID_SOURCE, fetch(source("file:///document.pdf")).failure().code)
     assertEquals(0, server.requests.size)

@@ -78,6 +78,15 @@ export function toNativeFormValues(
 export function toNativeFilePath(filePath: string | undefined): string {
   if (filePath == null) return '';
   return filePath.startsWith('file://')
-    ? decodeURIComponent(filePath.slice('file://'.length))
+    ? filePath.slice('file://'.length).replace(/(?:%[\da-f]{2})+/gi, decode)
     : filePath;
+}
+
+/** An escape that is not UTF-8 stays: `file://${path}` with a bare `%`. */
+function decode(escapes: string): string {
+  try {
+    return decodeURIComponent(escapes);
+  } catch {
+    return escapes;
+  }
 }
