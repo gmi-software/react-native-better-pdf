@@ -20,4 +20,96 @@ assembled: 6 pages, delegate separate
   dark page darker: true
   released: true
 forms: changes ["name"], read-only while filling is off: true
+forms.pdf exported: encrypted false, sound sections
+  page 0: content kept, every content object is a stream
+    name: value Ewa (test)
+    agree: state Yes, value Yes, appearances Off Yes
+    plan: state Off, value pro, appearances Off basic
+    plan: state pro, value pro, appearances Off pro
+    country: value France
+    colours: value Blue
+  page 1: content kept, every content object is a stream
+forms-empty-streams.pdf exported: encrypted false, sound sections
+  page 0: content kept, every content object is a stream
+    name: value Ewa (test)
+    agree: state Yes, value Yes, appearances Off Yes
+    plan: state Off, value pro, appearances Off basic
+    plan: state pro, value pro, appearances Off pro
+    country: value France
+    colours: value Blue
+  page 1: content kept, every content object is a stream
+forms-encrypted.pdf exported: encrypted true, sound sections
+  page 0: content kept, every content object is a stream
+    name: value Ewa (test)
+    agree: state Yes, value Yes, appearances Off Yes
+    plan: state Off, value pro, appearances Off basic
+    plan: state pro, value pro, appearances Off pro
+    country: value France
+    colours: value Blue
+  page 1: content kept, every content object is a stream
+forms-encrypted.pdf for printing: encrypted true, sound sections
+  page 0: content kept, every content object is a stream
+    name: value Ewa (test)
+    agree: state Yes, value Yes, appearances Off Yes
+    plan: state Off, value pro, appearances Off basic
+    plan: state pro, value pro, appearances Off pro
+    country: value France
+    colours: value Blue
+  page 1: content kept, every content object is a stream
+odd forms exported:
+  one appearance, as iOS 27 writes it: state Yes, drawn, sound sections
+  no appearance: state Yes, drawn, sound sections
+  a widget listed twice: state Yes, drawn, sound sections
+  a page listed twice: state Yes, drawn, sound sections
+  a button without a place before it: state Yes, drawn, sound sections
+buttons set in a written file:
+  in the page, an escaped name: state Ja #, value Ja #, every content object is a stream, sound sections
+  no state, no value: state On, value On, every content object is a stream, sound sections
+  listed twice, no state: state On, value On, every content object is a stream, sound sections
+  two on states: state Yes, value Yes, every content object is a stream, sound sections
+  no appearances: state Off, value none, not set, every content object is a stream, sound sections
+  one appearance for all states: state Off, value none, not set, every content object is a stream, sound sections
+  only an off appearance: state Off, value none, not set, every content object is a stream, sound sections
+  moved: state Off, value none, not set, every content object is a stream, sound sections
+  no widget: state none, value none, not set, every content object is a stream, sound sections
+button states checked in a written file:
+  on: as on kept, as off lost
+  on, the value a string: as on kept, as off lost
+  on, the value on the field: as on kept, as off lost
+  off: as on lost, as off kept
+  off, no state: as on lost, as off kept
+  the state off, the value on: as on lost, as off lost
+  the state off, its field's value on: as on lost, as off unknown
+  the state on, the value off: as on lost, as off lost
+  on without an appearance for it: as on lost, as off lost
+  a value spelled otherwise: as on unknown, as off lost
+  another place: as on unknown, as off unknown
+  two in its place: as on lost, as off kept
+  no form: as on unknown, as off unknown
+  not a PDF: not read
+forms with another button in the way:
+  a page after an empty branch: other Off, agree Yes, sound sections
+  in one place, after a button without a place: other Off, agree Yes, sound sections
+  in one place, spelled from another corner: agree Yes, other Off, sound sections
+  the second of two options in one place, after a button without a place: Off, B, sound sections
+  the second of two options almost in one place: Off, B, sound sections
+  a field without a name: Yes, sound sections
+  a page without a type before it: Yes, sound sections
+forms PDFKit wrote before, filled in again:
+  agree false, plan basic, shown on: plan 0: agree Off (Off), plan basic (basic), plan Off (basic), sound sections
+  agree true, plan basic, shown on: agree 0 and plan 0: agree Yes (Yes), plan basic (basic), plan Off (basic), sound sections
+  agree false, plan basic, shown on: plan 0: agree Off (Off), plan basic (basic), plan Off (basic), sound sections
+  agree true, plan basic, shown on: agree 0 and plan 0: agree Yes (Yes), plan basic (basic), plan Off (basic), sound sections
+a radio group whose options have lost their names:
+  written before iOS 27, refused since
+  one of them, beside an option named Yes: written before iOS 27, refused since
+  no appearances: written before iOS 27, refused since
+  only off appearances: written before iOS 27, refused since
+  one option, repeated on the next page: written
+a form this library can't amend:
+  turned on: written before iOS 27, refused since
+  turned off: written before iOS 27, refused since
+a form field missing from the file:
+  agree: refused, earlier file kept
+  name: refused, earlier file kept
 done

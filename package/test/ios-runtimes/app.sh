@@ -117,7 +117,7 @@ app_pid=
 #   documents  the app says a document failed, or reports nothing more
 check() {
   local udid=$1 name=$2 link=$3 line=$4
-  local reports="$work/reports/$version-$name" launched deadline output lines last='' alive time
+  local reports launched deadline output lines last='' alive time
   reason=
   if [ -n "$app_pid" ]; then
     limited 60 xcrun simctl terminate "$udid" "$bundle" > /dev/null 2>&1
@@ -126,10 +126,11 @@ check() {
       sleep 1
     done
   fi
-  : > "$reports"
+  # A name of its own: the server drops the numbers it has seen under a name.
+  reports="$(mktemp "$work/reports/$name.XXXXXX")"
   launched="$(now_ms)"
   if output="$(limited "$launch_limit" xcrun simctl launch "$udid" "$bundle" \
-    -BetterPdfLink "$link" -BetterPdfReport "$report_url/$version-$name")"; then
+    -BetterPdfLink "$link" -BetterPdfReport "$report_url/${reports##*/}")"; then
     # Prints "<bundle id>: <pid>"; a simulator's processes are the Mac's.
     app_pid="${output##* }"
     echo "$name: simctl launch took $(seconds_since "$launched")s"

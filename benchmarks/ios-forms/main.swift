@@ -278,8 +278,13 @@ do {
   let stall = probe.stop()
   var data: Data?
   let write = time {
+    #if FILLED_IN_DATA
+    let copy = open(url)
+    data = try? copy.data(filledIn: snapshot, options: copy.protectedWriteOptions(unlockPassword: copy.isEncrypted ? password : nil))
+    #else
     let copy = openCopy(filledIn: snapshot)
     data = copy.dataRepresentation(options: copy.protectedWriteOptions(unlockPassword: copy.isEncrypted ? password : nil))
+    #endif
   }
   let exported = FileManager.default.temporaryDirectory.appendingPathComponent("bench-export.pdf")
   try? data?.write(to: exported)

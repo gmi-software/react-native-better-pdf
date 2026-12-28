@@ -82,7 +82,10 @@ test(
       /^tap: page 1 at (3[6-9]\d|4\d\d|5[0-8]\d), (\d{1,2}|[1-3]\d\d|4[01]\d) pt$/,
     );
     await screen.tapAt(await pagePoint(app, screen, 150, 250));
-    await expectPage(screen, 3, 5);
+    // Page 3 is short: on a tall Android screen page 4 is at the centre, and
+    // the label counts that one.
+    if (device.unstable_raw.platform === 'ios') await expectPage(screen, 3, 5);
+    else await expectViewport(screen, /^p 3 · y (0|-\d+) · 1\.00x/);
     await button(screen, 'First').tap();
     await expectPage(screen, 1, 5);
     await screen.tapAt(await pagePoint(app, screen, 150, 640));

@@ -106,7 +106,7 @@ Each error test returns to the list: the app stays responsive.
 | `PdfCapabilities.get()` before any document: all true (all false on the legacy renderer) | ✅ | ✅ |
 | Screen readers: page nodes with text and a localised label (Android); PDFKit's text (iOS) | ✅ | ✅ |
 | Forms by touch: text (on return), checkbox, radio, choice (picker / list), a field under the keyboard | ✅ | ✅ |
-| Forms from code, rejected exports, filling off, export and reopen; a downloaded form never writes the cache; base64 form export | ✅ | ✅ |
+| Forms from code, rejected exports, filling off, export and reopen; a downloaded form never writes the cache; base64 form export | ✅ (iOS 26.5; see Print) | ✅ |
 
 ## Auto-scroll (`pdf/auto-scroll`)
 
@@ -128,7 +128,7 @@ Each error test returns to the list: the app stays responsive.
 | `PdfCache`: persistent vs session copies across a restart, 304 revalidation, stale offline, download never falls back, removal, cancel, clear | ✅ | ✅ |
 | Retry with `reload()` after `network-error`, once back online | ✅ | ✅ |
 | An unopenable copy is never served again (view, document, stored, offline); a copy needing a password stays | ✅ | ✅ |
-| Print dialog previews and cancels (plain, RC4, AES protected) | ✅ | ✅ |
+| Print dialog previews and cancels (plain, filled-in form, RC4, AES protected) | ✅ (iOS 26.5. iOS 27 writes forms another way: CI checks the written file with `package/test/ios-runtimes`; run the forms and print suites on iOS 27 by hand) | ✅ |
 | Save as PDF submits under the source's name | — (no printer) | ✅ |
 | Leaving while iOS prepares the print copy opens no dialog | ✅ | — |
 | An entry opened by a link stays closed after leaving its tab (the example app) | ✅ | ✅ |

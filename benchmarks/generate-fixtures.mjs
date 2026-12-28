@@ -378,6 +378,9 @@ function buildDocument({
   // Replaces a page's `/MediaBox [...]`, e.g. to add /CropBox and /Rotate or
   // leave the box to inheritance; `pagesEntries` goes into the /Pages node.
   pageBoxes,
+  // Zero-length streams before and after each page's content stream, as some
+  // producers write them.
+  emptyStreams = false,
   pagesEntries = '',
   // The trailer's /Info dictionary: `{ Title: 'text', ... }`.
   info,
@@ -412,6 +415,9 @@ function buildDocument({
     const stream = compress
       ? writer.add('<< /Filter /FlateDecode >>', deflateSync(raw))
       : writer.add('<< >>', raw);
+    const contents = emptyStreams
+      ? `[${writer.add('<< >>', Buffer.alloc(0))} 0 R ${stream} 0 R ${writer.add('<< >>', Buffer.alloc(0))} 0 R]`
+      : `${stream} 0 R`;
     const size = pageSize(index);
     const boxes = pageBoxes?.(index) ?? `/MediaBox [0 0 ${size.width} ${size.height}]`;
     const annots = annotationRefs.length
@@ -421,7 +427,7 @@ function buildDocument({
       pageRefs[index],
       `<< /Type /Page /Parent ${pages} 0 R ${boxes} ` +
         `/Resources << /Font << /F1 ${font} 0 R >> /XObject << ${xobjects.join(' ')} >> >> ` +
-        `/Contents ${stream} 0 R${annots} >>`,
+        `/Contents ${contents}${annots} >>`,
     );
   }
 
@@ -827,6 +833,8 @@ const FIXTURES = {
   'forms-encrypted': () => formsDocument({ password: 'secret' }),
   // The same form in object streams, with a cross-reference stream.
   'forms-compressed': () => formsDocument({ objectStreams: true }),
+  // The same form with zero-length page content and checkbox `/Off` streams.
+  'forms-empty-streams': () => formsDocument({ emptyStreams: true }),
   // Timing: the same form on 1,000 pages, four text fields on each page after the second.
   'forms-long': () => formsDocument({ pageCount: 1000 }),
   // A text field on a cropped page and one on a page rotated 90°, without /P.
@@ -1036,7 +1044,7 @@ function formsDocument({ pageCount = 2, ...options } = {}) {
       const check = (w) => `0 g BT /ZaDb ${w - 4} Tf 2 3 Td (4) Tj ET`;
       field(0,
         `<< ${common(0, ' /CA (4)')} /FT /Btn /T (agree) /V /Off /AS /Off /DA (/ZaDb 0 Tf 0 g) ${rect(200, 552, 20, 20)} ` +
-          `/AP << /N << /Yes ${ap(20, 20, `${box(20, 20)} ${check(20)}`)} 0 R /Off ${ap(20, 20, box(20, 20))} 0 R >> >> >>`,
+          `/AP << /N << /Yes ${ap(20, 20, `${box(20, 20)} ${check(20)}`)} 0 R /Off ${ap(20, 20, options.emptyStreams ? '' : box(20, 20))} 0 R >> >> >>`,
       );
       const radioRef = writer.reserve();
       fields.push(radioRef);

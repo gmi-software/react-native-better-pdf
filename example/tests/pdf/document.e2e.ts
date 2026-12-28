@@ -9,7 +9,24 @@ import { expect, test } from '../support/fixtures';
 import { button, openTab } from '../support/viewer';
 
 async function openDocument(screen: Screen, target: string) {
-  await button(screen, target).tap();
+  // At the top of the tab.
+  const row = button(screen, target);
+  await screen.scrollUntilVisible(row, { direction: 'up' });
+  await row.tap();
+}
+
+/** Taps a button under the cover image, off a small screen at first. */
+async function tapBelowCover(screen: Screen, title: string) {
+  await screen.scrollUntilVisible(button(screen, title));
+  await button(screen, title).tap();
+}
+
+async function expectThumbnails(screen: Screen, count: number) {
+  await tapBelowCover(screen, 'Thumbnails');
+  await screen.scrollUntilVisible(
+    screen.getByText(new RegExp(`^thumbnails: ${count} in \\d+ ms$`)),
+    { timeout: 15_000 },
+  );
 }
 
 /** Waits for the document to open and returns. */
@@ -50,15 +67,12 @@ test('metadata, sizes, outline, cover and thumbnails; closed documents reject ca
   await openDocument(screen, 'metadata');
   await expectOpened(screen, 'pages 2, stale no, file yes');
   await expectLines(screen, METADATA);
-  await expect(screen.getByTestId('doc-cover-image')).toBeVisible();
-  await button(screen, 'Thumbnails').tap();
-  await expect(screen.getByText(/^thumbnails: 2 in \d+ ms$/)).toBeVisible({
-    timeout: 10_000,
-  });
-  await button(screen, 'Close').tap();
-  await expect(
+  await screen.scrollUntilVisible(screen.getByTestId('doc-cover-image'));
+  await expectThumbnails(screen, 2);
+  await tapBelowCover(screen, 'Close');
+  await screen.scrollUntilVisible(
     screen.getByText('after close: closed: The document is closed'),
-  ).toBeVisible();
+  );
 });
 
 test('the same document downloaded, from base64, and (Android) from a content pipe', async ({
@@ -137,18 +151,12 @@ test('rotated and cropped pages, an outline, a bundled asset and a file that is 
     'sizes: 612x792 842x595 500x600 792x400 300x400 595x842 500x300',
     'cover: 300x388',
   ]);
-  await button(screen, 'Thumbnails').tap();
-  await expect(screen.getByText(/^thumbnails: 7 in \d+ ms$/)).toBeVisible({
-    timeout: 15_000,
-  });
+  await expectThumbnails(screen, 7);
   await openDocument(screen, 'outline');
   await expectOpened(screen, 'pages 12, stale no, file yes');
   await expectLines(screen, ['outline: 6 top-level, 10 in all']);
   // Twelve thumbnails requested at once.
-  await button(screen, 'Thumbnails').tap();
-  await expect(screen.getByText(/^thumbnails: 12 in \d+ ms$/)).toBeVisible({
-    timeout: 15_000,
-  });
+  await expectThumbnails(screen, 12);
   await openDocument(screen, 'sample');
   await expectOpened(screen, 'pages 3, stale no, file yes');
   await expectLines(screen, ['sizes: 595x842 595x842 595x842']);

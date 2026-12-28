@@ -102,6 +102,9 @@ test('form fields filled by touch report onFormChange once per edit', async ({
   if (device.unstable_raw.platform === 'android') {
     await screen.getByText('Germany').tap();
   } else {
+    // A swipe while the picker still slides in turns nothing.
+    await expect(screen.getByRole('button', 'Done')).toBeVisible();
+    await hold(1_000);
     await screen.swipe({
       from: { x: '50%', y: '93%' },
       to: { x: '50%', y: '89%' },
@@ -111,6 +114,9 @@ test('form fields filled by touch report onFormChange once per edit', async ({
   await expectEvent(screen, 'form: country=Germany');
   if (device.unstable_raw.platform === 'ios') {
     await screen.getByRole('button', 'Done').tap();
+    // A tap while the picker slides out can get lost.
+    await expect(screen.getByRole('button', 'Done')).not.toBeVisible();
+    await hold(1_000);
   }
   // Back to page 1's top (closing PDFKit's picker can leave the document
   // scrolled to its end), the whole page in view: at fit-width the field

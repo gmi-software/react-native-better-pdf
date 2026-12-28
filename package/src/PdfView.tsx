@@ -212,7 +212,8 @@ export interface PdfViewRef {
    * source. Rejects before {@linkcode PdfViewProps.onLoad}, while a print
    * dialog of this view is open, when the device cannot print or the app is
    * not in the foreground, on iOS when the document does not permit
-   * printing, and with several sources.
+   * printing or the copy is known to miss a change to a form field, and
+   * with several sources.
    */
   print(options?: PdfPrintOptions): Promise<PdfPrintResult>;
   /**
@@ -242,7 +243,9 @@ export interface PdfViewRef {
    * export, with the same permissions. On iOS a filled-in export gets an
    * owner password nobody knows, or, when the owner password opened the
    * document, opens with that password alone (see the forms guide). Rejects
-   * before {@linkcode PdfViewProps.onLoad} and with several sources.
+   * before {@linkcode PdfViewProps.onLoad}, with several sources, and on iOS
+   * with `io-error` when the file is known to miss a change to a field; a file
+   * already at `filePath` then stays as it was.
    */
   exportDocument(options?: PdfExportOptions): Promise<PdfExportResult>;
   /**

@@ -255,5 +255,6 @@ test('a stored copy that needs a password is kept', async ({
       .or(screen.getByText('unsupported-pdf')),
   ).toBeVisible({ timeout: 15_000 });
   await backToList(screen);
+  await screen.scrollUntilVisible(status(screen, 'locked'));
   await expect(status(screen, 'locked')).toHaveText(SAVED_SESSION);
 });

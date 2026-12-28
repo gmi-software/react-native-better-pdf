@@ -1,6 +1,7 @@
 // Printing (ref.print): the system print dialog previews the document, and
 // closing it without printing resolves isSubmitted: false. A protected
-// document prints from its unlocked copy (a locked copy would not preview).
+// document prints from its unlocked copy (a locked copy would not preview),
+// a filled-in form on iOS from a copy with its values.
 // Android also saves through the built-in "Save as PDF" printer, named after
 // the source file, which resolves isSubmitted: true; a simulator has no
 // printer to submit to.
@@ -31,7 +32,8 @@ async function closeDialog(device: Device, screen: Screen) {
   if (device.unstable_raw.platform === 'ios') {
     // A tap while the sheet is still sliding in can be lost: tap again
     // until the sheet is gone.
-    const close = screen.getByRole('button', 'Close');
+    // iOS 27 names it Cancel.
+    const close = screen.getByRole('button', /^(Close|Cancel)$/);
     await expect
       .poll(
         async () => {
@@ -68,6 +70,20 @@ test('the print dialog previews a document and closes as cancelled', async ({
   await expectPage(screen, 1, 3, LOAD_TIMEOUT);
   await button(screen, 'Print').tap();
   await expectPreview(screen, 3);
+  await closeDialog(device, screen);
+});
+
+test('a filled-in form prints from its written copy', async ({
+  app,
+  device,
+  screen,
+}) => {
+  await openEntry({ app, device, screen }, 'fixture-forms');
+  await expectPage(screen, 1, 2, LOAD_TIMEOUT);
+  await button(screen, 'Fill').tap();
+  await expectEvent(screen, 'fill: done');
+  await button(screen, 'Print').tap();
+  await expectPreview(screen, 2);
   await closeDialog(device, screen);
 });
 
@@ -110,7 +126,8 @@ test(
 
 test(
   'leaving while the print copy is prepared opens no dialog over the list (iOS)',
-  // iOS writes an unlocked copy first (6–10 s for 500 scanned pages);
+  // iOS writes an unlocked copy first (6–10 s for 500 scanned pages; on
+  // iOS 27 under 1 s, so on a busy machine the dialog can open first);
   // Android prints from the open document at once.
   { platforms: ['ios'] },
   async ({ app, device, screen }) => {
