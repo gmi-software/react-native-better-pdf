@@ -22,7 +22,11 @@ import type { PdfCacheMode } from './types/PdfCacheMode';
  * ```
  */
 export interface PdfUriSource {
-  /** `http(s)://`, `file://`, or `content://` (Android). */
+  /**
+   * `http(s)://`, `file://`, or `content://` (Android). Plain `http://`
+   * fails with `network-error` unless the app allows it (iOS App Transport
+   * Security, Android's cleartext policy).
+   */
   uri: string;
   /**
    * Request headers for `http(s)://` documents. Each name must be an HTTP

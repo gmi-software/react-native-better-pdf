@@ -32,13 +32,18 @@ export async function measure(
   app: App,
   region: Locator,
   label: string,
+  /** Something centred on the screen, when `region` is not. */
+  centred: Locator = region,
 ): Promise<Coverage> {
   const box = await region.boundingBox();
-  if (box == null) throw new Error(`${label}: the region has no frame`);
+  const wide = centred === region ? box : await centred.boundingBox();
+  if (box == null || wide == null) {
+    throw new Error(`${label}: the region has no frame`);
+  }
   const png = decodePng(readFileSync(await app.screenshot(label)));
-  // boundingBox() is in points on iOS and pixels on Android; the region spans
-  // the screen's width, which converts one into the other.
-  const scale = png.width / (box.x * 2 + box.width);
+  // boundingBox() is in points on iOS and pixels on Android; a centred region
+  // gives the screen's width, which converts one into the other.
+  const scale = png.width / (wide.x * 2 + wide.width);
   const inset = 0.08;
   const left = Math.round((box.x + box.width * inset) * scale);
   const right = Math.round((box.x + box.width * (1 - inset)) * scale);

@@ -11,7 +11,7 @@ import android.os.Build
 /**
  * Renders for the screen, including every annotation kind the platform
  * renderer can draw. Without flags `PdfRenderer` draws no annotations except
- * form fields; measured per kind in docs/api-design.md ("Annotations").
+ * form fields, and below API 35 not even those; measured per kind in docs/api-design.md ("Annotations").
  */
 // API 37's flags are passed as literals (this module compiles against API
 // 36), which lint cannot match against RenderParams' @IntDef.

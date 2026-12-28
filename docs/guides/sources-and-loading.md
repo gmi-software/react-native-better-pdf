@@ -74,6 +74,56 @@ least 0, or `cacheKey` that is not a string. `null` options count as absent.
   `PdfMethodError` (`code: 'invalid-argument'`), with the same message.
 - An empty list `[]` reports an `invalid-source` error with no `sourceIndex`.
 
+### Plain `http://`
+
+Use `https://` where you can: both platforms refuse plain `http://` unless
+the app allows it. The refusal is a `network-error`, and since it counts as
+an unreachable server, a stored copy of the document opens instead, with
+`isStale: true` (see [Offline reading and caching](offline-and-caching.md)).
+
+- **iOS:** App Transport Security refuses `http://` to host names, except
+  unqualified ones (`localhost`, `intranet`) and `.local` names. Allow a host
+  in `Info.plist` (`ios.infoPlist` in Expo's app config):
+
+  ```json
+  "NSAppTransportSecurity": {
+    "NSAllowsLocalNetworking": true,
+    "NSExceptionDomains": {
+      "intranet.example.com": { "NSExceptionAllowsInsecureHTTPLoads": true }
+    }
+  }
+  ```
+
+  The key is lowercase, without a port. Since iOS 17, IP addresses are
+  refused too, unless `NSAllowsLocalNetworking` is `true` (as in the React
+  Native and Expo templates; keep it) or the address, or a CIDR range, is a
+  key here. App Review asks why you need
+  `NSExceptionAllowsInsecureHTTPLoads`.
+
+- **Android:** on Android 9 and later, an app with `targetSdkVersion` 28 or
+  higher is refused cleartext to every host, `localhost` included. The React
+  Native and Expo templates allow it in debug builds only (for Metro), so an
+  `http://` document opens in development and fails in the release build.
+  Allow a host with a network security config, set as
+  `android:networkSecurityConfig` on `<application>`:
+
+  ```xml
+  <!-- android/app/src/main/res/xml/network_security_config.xml -->
+  <network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+      <domain includeSubdomains="true">intranet.example.com</domain>
+    </domain-config>
+  </network-security-config>
+  ```
+
+  A config replaces `android:usesCleartextTraffic`, in debug builds too,
+  where Metro needs cleartext: give debug builds a config of their own
+  (`src/debug/res/xml/`, with
+  `<base-config cleartextTrafficPermitted="true" />`). In Expo,
+  `expo-build-properties` with `android.usesCleartextTraffic: true` allows
+  every host in every build; Android will ignore that attribute for apps
+  targeting API level 38 and above.
+
 ### Redirects
 
 Both platforms follow redirects the same way:

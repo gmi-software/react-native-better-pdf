@@ -107,6 +107,8 @@ const countItems = (items: PdfOutlineItem[]): number =>
 
 export function DocumentsScreen() {
   const document = useRef<PdfDocument | null>(null);
+  /** Counts opens; a document opened for an earlier one, or after unmount, is closed. */
+  const openCount = useRef(0);
   // The document whose reads are on screen; it stays set after "Close".
   const [shown, setShown] = useState<PdfDocument | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
@@ -115,7 +117,13 @@ export function DocumentsScreen() {
   const [cover, setCover] = useState<PdfPageImage | null>(null);
   const [thumbnails, setThumbnails] = useState<PdfPageImage[]>([]);
 
-  useEffect(() => () => document.current?.close(), []);
+  useEffect(
+    () => () => {
+      openCount.current += 1;
+      document.current?.close();
+    },
+    [],
+  );
 
   const show = (key: string, text: string) =>
     setLines((current) => ({ ...current, [key]: text }));
@@ -134,6 +142,8 @@ export function DocumentsScreen() {
     );
 
   const open = async (next: Target, password?: string) => {
+    openCount.current += 1;
+    const count = openCount.current;
     document.current?.close();
     document.current = null;
     setShown(null);
@@ -144,6 +154,10 @@ export function DocumentsScreen() {
     setStatus('Opening…');
     const source = await next.resolve();
     const opening = await timed(() => PdfDocument.open(source, { password }));
+    if (count !== openCount.current) {
+      if (opening.outcome.ok) opening.outcome.value.close();
+      return;
+    }
     if (!opening.outcome.ok) {
       setStatus(`error: ${describeError(opening.outcome.error)}`);
       return;
