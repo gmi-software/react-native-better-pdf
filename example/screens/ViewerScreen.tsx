@@ -563,7 +563,8 @@ export function ViewerScreen({
 
       {showThumbnails && source != null && pageCount > 0 && (
         <ThumbnailStrip
-          source={source}
+          key={loadCount}
+          pdf={ref}
           pageCount={pageCount}
           currentPage={page}
           onSelect={(target) => ref.current?.goToPage(target)}

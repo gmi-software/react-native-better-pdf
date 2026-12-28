@@ -31,8 +31,31 @@ and `passwords` match the rows below (see
 | Password-protected documents | Supported | Supported | Unsupported: `unsupported-pdf` |
 | Search | Supported | Supported | Unsupported: `isSupported: false` |
 | Text selection | Supported | Supported | Unsupported: long presses are ignored |
-| Forms: fill in, set from code, export | Supported | Supported | Read only: `getFormFields` works, `setFormFieldValues` rejects, `exportDocument` copies the file |
-| Annotations drawn | All | Highlights, notes, free text and form fields; stamps from Android 17; no shapes, ink, underline or strike-out | Form fields |
+| Forms and annotations | Supported | Forms supported; some annotation kinds are not drawn | Form values can be read, but not filled in, and neither fields nor annotations are drawn; see [below](#forms-and-annotations) |
 | Screen readers read page text | Supported | Supported | The page label only |
 
 Details are in each feature's guide and in [Limitations](limitations.md).
+
+### Forms and annotations
+
+What is drawn, in the viewer and in page images (`renderPage`), is up to the
+platform renderer. A form field's value is drawn as an annotation (a widget),
+so where annotations are not drawn, a filled-in form looks empty. No error is
+reported.
+
+| | iOS | Android 15+, or 12–14 with SDK extension 13 | Other Android versions |
+| --- | --- | --- | --- |
+| Reading form values (`getFormFields`) | Supported | Supported | Supported |
+| Form fields on the page, with their values and signature appearances | Drawn | Drawn | **Not drawn** |
+| Filling in, by touch and with `setFormFieldValues` | Supported | Supported | Unsupported: touches do nothing, `setFormFieldValues` rejects with `not-supported` |
+| Exporting the filled-in form (`exportDocument`) | Supported | Supported | Copies the file unchanged |
+| Highlight, free text, sticky note | Drawn | Drawn | Not drawn |
+| Stamp | Drawn | Drawn from Android 17 | Not drawn |
+| Underline, strike-out | Drawn | Not drawn | Not drawn |
+| Square, circle, line, polygon, ink | Drawn | Not drawn | Not drawn |
+| Creating or editing annotations | Unsupported | Unsupported | Unsupported |
+
+`PdfCapabilities.get().formFilling` is `false` exactly on the devices of the
+last column. On Android, `getFormFields` and `setFormFieldValues` reject with
+`not-supported` for an encrypted document that opens without a password (one
+with only an owner password).

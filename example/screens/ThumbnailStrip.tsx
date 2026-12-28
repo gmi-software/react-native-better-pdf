@@ -1,73 +1,116 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { PdfView } from 'react-native-better-pdf';
-import type { DocumentSource } from '../documents';
+import { File } from 'expo-file-system';
+import { useEffect, useState, type RefObject } from 'react';
+import {
+  FlatList,
+  Image,
+  PixelRatio,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import type { PdfViewRef } from 'react-native-better-pdf';
 import { colors } from '../ui';
+import { PageImages } from './PageImages';
 
-const MAX_THUMBNAILS = 12;
+const WIDTH = 56;
+const HEIGHT = 76;
+const BORDER = 2;
+const GAP = 6;
 
 /**
- * One `singlePage` viewer per page. The viewers ignore touches, so the
- * Pressable receives taps and the ScrollView scrolls from on top of them.
+ * Page images from the viewer on screen (`ref.renderPage`): one open
+ * document for all of them, and plain `Image`s, so a tap reaches the
+ * Pressable. Give it a new `key` for each loaded document.
  */
 export function ThumbnailStrip({
-  source,
+  pdf,
   pageCount,
   currentPage,
   onSelect,
 }: {
-  source: DocumentSource;
+  pdf: RefObject<PdfViewRef | null>;
   pageCount: number;
   currentPage: number;
   onSelect: (page: number) => void;
 }) {
-  const pages = Array.from(
-    { length: Math.min(pageCount, MAX_THUMBNAILS) },
-    (_, index) => index,
+  const [images] = useState(
+    () =>
+      new PageImages(
+        async (page) => {
+          const image = await pdf.current?.renderPage(page, {
+            // Sharp on the device's screen; the image is contained in the cell.
+            width: PixelRatio.getPixelSizeForLayoutSize(WIDTH - 2 * BORDER),
+            format: 'jpeg',
+          });
+          return image?.uri;
+        },
+        (uri) => {
+          // The OS may have cleared the cache already.
+          const file = new File(uri);
+          if (file.exists) file.delete();
+        },
+      ),
   );
+  useEffect(() => () => images.clear(), [images]);
+
   return (
-    <ScrollView
+    <FlatList
       horizontal
       testID="thumbnails"
       style={styles.strip}
       contentContainerStyle={styles.content}
       showsHorizontalScrollIndicator={false}
-    >
-      {pages.map((page) => (
+      data={Array.from({ length: pageCount }, (_, page) => page)}
+      keyExtractor={String}
+      getItemLayout={(_, index) => ({
+        length: WIDTH + GAP,
+        offset: GAP + (WIDTH + GAP) * index,
+        index,
+      })}
+      initialNumToRender={8}
+      windowSize={3}
+      extraData={currentPage}
+      renderItem={({ item: page }) => (
         <Pressable
-          key={page}
           testID={`thumb-${page + 1}`}
+          accessibilityRole="button"
+          accessibilityLabel={`Page ${page + 1}`}
+          accessibilityState={{ selected: page === currentPage }}
           onPress={() => onSelect(page)}
           style={[styles.thumb, page === currentPage && styles.current]}
         >
-          <PdfView
-            source={source}
-            singlePage
-            initialPage={page}
-            style={styles.pdf}
-          />
+          <Thumbnail images={images} page={page} />
           <View style={styles.badge} pointerEvents="none">
             <Text style={styles.badgeText}>{page + 1}</Text>
           </View>
         </Pressable>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
+}
+
+function Thumbnail({ images, page }: { images: PageImages; page: number }) {
+  const [uri, setUri] = useState<string>();
+  useEffect(() => images.request(page, setUri), [images, page]);
+  if (uri === undefined) return null;
+  return <Image source={{ uri }} style={styles.image} resizeMode="contain" />;
 }
 
 const styles = StyleSheet.create({
   strip: { flexGrow: 0, backgroundColor: colors.card },
-  content: { padding: 6, gap: 6 },
+  content: { padding: GAP, gap: GAP },
   thumb: {
-    width: 56,
-    height: 76,
+    width: WIDTH,
+    height: HEIGHT,
     borderRadius: 4,
-    borderWidth: 2,
+    borderWidth: BORDER,
     borderColor: 'transparent',
     overflow: 'hidden',
     backgroundColor: colors.canvas,
   },
   current: { borderColor: colors.accent },
-  pdf: { flex: 1 },
+  image: { flex: 1 },
   badge: {
     position: 'absolute',
     right: 2,

@@ -27,13 +27,14 @@ const { filePath } = await pdf.current!.exportDocument(); // share or upload it
   over the form field (kept above the keyboard) and a list to pick
   choices from. `enableFormFilling={false}` leaves them as they are.
 - Android fills forms in with the platform renderer's newer API (Android
-  15+, or 12–14 with SDK extension 13). Elsewhere fields are drawn but not
-  editable, `setFormFieldValues` rejects with `not-supported` and
-  `exportDocument` copies the file; `getFormFields` works. Check
-  `PdfCapabilities.get().formFilling` (1.3.2+) before showing form UI; see
-  [Device capabilities](../api.md#device-capabilities).
-- A view showing several sources has no form to fill in: fields are drawn
-  but not editable, and the form methods reject with `not-supported` (see
+  15+, or 12–14 with SDK extension 13). Elsewhere `getFormFields` reads the
+  values, but fields are neither drawn nor editable: a filled-in form looks
+  empty, `setFormFieldValues` rejects with `not-supported` and
+  `exportDocument` copies the file. Check `PdfCapabilities.get().formFilling`
+  (1.3.2+) before showing a form; see
+  [Forms and annotations](../compatibility.md#forms-and-annotations).
+- A view showing several sources has no form to fill in: fields are
+  drawn as in a single document but not editable, and the form methods reject with `not-supported` (see
   [Several documents as one](sources-and-loading.md#several-documents-as-one)).
 - `onFormChange` reports the reader's changes only — at once for a toggle
   or choice, when editing ends for text, never per keystroke — not

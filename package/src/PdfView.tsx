@@ -346,7 +346,8 @@ export interface PdfViewProps extends ViewProps {
    */
   enableRTL?: boolean | undefined;
   /**
-   * Show only one page, as a static image — for thumbnails and previews.
+   * Show only one page, as a static image — for a preview. For thumbnails,
+   * show page images ({@linkcode PdfViewRef.renderPage}) instead of a view each.
    * The page is {@linkcode PdfViewProps.initialPage}; `ref.goToPage()`
    * switches it. The view ignores touches, so it can sit inside a
    * `Pressable` or a scrolling list: no scrolling, zooming,
@@ -484,7 +485,8 @@ export interface PdfViewProps extends ViewProps {
    * Form fields (text fields, checkboxes, radio buttons, choices) can be
    * filled in by touch; `false` shows them as they are. Read and set values
    * with `ref.getFormFields()` / `ref.setFormFieldValues()` either way.
-   * Android: needs Android 15+, or Android 12–14 with SDK extension 13.
+   * Android: needs Android 15+, or Android 12–14 with SDK extension 13;
+   * other devices do not draw form fields either.
    * Default `true`.
    */
   enableFormFilling?: boolean | undefined;

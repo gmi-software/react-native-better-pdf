@@ -38,7 +38,7 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `horizontal` | `boolean` | `false` | pages side by side |
 | `enablePaging` | `boolean` | `false` | one page per swipe, along the `horizontal` axis |
 | `enableRTL` | `boolean` | `false` | horizontal layouts run right to left (iOS: with `enablePaging` only) |
-| `singlePage` | `boolean` | `false` | one static page (`initialPage`, switched by `goToPage`) for thumbnails; ignores touches |
+| `singlePage` | `boolean` | `false` | one static page (`initialPage`, switched by `goToPage`) for a preview; ignores touches. For thumbnails use [page images](guides/page-images-and-documents.md#thumbnails) |
 | `fitPolicy` | `'width' \| 'height' \| 'page'` | `'width'`, or `'page'` with `horizontal` / `enablePaging` | how pages are scaled at zoom 1; iOS paging fits each page whole whatever this says |
 | `spreadMode` | `'none' \| 'pairs' \| 'book'` | `'none'` | facing pages side by side in the vertical continuous layout; see [Facing pages](guides/layout-and-appearance.md#facing-pages) |
 | `colorScheme` | `'light' \| 'dark'` (or `useColorScheme()`'s value) | `'light'` | `'dark'` shows pages with lightness inverted and hues kept; see [Dark pages](guides/layout-and-appearance.md#dark-pages) |
@@ -163,13 +163,15 @@ on Android 12–14 with SDK extension 13, `false` elsewhere (see
 [Compatibility](compatibility.md#capability-matrix)). Viewing, links, the
 outline, page images and printing work everywhere and are not listed;
 which annotations are drawn and whether screen readers read page text
-also differ by Android version (same table).
+also differ by Android version (see
+[Forms and annotations](compatibility.md#forms-and-annotations) and the same
+table).
 
 | Key | When `false` |
 | --- | --- |
 | `search` | `search()` finds nothing and `onSearchChange` reports `isSupported: false` |
 | `textSelection` | Long presses are ignored, even with `enableTextSelection`; `onTextSelectionChange` never fires |
-| `formFilling` | Fields are shown but cannot be edited and `onFormChange` never fires; `setFormFieldValues` rejects with `not-supported`; `exportDocument` copies the file unchanged; `getFormFields` still works |
+| `formFilling` | Fields are not drawn on the page (a filled-in form looks empty) and cannot be edited; `onFormChange` never fires; `setFormFieldValues` rejects with `not-supported`; `exportDocument` copies the file unchanged; `getFormFields` still works |
 | `passwords` | Password-protected documents fail with `unsupported-pdf`, never `password-required`, in `PdfView` and `PdfDocument.open` alike |
 
 `formFilling: true` is about the device: a document without a form, or a
@@ -266,7 +268,7 @@ reject with a `PdfMethodError`. Its `code`
 | `not-loaded` | Before `onLoad`, also while a new `source` loads; before the view mounts |
 | `closed` | `PdfDocument` after `close()`; the view closed or its `source` changed while the call waited for its turn (a call already running finishes) |
 | `invalid-argument` | `PdfCache`: an invalid source. `renderPage`: a page outside the document, a `width` outside 1–4096 px, an image over 4096 × 4096 px. `setFormFieldValues`: an unknown field, a value its type does not take, text over its maximum length, an option it does not have. `exportDocument`: a `filePath` that is a directory, the displayed file or in the download cache |
-| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline and metadata of encrypted documents on Android |
+| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline and metadata of encrypted documents on Android, and the form of one that opens without a password |
 | `not-permitted` | The document does not permit printing (iOS); a read-only form field |
 | `busy` | A print dialog of the view is open; on Android, the app is not in the foreground |
 | `io-error` | A file could not be read or written: a copy of the document, an export, a page image. On iOS, the exported or printed file is known to miss a change to a form field (since 1.3.3; before, it was written); see [Forms](guides/forms.md). The print job failed |

@@ -23,10 +23,47 @@ const image = await pdf.current!.renderPage(page, {
 - The file is written to the app's cache directory (`BetterPdf/renders`)
   and is yours: move it to keep it, delete it when done. The OS may clear
   cache files when storage is low.
-- For thumbnails that stay on screen, a `singlePage` `PdfView` (see the
-  example's thumbnail strip) needs no files; `renderPage` is for images
-  you pass elsewhere — `<Image>` lists, sharing, uploads.
 - Without a view, `PdfDocument` renders the same images (next section).
+
+## Thumbnails
+
+Show thumbnails as page images in `<Image>`s, rendered by the viewer that
+already has the document open:
+
+```tsx
+function Thumbnail({ pdf, page }: { pdf: RefObject<PdfViewRef | null>; page: number }) {
+  const [uri, setUri] = useState<string>();
+  useEffect(() => {
+    let isGone = false;
+    pdf.current
+      ?.renderPage(page, { width: PixelRatio.getPixelSizeForLayoutSize(56), format: 'jpeg' })
+      .then((image) => {
+        if (isGone) new File(image.uri).delete(); // expo-file-system
+        else setUri(image.uri);
+      })
+      .catch(() => {}); // the document was closed or replaced
+    return () => {
+      isGone = true;
+    };
+  }, [pdf, page]);
+  return uri === undefined ? null : <Image source={{ uri }} style={{ width: 56, height: 72 }} resizeMode="contain" />;
+}
+```
+
+- Mount thumbnails after `onLoad`, in a virtualized list, and give the list
+  a new `key` for each loaded document.
+- Every call renders a new file. For a long strip, ask for one page at a
+  time so that pages scrolled past are never rendered, keep the results,
+  and delete the files when the strip closes: the example does this in
+  [ThumbnailStrip.tsx](../../example/screens/ThumbnailStrip.tsx) and
+  [PageImages.ts](../../example/screens/PageImages.ts).
+- For a document no viewer shows, call `renderPage` on a `PdfDocument` (next
+  section).
+
+Don't mount one `singlePage` `PdfView` per thumbnail. Each opens the
+document again, and on iOS 26 and later several viewers that show
+their pages at the same time can block threads for good ([#78](https://github.com/gmi-software/react-native-better-pdf/issues/78),
+see [Limitations](../limitations.md)). `singlePage` is for a single preview.
 
 ## Documents without a view
 

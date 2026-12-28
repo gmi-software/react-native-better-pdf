@@ -3,9 +3,9 @@
 For an overview of what each platform supports, see the
 [capability matrix](compatibility.md#capability-matrix).
 
-- **Not implemented yet**: editing annotations (forms are filled in, not
-  restructured); facing pages in horizontal or paged layouts, or right to
-  left.
+- **Not implemented yet**: creating and editing annotations (forms are
+  filled in, not restructured); facing pages in horizontal or paged layouts,
+  or right to left.
 - **Dark pages on iOS**: annotations keep their own colours (see
   [Dark pages](guides/layout-and-appearance.md#dark-pages)).
 - **Forms**: JavaScript actions and calculations in a form do not run;
@@ -16,10 +16,10 @@ For an overview of what each platform supports, see the
   owner password, see [Forms](guides/forms.md); seconds for long
   documents, in the background) and keeps one selected option per list box.
   Android: filling in needs Android 15+, or 12–14 with SDK extension 13
-  (elsewhere fields are read from the file, `setFormFieldValues` rejects
-  and `exportDocument` copies the file); a choice's custom text cannot be
-  typed by touch; a radio group that cannot be turned off cannot be
-  cleared; screen readers do not reach form fields.
+  (elsewhere `getFormFields` reads the values from the file, but the fields
+  are not drawn, `setFormFieldValues` rejects and `exportDocument` copies
+  the file); a choice's custom text cannot be typed by touch; a radio group
+  that cannot be turned off cannot be cleared; screen readers do not reach form fields.
 - **Several sources** are shown for reading only: no form filling,
   printing or export (see
   [Several documents as one](guides/sources-and-loading.md#several-documents-as-one)).
@@ -44,11 +44,12 @@ For an overview of what each platform supports, see the
   extension 13 (the PDF module updated through Google Play system updates;
   the library then uses `PdfRendererPreV`). "Android 15+" below includes
   those devices.
-  - Annotations: the platform renderer draws highlights, sticky notes and
-    free text from Android 15+, stamps from Android 17, form fields always —
-    and never squares, circles, lines, polygons, ink, underline or
-    strike-out (measured; see docs/api-design.md "Annotations"). iOS draws
-    all of them.
+  - Annotations and form fields: the platform renderer draws form fields,
+    highlights, sticky notes and free text from Android 15+, stamps from
+    Android 17, and never squares, circles, lines, polygons, ink, underline
+    or strike-out. Other devices draw none of them, so a filled-in form
+    looks empty there. iOS draws all of them. See
+    [Forms and annotations](compatibility.md#forms-and-annotations).
   - Password-protected PDFs require Android 15+; other devices report
     `unsupported-pdf`.
   - Text selection requires Android 15+; other devices ignore long presses.
@@ -74,6 +75,16 @@ For an overview of what each platform supports, see the
     [Errors](api.md#errors)). iOS reports load failures only.
 - **iOS**: PDFKit does not expose cache statistics; `getStats()` reports
   `-1` for them.
+- **iOS 26 and later**: PDFKit analyses every page it shows, and when that
+  runs in several viewers at once it can leave threads blocked for the rest
+  of the process (an iOS bug,
+  [#78](https://github.com/gmi-software/react-native-better-pdf/issues/78)).
+  Since 1.2.0 documents still load afterwards, but once enough threads are
+  blocked (64 or more, depending on the device), other code in the app that
+  uses concurrent dispatch queues can stop working. Avoid many viewers side
+  by side, or opened quickly one after another: show
+  thumbnails [as page images](guides/page-images-and-documents.md#thumbnails),
+  not as one `singlePage` view each.
 - A base64 source's text is held twice while the document is shown (your
   string and its native copy, each a third larger than the document), so
   large documents are better opened as files. `data:` URIs are not accepted
@@ -89,7 +100,7 @@ Being considered for later releases:
 - Password-protected documents, search and text selection on Android
   versions without the newer renderer API, with the library's own PDF
   reading.
-- Editing annotations.
+- Creating and editing annotations.
 - Downloads with `POST` and a body.
 - Screen reader access to form fields on Android, and text selections
   across pages.

@@ -1,8 +1,9 @@
 // Programmatic navigation (goToPage, goToViewport), user scrolling in each
 // layout, and the onPageChange / onViewportChange events they produce.
 
-import type { Screen } from 'e2e';
+import type { App, Locator, Screen } from 'e2e';
 import { expect, test } from '../support/fixtures';
+import { measure } from '../support/pixels';
 import {
   backToList,
   button,
@@ -18,6 +19,8 @@ import {
   expectPage,
   LOAD_TIMEOUT,
   openEntry,
+  openFromList,
+  openTab,
   readViewport,
   viewerPoint,
 } from '../support/viewer';
@@ -257,7 +260,7 @@ test('navigation called from onLoad while the view has zero width lands', async 
   await expectEvent(screen, 'scale: 2.00 (#1)');
 });
 
-test('singlePage thumbnails show one page each, take taps and scroll as a strip', async ({
+test('page images as a thumbnail strip take taps, scroll, and follow the document', async ({
   app,
   device,
   screen,
@@ -265,20 +268,84 @@ test('singlePage thumbnails show one page each, take taps and scroll as a strip'
   await openEntry({ app, device, screen }, 'fixture-medium');
   await expectPage(screen, 1, 100, LOAD_TIMEOUT);
   await button(screen, 'Thumbs off').tap();
-  const fifth = screen.getByTestId('thumb-5');
-  await expect(fifth).toBeVisible({ timeout: 15_000 });
-  // The tap lands on the thumbnail's PdfView and reaches the Pressable.
-  await fifth.tap();
+  await expectThumbnail(app, screen, 5);
+  await screen.getByTestId('thumb-5').tap();
   await expectPage(screen, 5, 100);
-  // A drag on top of the thumbnails scrolls the strip, not a thumbnail.
   const twelfth = screen.getByTestId('thumb-12');
   await expect(twelfth).not.toBeInViewport();
   await screen
     .getByTestId('thumbnails')
     .scrollUntilVisible(twelfth, { direction: 'right', timeout: 30_000 });
+  await expectThumbnail(app, screen, 12);
   await twelfth.tap();
   await expectPage(screen, 12, 100);
+  // Closed and opened again: rendered anew, the first files are deleted.
+  await button(screen, 'Thumbs on').tap();
+  await expect(screen.getByTestId('thumbnails')).toBeHidden();
+  await button(screen, 'Thumbs off').tap();
+  await expectThumbnail(app, screen, 1);
+  // Another document while the strip is open.
+  await backToList(screen);
+  await openFromList(screen, 'fixture-forms');
+  await expectPage(screen, 1, 2, LOAD_TIMEOUT);
+  await expectThumbnail(app, screen, 2);
+  await expect(screen.getByTestId('thumb-3')).toBeHidden();
 });
+
+test('a singlePage preview passes taps and drags to what it sits in', async ({
+  app,
+  screen,
+}) => {
+  await app.open();
+  await openTab(screen, 'Embedded');
+  const preview = screen.getByTestId('preview');
+  await screen.scrollUntilVisible(screen.getByText('Preview taps: 0'), {
+    timeout: 30_000,
+  });
+  await preview.tap();
+  await expect(screen.getByText('Preview taps: 1')).toBeVisible();
+  // A drag that starts on the preview scrolls the form.
+  const before = await boxOf(preview);
+  const from = {
+    x: before.x + before.width / 2,
+    y: before.y + before.height / 4,
+  };
+  await screen.swipe({
+    from,
+    to: { x: from.x, y: from.y + 150 },
+    duration: 500,
+  });
+  await expect
+    .poll(async () => (await boxOf(preview)).y)
+    .toBeGreaterThan(before.y + 50);
+  await screen.scrollUntilVisible(screen.getByText('Preview taps: 1'), {
+    timeout: 30_000,
+  });
+});
+
+/** The strip's cell for `page` shows an image, not its grey background. */
+async function expectThumbnail(app: App, screen: Screen, page: number) {
+  await expect
+    .poll(
+      async () =>
+        (
+          await measure(
+            app,
+            screen.getByTestId(`thumb-${page}`),
+            `thumb-${page}`,
+            screen.getByTestId('thumbnails'),
+          )
+        ).paper,
+      { timeout: 15_000, intervals: [500] },
+    )
+    .toBeGreaterThan(0.15);
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (box == null) throw new Error('no frame');
+  return box;
+}
 
 /** A literal string as a RegExp source. */
 function escape(text: string): string {

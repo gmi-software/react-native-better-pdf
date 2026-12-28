@@ -58,6 +58,11 @@ adb reverse tcp:8090 tcp:8090           # Android only
 cd example && bunx expo run:ios         # or run:android
 ```
 
+The fixture server is plain HTTP, so `example/app.json` allows it:
+`usesCleartextTraffic` for Android release builds (debug builds allow it
+anyway), and `NSAllowsLocalNetworking` for iOS 17 and later, which refuse
+`http://127.0.0.1` otherwise.
+
 `betterpdfexample://reopen?count=150` opens a document 150 times in a row and
 closes each viewer right after it loads. Add `&source=file` or `&source=remote`
 for a downloaded copy or a remote document instead of the bundled sample. Read

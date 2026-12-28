@@ -130,7 +130,7 @@ users see.
 | `scrollEnabled` | `scrollEnabled` | Same name and default. Disables drag scrolling (also paging swipes); the drag goes to parent views. |
 | `enableDoubleTapZoom` | `enableDoubleTapZoom` | Same name and default, different steps: react-native-pdf cycled minimum → middle → maximum zoom; here Android zooms in to 2× (twice `minScale` if that is more, at most `maxScale`) and, when zoomed in, back out to `minScale`; iOS uses PDFKit's own step. When `false`, `onPageTap` also fires without waiting for a possible second tap. |
 | `enableAntialiasing` | — | Always on. |
-| `enableAnnotationRendering` | — | Always on where the platform can: iOS draws every annotation; Android draws only some kinds (see [Limitations](limitations.md)). react-native-pdf's bundled PDFium drew all kinds on Android. |
+| `enableAnnotationRendering` | — | Always on where the platform can: iOS draws every annotation; Android 15+ (or 12–14 with SDK extension 13) draws only some kinds, and other Android versions draw none, form field values included (see [Forms and annotations](compatibility.md#forms-and-annotations)). react-native-pdf's bundled PDFium drew all kinds on Android. |
 | `enableTextSelection` | `enableTextSelection` | Same name and default (`true`). `false` now turns selection off (react-native-pdf only stopped the event), and Android selects too (Android 15+). |
 | `usePDFKit` | — | iOS always uses PDFKit. |
 | `trustAllCerts` | — | Intentionally not supported. |
@@ -139,7 +139,7 @@ users see.
 | — | `ref.print()` | New: the system print dialog for the loaded document, protected documents included. |
 | — | `contentInset={{ top, bottom }}` | New: pages scroll under a translucent header or toolbar (PR #993 in react-native-pdf, unmerged). |
 | — | `<PdfPageOverlay page x y width height>` children | New: React views on pages that follow scrolling and zoom, placed natively (#350, #254, #449, #484). |
-| — | `enableFormFilling`, `onFormChange`, `ref.getFormFields()`, `ref.setFormFieldValues()`, `ref.exportDocument()` | New: AcroForm filling by touch and from code, and the filled-in PDF as a file. |
+| — | `enableFormFilling`, `onFormChange`, `ref.getFormFields()`, `ref.setFormFieldValues()`, `ref.exportDocument()` | New: AcroForm filling by touch and from code, and the filled-in PDF as a file. Which Android versions: [Forms and annotations](compatibility.md#forms-and-annotations). |
 
 ## Callbacks
 
@@ -317,24 +317,30 @@ react-native-pdf did not open links either; the callback shape changes:
 
 ### Thumbnails
 
+Replace a `<Pdf singlePage>` per thumbnail with page images from the viewer
+that has the document open:
+
 ```diff
 - <TouchableOpacity onPress={() => open(page)}>
 -   <Pdf source={source} singlePage page={page} style={styles.thumb} />
 - </TouchableOpacity>
++ // Once per page, after onLoad: page is zero-based, width in pixels.
++ const { uri } = await ref.current.renderPage(page - 1, { width: 160, format: 'jpeg' });
++
 + <Pressable onPress={() => open(page)}>
-+   <PdfView key={page} source={source} singlePage initialPage={page - 1} style={styles.thumb} />
++   <Image source={{ uri }} style={styles.thumb} resizeMode="contain" />
 + </Pressable>
 ```
 
-A `singlePage` view ignores touches, so the `Pressable` gets the tap and a
-surrounding list scrolls from on top of it. Only that page is rendered.
+The image files are yours to delete. [Thumbnails](guides/page-images-and-documents.md#thumbnails)
+has a complete component.
 
-`key={page}` loads the view again when a recycled list cell (FlashList) or
-a page picker reuses it for another page; without it, the old page stays.
-
-For an image file instead (lists of `<Image>`s, sharing, uploads), render
-the page once: `await ref.current?.renderPage(page, { width })` returns
-`{ uri, width, height }`.
+`<PdfView singlePage initialPage={page - 1} />` also exists, for a single
+preview. It ignores touches, so a surrounding `Pressable` gets the tap, and
+it needs `key={page}` when a recycled list cell reuses it for another page.
+Don't mount one per thumbnail: each opens the document again, and many
+of them at once can exhaust the app's threads on iOS 26 and later
+([Limitations](limitations.md)).
 
 ### Table of contents
 

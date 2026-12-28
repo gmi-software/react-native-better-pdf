@@ -56,7 +56,8 @@ Each error test returns to the list: the app stays responsive.
 | `goToViewport` and `initialViewport` ("Resume") restore the exact viewport line (vertical, horizontal, paged, zoomed) | ✅ | ✅ |
 | `initialPage` + `initialScale`; page taps in page points at 2×; no scale event for the initial zoom | ✅ | ✅ |
 | Navigation called from `onLoad` at zero width | ✅ | ✅ |
-| `singlePage` thumbnails: tap, strip scrolling | ✅ | ✅ |
+| `singlePage` preview: taps and drags reach its parents | ✅ | ✅ |
+| Page images as a thumbnail strip: drawn, tap, scroll, reopened, another document | ✅ | ✅ |
 | The first `goToPage(last)` on `page-boxes` (short last page) | ✅ | ⚠️ |
 | Switching layouts keeps the page; exactly one page per paged swipe (vertical and horizontal) | ✅ | ✅ |
 | `enableRTL` continuous | — (PDFKit ignores it; documented) | ✅ |
