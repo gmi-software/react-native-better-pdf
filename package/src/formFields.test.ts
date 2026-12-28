@@ -141,5 +141,13 @@ describe('toNativeFilePath', () => {
     expect(toNativeFilePath(undefined)).toBe('');
     expect(toNativeFilePath('/tmp/a b.pdf')).toBe('/tmp/a b.pdf');
     expect(toNativeFilePath('file:///tmp/a%20b.pdf')).toBe('/tmp/a b.pdf');
+    expect(toNativeFilePath('file:///tmp/%C5%82.pdf')).toBe('/tmp/ł.pdf');
+  });
+
+  test('a `file://` path with a % that escapes nothing is kept', () => {
+    expect(toNativeFilePath('file:///my%20files/100%.pdf')).toBe(
+      '/my files/100%.pdf',
+    );
+    expect(toNativeFilePath('file:///tmp/50%ff.pdf')).toBe('/tmp/50%ff.pdf');
   });
 });
