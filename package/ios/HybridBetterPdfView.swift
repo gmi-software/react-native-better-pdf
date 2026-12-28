@@ -523,9 +523,13 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       // like renderPage.
       let file = source.file
       Self.writeQueue.async { [weak self] in
-        let copy = Self.openCopy(of: file, filledIn: filledForm)?.document
         // Without options PDFKit keeps some ciphers' encryption (AES-128).
-        let data = copy.flatMap { $0.dataRepresentation(options: $0.protectedWriteOptions(unlockPassword: nil)) }
+        let result = Result {
+          guard let document = Self.openCopy(of: file)?.document else {
+            throw PdfMethodFailure(.ioError, "The document could not be prepared for printing")
+          }
+          return try document.data(filledIn: filledForm, options: document.protectedWriteOptions(unlockPassword: nil))
+        }
         DispatchQueue.main.async { [weak self] in
           // Closed or replaced meanwhile: no dialog over another screen.
           guard let self, self.pdfView?.document === document else {
@@ -533,12 +537,13 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
             promise.reject(withError: PdfMethodFailure.closed)
             return
           }
-          guard let data else {
+          switch result {
+          case .success(let data):
+            self.presentPrintDialog(printing: data, jobName: jobName, promise: promise)
+          case .failure(let error):
             self.isPrinting = false
-            promise.reject(withError: PdfMethodFailure(.ioError, "The document could not be prepared for printing"))
-            return
+            promise.reject(withError: error.asMethodFailure)
           }
-          self.presentPrintDialog(printing: data, jobName: jobName, promise: promise)
         }
       }
     }
@@ -638,14 +643,11 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
       self.asyncWhileDisplayed(on: Self.writeQueue, rejecting: promise) {
         do {
           if let filledForm {
-            guard let copy = Self.openCopy(of: file, filledIn: filledForm) else {
+            guard let copy = Self.openCopy(of: file) else {
               throw PdfMethodFailure(.ioError, "The document could not be opened for writing")
             }
             let options = copy.document.protectedWriteOptions(unlockPassword: copy.unlockPassword)
-            guard let data = copy.document.dataRepresentation(options: options) else {
-              throw PdfMethodFailure(.ioError, "The document could not be written")
-            }
-            try data.write(to: destination, options: .atomic)
+            try copy.document.write(filledIn: filledForm, options: options, to: destination)
           } else {
             // Nothing changed: the file as it is, its own protection included.
             try Self.copyReplacing(url, to: destination)

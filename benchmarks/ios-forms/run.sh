@@ -37,6 +37,10 @@ sources=(
   FormWidgetAnnotation+formField.swift ColorSchemeDocument.swift ColorSchemePage.swift
   ColorSchemeAnnotation.swift PDFPage+topLeftPoint.swift PDFDocument+protectedWriteOptions.swift
 )
+# Later than the oldest REV: PDFKit wrote the buttons up to 1.3.2.
+for file in PdfMethodFailure.swift PDFDocument+filledInData.swift PdfFileAmendment.swift PdfFileReader.swift WrittenForm.swift CGRect+isClose.swift; do
+  if [ -z "${REV:-}" ] || git -C "$root" cat-file -e "$REV:package/ios/$file" 2> /dev/null; then sources+=("$file"); fi
+done
 mkdir "$work/src"
 for file in "${sources[@]}"; do
   if [ -n "${REV:-}" ]; then
@@ -49,6 +53,7 @@ for file in "${sources[@]}"; do
 done
 # Before #28 every widget was copied and the form had no record of changes.
 flags=()
+[ -f "$work/src/PDFDocument+filledInData.swift" ] && flags+=(-D FILLED_IN_DATA)
 grep -q "init?(changesOf" "$work/src/FormSnapshot.swift" && flags+=(-D CHANGES_SNAPSHOT)
 if ! xcrun --sdk iphonesimulator swiftc -O ${flags[@]+"${flags[@]}"} -target "$(uname -m)-apple-ios15.1-simulator" \
   "$work"/src/*.swift "$here/main.swift" -o "$work/bench" > "$work/build.log" 2>&1; then

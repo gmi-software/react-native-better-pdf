@@ -269,7 +269,7 @@ reject with a `PdfMethodError`. Its `code`
 | `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline and metadata of encrypted documents on Android |
 | `not-permitted` | The document does not permit printing (iOS); a read-only form field |
 | `busy` | A print dialog of the view is open; on Android, the app is not in the foreground |
-| `io-error` | A file could not be read or written: a copy of the document, an export, a page image. The print job failed |
+| `io-error` | A file could not be read or written: a copy of the document, an export, a page image. On iOS, the exported or printed file would miss a change to a form field (since 1.3.3; before, it was written). The print job failed |
 | `invalid-pdf` | The outline, metadata or form could not be parsed |
 | `out-of-memory` | Out of memory, e.g. while rendering a page image |
 | `unknown` | Anything else; see `nativeDescription` |

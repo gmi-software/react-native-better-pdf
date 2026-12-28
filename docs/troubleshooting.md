@@ -25,3 +25,4 @@
 | Tapping a URL link does nothing | The viewer never opens URLs: open them in `onLinkPress`. |
 | `onPageTap` arrives about 300 ms after the tap | It waits for a possible double tap; `enableDoubleTapZoom={false}` reports taps at once. |
 | The first page sits under the status bar or a header | The viewer adds no safe-area insets: place it in a `SafeAreaView`, or use `contentInset` for translucent bars. |
+| On iOS 27, a checkbox or radio button filled in with 1.3.2 or earlier looks unchecked in the exported or printed file | PDFKit on iOS 27 writes button states other viewers do not read. Update to 1.3.3 or later, then fill in and export the original document again: the state is missing from the exported file, and choosing another radio button in that file can fail with `io-error`. |
