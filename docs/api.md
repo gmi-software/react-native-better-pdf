@@ -210,7 +210,8 @@ memory laying out many sources' pages).
 On Android, `onError` also comes after `onLoad` when a page cannot be
 rendered: `page-render-failed`, or `out-of-memory` while rendering, both
 with `error.page` and without `error.sourceIndex`. The document stays
-open and the other pages keep working:
+open and the other pages keep working (on Android 8.0 and 8.1, not after
+another document could not be opened; see above):
 
 - `page-render-failed`: the page stays blank until the document is loaded
   again, e.g. with `ref.reload()`. Each page is reported once.

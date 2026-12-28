@@ -140,7 +140,7 @@ Each error test returns to the list: the app stays responsive.
 | API level | How it is covered |
 | --- | --- |
 | 35+ | The default suite (`bun run e2e:android`); run on API 37 locally, API 35 in CI |
-| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): passwords and search unsupported with the reason, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, capabilities all false, `content://`) |
+| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): passwords and search unsupported with the reason, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, capabilities all false, `content://`, documents after one that failed) |
 | 34 and 35, `smoke` (`bun run e2e:android-smoke`) | Open, scroll, zoom, search, password, form, replace, close and reopen; where the legacy renderer cannot, that it says so |
 | 24–30 | Not run by the suite or CI; the library's API 24 renderer lock has its own checks. |
 

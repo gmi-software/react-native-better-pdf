@@ -607,8 +607,9 @@ deliver (SDK extension 13).
 - **Error for unsupported devices:** `unsupported-pdf`, "Password-protected
   PDFs require Android 15, or Android 12–14 with the updated PDF module (SDK
   extension 13)". Android 8.0 and 8.1 also report it for every document after
-  one that could not be opened, until the app restarts (1.3.3): the code
-  already means "not on this device", and a new one would break exhaustive
+  one that the platform renderer failed to open, until the app restarts
+  (1.3.3; a file without a PDF header never reaches it): the code already
+  means "not on this device", and a new one would break exhaustive
   `switch`es.
 - **Tested:** no emulator image for API 31–34 carries extension 13 (the
   newest, `android-34-ext12`, stops at 12; the plain API 34 image has 7). The
