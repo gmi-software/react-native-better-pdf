@@ -4,8 +4,9 @@
 
 No number in this document is estimated. Every figure comes from a run of the
 scripts below; the raw JSON for each run is in `benchmarks/results/`
-(gitignored — regenerate locally). Where a number could not be measured on
-the available hardware, it says so.
+(gitignored — regenerate locally), and the data behind the README's phone
+numbers is in [`benchmarks/published/`](../benchmarks/published/). Where a
+number could not be measured on the available hardware, it says so.
 
 ## Fixtures
 
@@ -49,7 +50,25 @@ Scenario, per run (fresh mount, app cold-started by the host driver):
    prop, the only zoom API it has), JS frame monitor running.
 5. **Scroll window** — 10 s during which the host performs swipes
    (Android: `adb shell input swipe`, 80% → 30% of the screen, 120 ms,
-   every fifth swipe reversed).
+   every fifth swipe reversed). Since 1.3.3 the swipes stop 8 s after the
+   window opens, not 8 s after the first CPU sample, so its frame counts are
+   a little lower than older ones.
+
+### What is measured, and what is not
+
+| Question | Measured today |
+| --- | --- |
+| Time to `onLoad`: when is the document open? | Yes, both libraries |
+| Time to the first visible page: when does the reader see something? | **No**, for neither library |
+| Time to the first sharp page: when is it at full resolution? | **No**, for neither library |
+| Peak process memory | Yes, sampled every 0.5 s or slower: a shorter peak can be missed |
+| CPU while scrolling | Yes since 1.3.3, in a pass of its own (`--no-memory`). No comparison has been published with it yet |
+| Frame timing | Frame count and `dumpsys gfxinfo` percentiles. Missed deadlines need a Perfetto trace |
+
+`onLoad` is not proof that a page is visible: it fires before the first page
+is drawn. A fair time to the first visible page has to come from outside
+both libraries (a screen recording, or the frames the system presented),
+because a load event says that a document was opened, not what was drawn.
 
 ### What each metric means
 
@@ -60,12 +79,41 @@ Scenario, per run (fresh mount, app cold-started by the host driver):
 | Jump to pixels | Android, Better PDF: `getStats().lastPageJumpMs`, from the `goToPage` call (native side, JS thread) to the first frame that draws the target page from a bitmap of any resolution | Not tracked for react-native-pdf or on iOS. Read after the 0.7 s dwell, or up to 5 s later |
 | Blank pages / blank page time while scrolling | Android, Better PDF: change of `getStats().placeholderPages` / `placeholderMs` over the scroll window | A page counts from the first frame that draws it blank until a frame draws it with pixels (a low-resolution copy counts) or no longer draws it. `cacheMisses` counts pages whose base bitmap was missing, so it does not fall when copies cover them |
 | JS dropped frames | `requestAnimationFrame` intervals > 1.5× median | Measures JS-thread availability, not UI smoothness |
-| JS thread CPU | Android: `/proc/<pid>/task/<tid>/stat` of `mqt_v_js`/`mqt_js` during the scroll window | percent of one core |
-| Total / render-thread CPU | same source, all threads / `BetterPdf-render` | |
-| Janky frames, p90 frame time | Android: `dumpsys gfxinfo` reset at scroll start, read at end | Emulator GPU is not representative of devices |
-| Peak PSS | Android: `dumpsys meminfo` every 500 ms over the whole run | Includes the React Native runtime and the example app |
+| Process CPU | Android: change of utime + stime in `/proc/<pid>/stat` between two samples in the scroll window | Percent of one core. The kernel's counter for the whole process, so it keeps the time of threads that exited. Compare it from a `--no-memory` pass |
+| Thread CPU (JS, UI, render threads) | Android: `/proc/<pid>/task/<tid>/stat` at the same two samples, matched by thread id | Covers only threads alive at both samples (`threadsAliveAtBothSamples`); the rest of the process's time is `unattributed` |
+| Frames, janky frames, p90 frame time | Android: `dumpsys gfxinfo` reset at scroll start, read at end | Emulator GPU is not representative of devices. The janky percentage is not either on some phones (results §24): compare frame counts, or trace |
+| Peak PSS | Android: `dumpsys meminfo` over the whole run, 500 ms after each answer | Includes the React Native runtime and the example app. Failed runs do not count |
 | Native render time | Android: Perfetto `BetterPdf#renderPage` trace sections; mean also in `getStats().meanRenderMs` | react-native-pdf has no equivalent markers |
 | Cache hit rate, bitmap allocations, cancelled renders | `getStats()` at the end of the run (Better PDF, Android only) | "Hit" = page was already rendered when it scrolled into view |
+
+### CPU: a separate pass, and invalid samples
+
+`dumpsys meminfo` makes the app's own process collect the numbers, so
+sampling memory costs CPU in the process being measured. On a Realme 8 Pro
+the app's binder threads, which answer it among other things, took 10–13% of
+a core (results §24). Measure memory and CPU in two passes, the
+second with `--no-memory`; a table from a pass that sampled memory says so
+in its CPU columns.
+
+A CPU sample is invalid, with a reason and no number, when the process
+restarted, its counters could not be read, no time passed or a counter went
+backwards, or when the scroll window ended before the second sample (the app
+then unmounts the viewer). Invalid samples are left out of the median and
+counted next to it: `88.1 (1 of 10 invalid)`.
+
+**CPU figures from before 1.3.3 are wrong** and are not comparable with
+these: that harness added up the threads alive at each sample, so a thread
+that exited in between took its whole CPU time out of the total (results
+§24).
+
+### Provenance
+
+Each results file records the date, the arguments, the device (model, API,
+SDK extension, refresh rate where readable), the checkout's commit and
+whether it had changes, both libraries' versions, and the installed app's
+build type and install time. The commit is the one the script runs from.
+Nothing ties the installed APK to it, so build and install from the same
+state.
 
 ## Running
 
@@ -87,7 +135,8 @@ before the viewer mounts and is not part of any measurement.
 
 Useful switches: `--libraries better`, `--fixtures extreme`,
 `--scroll-seconds 320` (memory soak with PSS at 1 and 5 minutes),
-`--reverse-every 0` (scroll in one direction only), `--source remote`
+`--no-memory` (the CPU pass), `--reverse-every 0` (scroll in one direction
+only), `--source remote`
 (open from the fixture server; load includes the download), `--zoom 0.05`
 (scroll window zoomed out: `minScale` lowered to it, `zoomTo` it before the
 swipes, and the stats read 3 s after them, once the dozens of visible pages
@@ -186,23 +235,37 @@ deprecated-react-native-prop-types 46 KB.
 Full tables, baselines, every experiment (including the ones that were
 reverted) and raw file names: [performance/results.md](performance/results.md).
 
-Summary, Android emulator (API 37), release builds, medians of 3 runs, both
-libraries in one session (2026-10-18, results §22):
+**Phone**: Realme 8 Pro (Android 13, 60 Hz), Better PDF 1.3.1, medians of 10
+runs (2026-12-12, results §24,
+[raw data](../benchmarks/published/realme-8-pro-2026-12-12.json)):
 
-| Fixture | Load: Better / rn-pdf | Load from HTTP (incl. download): Better / rn-pdf | Peak PSS: Better / rn-pdf | Peak PSS over HTTP | Total CPU while scrolling: Better / rn-pdf |
-| --- | --- | --- | --- | --- | --- |
-| small (10 p) | 57 / 67 ms | 74 / 131 ms | 85.3 / 90.2 MB | 86.3 / 105.1 MB | 16.4 / 32.6% |
-| medium (100 p) | 43 / 165 ms | 104 / 283 ms | 127.6 / 129.7 MB | 132.7 / 145.5 MB | 25.5 / 59% |
-| large (500 p) | 47 / 417 ms | 592 / 1202 ms | 104.2 / 549.6 MB | 104.8 / 564.1 MB | 28.5 / 110.9% |
-| extreme (1000 p) | 56 / 622 ms | — | 142.1 / 897.9 MB | — | 33.8 / 110.7% |
+| Fixture | Time to `onLoad`: Better / rn-pdf | Peak PSS: Better / rn-pdf | Frames in 9 s of scrolling: Better / rn-pdf |
+| --- | --- | --- | --- |
+| large (500 p) | 76.5 / 581.5 ms | 167.2 / 615.6 MB | 534.5 / 537 |
+| extreme (1000 p) | 78 / 1064.5 ms | 246.5 / 968.1 MB | 535.5 / 541 |
+
+One 60 Hz phone, scans only. `small` and `medium` ran there once, as a
+warm-up, with no clear winner (§24). Not measured: 90/120 Hz screens, phones
+with less memory, versions after 1.3.1.
+
+**Android emulator** (API 37), release builds, medians of 3 runs, both
+libraries in one session (2026-10-18, results §22). For comparison between
+libraries only; absolute times are not a device's:
+
+| Fixture | Load: Better / rn-pdf | Load from HTTP (incl. download): Better / rn-pdf | Peak PSS: Better / rn-pdf | Peak PSS over HTTP |
+| --- | --- | --- | --- | --- |
+| small (10 p) | 57 / 67 ms | 74 / 131 ms | 85.3 / 90.2 MB | 86.3 / 105.1 MB |
+| medium (100 p) | 43 / 165 ms | 104 / 283 ms | 127.6 / 129.7 MB | 132.7 / 145.5 MB |
+| large (500 p) | 47 / 417 ms | 592 / 1202 ms | 104.2 / 549.6 MB | 104.8 / 564.1 MB |
+| extreme (1000 p) | 56 / 622 ms | — | 142.1 / 897.9 MB | — |
 
 Page jumps: 0 ms vs 34–50 ms to the page-change event; to the target
 page's first pixels Better PDF takes 100 ms (50–226, 15 jumps; results §23).
 In a 5-minute soak 0.1% of the pages coming into view are drawn blank
-(results §23, emulator; react-native-pdf not measured). JS-thread CPU
-while scrolling is equal (under 1%) and so is the number of JS callbacks.
-Janky-frame percentages on this emulator image say nothing about either
-library (results §13); they need a device. With its default
+(results §23, emulator; react-native-pdf not measured). The number of JS
+callbacks while scrolling is equal. On this emulator image Better PDF often
+drew fewer frames than react-native-pdf (results §13, §22), which the phone
+did not reproduce. With its default
 `trustAllCerts: true`, react-native-pdf could not open any HTTP document on
 Android (results §11); the numbers above use `false`.
 

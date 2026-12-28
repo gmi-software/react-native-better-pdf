@@ -1,0 +1,1112 @@
+{
+  "description": "react-native-better-pdf 1.3.1 and react-native-pdf 7.0.5 on a phone, benchmarks/run-android.mjs. Copied from the raw results, without the fields that are not published. See docs/performance/results.md, section 24.",
+  "provenance": {
+    "date": "2026-12-12",
+    "betterPdfVersion": "1.3.1",
+    "betterPdfGitSha": "b3a711886a2f9d4971c2e9f051a2184cd3168a56",
+    "reactNativePdfVersion": "7.0.5",
+    "buildType": "release",
+    "source": "The run's notes: the harness did not record provenance yet."
+  },
+  "device": {
+    "name": "Realme 8 Pro",
+    "model": "RMX3081",
+    "soc": "Snapdragon 720G",
+    "android": "13",
+    "sdk": 33,
+    "sdkExtensionS": 23,
+    "abi": "arm64-v8a",
+    "width": 1080,
+    "height": 2400,
+    "refreshRateHz": 61
+  },
+  "notes": [
+    "runs: 10 per library and document, cold starts, libraries interleaved, memory sampled every 0.5 s.",
+    "warmUpRuns: the pass before, 1 per cell. It copied the documents to the phone and is in no median.",
+    "oldHarnessCpu: WRONG, kept only as evidence of the defect (it loses the time of threads that exit). renderThreadPercent is null when Better PDF's render thread is missing from the total; react-native-pdf has no such thread.",
+    "noSamplingRuns: 5 more per cell with memory sampling paused while scrolling, for the CPU defect only.",
+    "tracedRuns: 3 more per library, one Perfetto trace each. The traces are too large for the repository; these values were queried from them. schedulerCpuPercent: on-CPU time of the process between the first and last swipe (about 8 s), percent of one core, with memory sampling and tracing on. binderThreadsPercent: the part of it in the busiest binder threads, which answer the memory sampling among other things."
+  ],
+  "runs": [
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 1,
+      "timeToOnLoadMs": 79,
+      "peakPssMb": 166.9,
+      "scrollSeconds": 8.931,
+      "frames": 536,
+      "jankyPercent": 58.77,
+      "frameP50Ms": 29,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 86.3,
+        "renderThreadPercent": 44.2
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 1,
+      "timeToOnLoadMs": 556,
+      "peakPssMb": 615.1,
+      "scrollSeconds": 8.768,
+      "frames": 535,
+      "jankyPercent": 60,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 124.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 2,
+      "timeToOnLoadMs": 588,
+      "peakPssMb": 613.9,
+      "scrollSeconds": 8.842,
+      "frames": 543,
+      "jankyPercent": 62.8,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 123.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 2,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 167.2,
+      "scrollSeconds": 8.856,
+      "frames": 530,
+      "jankyPercent": 50.38,
+      "frameP50Ms": 19,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 90.7,
+        "renderThreadPercent": 45.8
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 3,
+      "timeToOnLoadMs": 74,
+      "peakPssMb": 164.4,
+      "scrollSeconds": 9.048,
+      "frames": 534,
+      "jankyPercent": 45.88,
+      "frameP50Ms": 19,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 92.7,
+        "renderThreadPercent": 50.4
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 3,
+      "timeToOnLoadMs": 593,
+      "peakPssMb": 614,
+      "scrollSeconds": 8.769,
+      "frames": 538,
+      "jankyPercent": 46.1,
+      "frameP50Ms": 18,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 123.6,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 4,
+      "timeToOnLoadMs": 589,
+      "peakPssMb": 615.4,
+      "scrollSeconds": 8.748,
+      "frames": 536,
+      "jankyPercent": 73.32,
+      "frameP50Ms": 32,
+      "frameP90Ms": 38,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 124.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 4,
+      "timeToOnLoadMs": 79,
+      "peakPssMb": 167.3,
+      "scrollSeconds": 8.951,
+      "frames": 542,
+      "jankyPercent": 45.57,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 91.3,
+        "renderThreadPercent": 46.5
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 5,
+      "timeToOnLoadMs": 79,
+      "peakPssMb": 167.2,
+      "scrollSeconds": 8.888,
+      "frames": 538,
+      "jankyPercent": 55.58,
+      "frameP50Ms": 27,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 88.3,
+        "renderThreadPercent": 46.8
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 5,
+      "timeToOnLoadMs": 573,
+      "peakPssMb": 615.7,
+      "scrollSeconds": 8.839,
+      "frames": 539,
+      "jankyPercent": 51.76,
+      "frameP50Ms": 18,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 124.1,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 6,
+      "timeToOnLoadMs": 588,
+      "peakPssMb": 620.2,
+      "scrollSeconds": 8.814,
+      "frames": 537,
+      "jankyPercent": 52.14,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 125.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 6,
+      "timeToOnLoadMs": 74,
+      "peakPssMb": 167.6,
+      "scrollSeconds": 8.951,
+      "frames": 530,
+      "jankyPercent": 40,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 87.6,
+        "renderThreadPercent": 43.3
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 7,
+      "timeToOnLoadMs": 75,
+      "peakPssMb": 167.3,
+      "scrollSeconds": 8.849,
+      "frames": 531,
+      "jankyPercent": 36.35,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 91.4,
+        "renderThreadPercent": 49.5
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 7,
+      "timeToOnLoadMs": 555,
+      "peakPssMb": 616.4,
+      "scrollSeconds": 8.696,
+      "frames": 535,
+      "jankyPercent": 61.68,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 126,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 8,
+      "timeToOnLoadMs": 588,
+      "peakPssMb": 616.1,
+      "scrollSeconds": 8.793,
+      "frames": 537,
+      "jankyPercent": 58.47,
+      "frameP50Ms": 31,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 124.6,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 8,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 167.9,
+      "scrollSeconds": 9.015,
+      "frames": 535,
+      "jankyPercent": 53.83,
+      "frameP50Ms": 20,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 94.1,
+        "renderThreadPercent": 51
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 9,
+      "timeToOnLoadMs": 73,
+      "peakPssMb": 167.1,
+      "scrollSeconds": 9.01,
+      "frames": 536,
+      "jankyPercent": 40.11,
+      "frameP50Ms": 18,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 89.6,
+        "renderThreadPercent": 47.5
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 9,
+      "timeToOnLoadMs": 575,
+      "peakPssMb": 615.8,
+      "scrollSeconds": 8.762,
+      "frames": 533,
+      "jankyPercent": 59.29,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 123.5,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 10,
+      "timeToOnLoadMs": 573,
+      "peakPssMb": 615.3,
+      "scrollSeconds": 8.836,
+      "frames": 543,
+      "jankyPercent": 65.75,
+      "frameP50Ms": 32,
+      "frameP90Ms": 38,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 124.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 10,
+      "timeToOnLoadMs": 73,
+      "peakPssMb": 167.1,
+      "scrollSeconds": 8.936,
+      "frames": 534,
+      "jankyPercent": 46.44,
+      "frameP50Ms": 19,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 94.8,
+        "renderThreadPercent": 52.8
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 1,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 251.2,
+      "scrollSeconds": 9.119,
+      "frames": 536,
+      "jankyPercent": 59.33,
+      "frameP50Ms": 29,
+      "frameP90Ms": 38,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 44.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 1,
+      "timeToOnLoadMs": 884,
+      "peakPssMb": 968.5,
+      "scrollSeconds": 8.887,
+      "frames": 544,
+      "jankyPercent": 61.4,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 123.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 2,
+      "timeToOnLoadMs": 1065,
+      "peakPssMb": 967.3,
+      "scrollSeconds": 8.739,
+      "frames": 533,
+      "jankyPercent": 47.28,
+      "frameP50Ms": 18,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 123.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 2,
+      "timeToOnLoadMs": 83,
+      "peakPssMb": 248,
+      "scrollSeconds": 9.037,
+      "frames": 533,
+      "jankyPercent": 37.9,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 88.2,
+        "renderThreadPercent": 43
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 3,
+      "timeToOnLoadMs": 79,
+      "peakPssMb": 243.7,
+      "scrollSeconds": 9.065,
+      "frames": 534,
+      "jankyPercent": 34.08,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 90.3,
+        "renderThreadPercent": 45.6
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 3,
+      "timeToOnLoadMs": 1034,
+      "peakPssMb": 970.1,
+      "scrollSeconds": 8.785,
+      "frames": 546,
+      "jankyPercent": 47.8,
+      "frameP50Ms": 18,
+      "frameP90Ms": 34,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 125.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 4,
+      "timeToOnLoadMs": 1114,
+      "peakPssMb": 967.7,
+      "scrollSeconds": 8.763,
+      "frames": 545,
+      "jankyPercent": 62.02,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 124.8,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 4,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 247.5,
+      "scrollSeconds": 9.045,
+      "frames": 548,
+      "jankyPercent": 52.55,
+      "frameP50Ms": 20,
+      "frameP90Ms": 36,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 93.8,
+        "renderThreadPercent": 48.9
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 5,
+      "timeToOnLoadMs": 77,
+      "peakPssMb": 246.4,
+      "scrollSeconds": 8.923,
+      "frames": 535,
+      "jankyPercent": 45.05,
+      "frameP50Ms": 19,
+      "frameP90Ms": 34,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 91.6,
+        "renderThreadPercent": 46.2
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 5,
+      "timeToOnLoadMs": 1100,
+      "peakPssMb": 967.6,
+      "scrollSeconds": 8.788,
+      "frames": 540,
+      "jankyPercent": 48.52,
+      "frameP50Ms": 18,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 125.5,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 6,
+      "timeToOnLoadMs": 1092,
+      "peakPssMb": 966.6,
+      "scrollSeconds": 8.703,
+      "frames": 541,
+      "jankyPercent": 40.3,
+      "frameP50Ms": 18,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 125,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 6,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 247.2,
+      "scrollSeconds": 8.982,
+      "frames": 530,
+      "jankyPercent": 34.34,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 88.3,
+        "renderThreadPercent": 43.6
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 7,
+      "timeToOnLoadMs": 74,
+      "peakPssMb": 246.2,
+      "scrollSeconds": 9.109,
+      "frames": 539,
+      "jankyPercent": 50.28,
+      "frameP50Ms": 19,
+      "frameP90Ms": 32,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 89.1,
+        "renderThreadPercent": 43.4
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 7,
+      "timeToOnLoadMs": 1022,
+      "peakPssMb": 971.3,
+      "scrollSeconds": 8.745,
+      "frames": 541,
+      "jankyPercent": 56.38,
+      "frameP50Ms": 31,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 126.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 8,
+      "timeToOnLoadMs": 1016,
+      "peakPssMb": 970.3,
+      "scrollSeconds": 8.709,
+      "frames": 536,
+      "jankyPercent": 52.43,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 124.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 8,
+      "timeToOnLoadMs": 78,
+      "peakPssMb": 246.6,
+      "scrollSeconds": 8.941,
+      "frames": 536,
+      "jankyPercent": 35.26,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 84.9,
+        "renderThreadPercent": 42.4
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 9,
+      "timeToOnLoadMs": 80,
+      "peakPssMb": 238.5,
+      "scrollSeconds": 8.926,
+      "frames": 537,
+      "jankyPercent": 62.01,
+      "frameP50Ms": 29,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 88.8,
+        "renderThreadPercent": 43.4
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 9,
+      "timeToOnLoadMs": 1064,
+      "peakPssMb": 966.6,
+      "scrollSeconds": 8.791,
+      "frames": 544,
+      "jankyPercent": 51.47,
+      "frameP50Ms": 19,
+      "frameP90Ms": 34,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 124.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 10,
+      "timeToOnLoadMs": 1129,
+      "peakPssMb": 968.4,
+      "scrollSeconds": 8.755,
+      "frames": 539,
+      "jankyPercent": 38.22,
+      "frameP50Ms": 18,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 125.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 10,
+      "timeToOnLoadMs": 76,
+      "peakPssMb": 244.1,
+      "scrollSeconds": 8.902,
+      "frames": 535,
+      "jankyPercent": 59.81,
+      "frameP50Ms": 29,
+      "frameP90Ms": 38,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 91.9,
+        "renderThreadPercent": 48.2
+      }
+    }
+  ],
+  "warmUpRuns": [
+    {
+      "library": "better",
+      "fixture": "small",
+      "run": 1,
+      "timeToOnLoadMs": 243,
+      "peakPssMb": 139.2,
+      "scrollSeconds": 9.041,
+      "frames": 454,
+      "jankyPercent": 20.48,
+      "frameP50Ms": 18,
+      "frameP90Ms": 29,
+      "frameP99Ms": 42,
+      "oldHarnessCpu": {
+        "totalPercent": 55.5,
+        "renderThreadPercent": 7.6
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "small",
+      "run": 1,
+      "timeToOnLoadMs": 178,
+      "peakPssMb": 150.2,
+      "scrollSeconds": 9.065,
+      "frames": 457,
+      "jankyPercent": 34.57,
+      "frameP50Ms": 18,
+      "frameP90Ms": 36,
+      "frameP99Ms": 46,
+      "oldHarnessCpu": {
+        "totalPercent": 80.5,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "medium",
+      "run": 1,
+      "timeToOnLoadMs": 91,
+      "peakPssMb": 212.3,
+      "scrollSeconds": 9.152,
+      "frames": 523,
+      "jankyPercent": 45.12,
+      "frameP50Ms": 18,
+      "frameP90Ms": 34,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 47.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "medium",
+      "run": 1,
+      "timeToOnLoadMs": 385,
+      "peakPssMb": 184.7,
+      "scrollSeconds": 8.84,
+      "frames": 528,
+      "jankyPercent": 48.48,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 122.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 1,
+      "timeToOnLoadMs": 114,
+      "peakPssMb": 167.5,
+      "scrollSeconds": 8.952,
+      "frames": 536,
+      "jankyPercent": 31.9,
+      "frameP50Ms": 18,
+      "frameP90Ms": 32,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 93.1,
+        "renderThreadPercent": 48.1
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 1,
+      "timeToOnLoadMs": 703,
+      "peakPssMb": 615.1,
+      "scrollSeconds": 8.717,
+      "frames": 530,
+      "jankyPercent": 51.13,
+      "frameP50Ms": 19,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 123.8,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 1,
+      "timeToOnLoadMs": 147,
+      "peakPssMb": 248,
+      "scrollSeconds": 9.079,
+      "frames": 539,
+      "jankyPercent": 57.14,
+      "frameP50Ms": 30,
+      "frameP90Ms": 36,
+      "frameP99Ms": 44,
+      "oldHarnessCpu": {
+        "totalPercent": 45,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 1,
+      "timeToOnLoadMs": 1180,
+      "peakPssMb": 966.7,
+      "scrollSeconds": 8.772,
+      "frames": 543,
+      "jankyPercent": 62.25,
+      "frameP50Ms": 32,
+      "frameP90Ms": 36,
+      "frameP99Ms": 48,
+      "oldHarnessCpu": {
+        "totalPercent": 125.7,
+        "renderThreadPercent": null
+      }
+    }
+  ],
+  "noSamplingRuns": [
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 1,
+      "oldHarnessCpu": {
+        "totalPercent": 32.6,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 1,
+      "oldHarnessCpu": {
+        "totalPercent": -49,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 2,
+      "oldHarnessCpu": {
+        "totalPercent": -48.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 2,
+      "oldHarnessCpu": {
+        "totalPercent": 29.5,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 3,
+      "oldHarnessCpu": {
+        "totalPercent": 34.3,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 3,
+      "oldHarnessCpu": {
+        "totalPercent": -51.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 4,
+      "oldHarnessCpu": {
+        "totalPercent": -50.1,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 4,
+      "oldHarnessCpu": {
+        "totalPercent": 31.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "large",
+      "run": 5,
+      "oldHarnessCpu": {
+        "totalPercent": 32.3,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "large",
+      "run": 5,
+      "oldHarnessCpu": {
+        "totalPercent": -49.4,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 1,
+      "oldHarnessCpu": {
+        "totalPercent": 36.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 1,
+      "oldHarnessCpu": {
+        "totalPercent": -49.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 2,
+      "oldHarnessCpu": {
+        "totalPercent": -49.6,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 2,
+      "oldHarnessCpu": {
+        "totalPercent": 31.9,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 3,
+      "oldHarnessCpu": {
+        "totalPercent": 33.3,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 3,
+      "oldHarnessCpu": {
+        "totalPercent": -49.8,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 4,
+      "oldHarnessCpu": {
+        "totalPercent": -48,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 4,
+      "oldHarnessCpu": {
+        "totalPercent": 35.2,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 5,
+      "oldHarnessCpu": {
+        "totalPercent": 34.6,
+        "renderThreadPercent": null
+      }
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 5,
+      "oldHarnessCpu": {
+        "totalPercent": -48.8,
+        "renderThreadPercent": null
+      }
+    }
+  ],
+  "tracedRuns": [
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 1,
+      "schedulerCpuPercent": 102.2,
+      "binderThreadsPercent": 9.8,
+      "oldHarnessCpu": {
+        "totalPercent": 96.1,
+        "renderThreadPercent": 48.5
+      },
+      "presentedFrames": 417,
+      "appDeadlineMissed": 5
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 2,
+      "schedulerCpuPercent": 101.9,
+      "binderThreadsPercent": 11.8,
+      "oldHarnessCpu": {
+        "totalPercent": 50.3,
+        "renderThreadPercent": null
+      },
+      "presentedFrames": 430,
+      "appDeadlineMissed": 5
+    },
+    {
+      "library": "better",
+      "fixture": "extreme",
+      "run": 3,
+      "schedulerCpuPercent": 97.8,
+      "binderThreadsPercent": 12.6,
+      "oldHarnessCpu": {
+        "totalPercent": 93.3,
+        "renderThreadPercent": 44.4
+      },
+      "presentedFrames": 423,
+      "appDeadlineMissed": 7
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 1,
+      "schedulerCpuPercent": 132.2,
+      "binderThreadsPercent": 10.8,
+      "oldHarnessCpu": {
+        "totalPercent": 127.8,
+        "renderThreadPercent": null
+      },
+      "presentedFrames": 418,
+      "appDeadlineMissed": 6
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 2,
+      "schedulerCpuPercent": 131.6,
+      "binderThreadsPercent": 11.2,
+      "oldHarnessCpu": {
+        "totalPercent": 126.8,
+        "renderThreadPercent": null
+      },
+      "presentedFrames": 414,
+      "appDeadlineMissed": 2
+    },
+    {
+      "library": "react-native-pdf",
+      "fixture": "extreme",
+      "run": 3,
+      "schedulerCpuPercent": 134.6,
+      "binderThreadsPercent": 12.4,
+      "oldHarnessCpu": {
+        "totalPercent": 131,
+        "renderThreadPercent": null
+      },
+      "presentedFrames": 421,
+      "appDeadlineMissed": 4
+    }
+  ]
+}

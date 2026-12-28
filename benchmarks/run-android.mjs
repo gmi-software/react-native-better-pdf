@@ -5,6 +5,7 @@
 //   node benchmarks/run-android.mjs --scroll-seconds 300 --fixtures extreme --runs 1   # memory soak
 //   node benchmarks/run-android.mjs --source remote   # open from the fixture server: load includes the download
 //   node benchmarks/run-android.mjs --zoom 0.05 --fixtures extreme --libraries better   # scroll zoomed out (minScale lowered to it)
+//   node benchmarks/run-android.mjs --no-memory   # the CPU pass: sampling memory costs CPU in the app's process
 //
 // Prerequisites:
 // - A RELEASE build of the example app installed on a single connected device
@@ -12,26 +13,39 @@
 // - `node benchmarks/serve-fixtures.mjs` running and `adb reverse tcp:8090 tcp:8090`.
 //
 // For every (library, fixture, run) it cold-starts the app with a deep link,
-// samples memory and per-thread CPU from /proc, performs swipes during the
-// app's scroll window, reads `dumpsys gfxinfo`, and collects the app's own
-// JSON result from logcat.
+// samples memory (`dumpsys meminfo`) and CPU (/proc), performs swipes during
+// the app's scroll window, reads `dumpsys gfxinfo`, and collects the app's own
+// JSON result from logcat. The calculations are in android-metrics.mjs.
 
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  cpuSnapshotCommand,
+  cpuUsage,
+  invalidCpu,
+  parseCpuSnapshot,
+  parseRefreshRate,
+  peakPssMb,
+  round,
+  summarize,
+} from './android-metrics.mjs';
 
 const run = promisify(execFile);
 const PACKAGE = 'software.gmi.betterpdf.example';
 const PREFIX = 'BETTERPDF_BENCH';
-const RESULTS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'results');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const RESULTS_DIR = join(ROOT, 'benchmarks', 'results');
 
 const args = parseArgs(process.argv.slice(2));
 const RUNS = Number(args.runs ?? 3);
 const FIXTURES = (args.fixtures ?? 'small,medium,large,extreme').split(',');
 const LIBRARIES = (args.libraries ?? 'better,react-native-pdf').split(',');
 const REMOTE = args.source === 'remote';
+const MEMORY_SAMPLING = !args['no-memory'];
 const SCROLL_SECONDS = args['scroll-seconds']
   ? Number(args['scroll-seconds'])
   : null;
@@ -59,10 +73,24 @@ async function main() {
   const device = {
     model: (await adb('shell', 'getprop', 'ro.product.model')).trim(),
     sdk: (await adb('shell', 'getprop', 'ro.build.version.sdk')).trim(),
+    // S extension 13+ has the mainline PDF renderer; empty before Android 11.
+    sdkExtensionS:
+      (await adb('shell', 'getprop', 'build.version.extensions.s')).trim() ||
+      null,
     abi: (await adb('shell', 'getprop', 'ro.product.cpu.abi')).trim(),
     width,
     height,
+    refreshRateHz: parseRefreshRate(await adb('shell', 'dumpsys', 'display')),
   };
+  const provenance = {
+    date: new Date().toISOString(),
+    arguments: process.argv.slice(2),
+    memorySampling: MEMORY_SAMPLING,
+    checkout: await checkoutInfo(),
+    installedApp: await installedAppInfo(),
+  };
+  if (provenance.installedApp.buildType !== 'release')
+    console.warn('The installed app is not a release build.');
   const clockTicks =
     Number((await adb('shell', 'getconf', 'CLK_TCK')).trim()) || 100;
   console.log(`Device: ${JSON.stringify(device)}`);
@@ -85,7 +113,7 @@ async function main() {
         results.push(result);
         console.log(
           result.app?.error ??
-            `load ${result.app?.timeToLoadMs} ms, peak ${result.memory.peakPssMb} MB`,
+            `load ${result.app?.timeToLoadMs} ms, peak ${result.memory.peakPssMb ?? '–'} MB`,
         );
       }
     }
@@ -96,9 +124,52 @@ async function main() {
     RESULTS_DIR,
     `android-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
   );
-  writeFileSync(file, JSON.stringify({ device, runs: RUNS, results }, null, 2));
+  writeFileSync(
+    file,
+    JSON.stringify({ provenance, device, runs: RUNS, results }, null, 2),
+  );
   console.log(`\nRaw results: ${file}\n`);
-  console.log(summarize(results));
+  console.log(
+    summarize(results, {
+      memorySampling: MEMORY_SAMPLING,
+      soak: SCROLL_SECONDS != null,
+    }),
+  );
+}
+
+/**
+ * The checkout this script runs from. Nothing ties the installed APK to it:
+ * build and install from the same state.
+ */
+async function checkoutInfo() {
+  const git = async (...command) =>
+    (await run('git', ['-C', ROOT, ...command])).stdout.trim();
+  const version = (path) => JSON.parse(readFileSync(path, 'utf8')).version;
+  const require = createRequire(join(ROOT, 'example', 'package.json'));
+  return {
+    gitSha: await git('rev-parse', 'HEAD').catch(() => null),
+    dirty: await git('status', '--porcelain').then(
+      (changes) => changes !== '',
+      () => null,
+    ),
+    betterPdfVersion: version(join(ROOT, 'package', 'package.json')),
+    reactNativePdfVersion: version(
+      require.resolve('react-native-pdf/package.json'),
+    ),
+  };
+}
+
+async function installedAppInfo() {
+  const out = await adb('shell', 'dumpsys', 'package', PACKAGE);
+  const flags = out.match(/^\s*(?:pkgFlags|flags)=\[(.*)\]/m)?.[1];
+  return {
+    buildType: flags
+      ? /\bDEBUGGABLE\b/.test(flags)
+        ? 'debug'
+        : 'release'
+      : null,
+    lastUpdateTime: out.match(/lastUpdateTime=(.*)/)?.[1].trim() ?? null,
+  };
 }
 
 async function runOnce({ library, fixture, runId, device, clockTicks }) {
@@ -124,7 +195,7 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
       buffer = buffer.slice(newline + 1);
       const match = line.match(new RegExp(`${PREFIX}_(\\w+)\\s?(.*)`));
       if (!match) continue;
-      markers.set(match[1], match[2]);
+      markers.set(match[1], { value: match[2], at: Date.now() });
       for (const waiter of [...waiters]) {
         if (waiter.marker === match[1]) {
           waiters.splice(waiters.indexOf(waiter), 1);
@@ -135,7 +206,7 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
   });
   const waitFor = (marker, timeoutMs) =>
     markers.has(marker)
-      ? Promise.resolve(markers.get(marker))
+      ? Promise.resolve(markers.get(marker).value)
       : new Promise((resolve, reject) => {
           waiters.push({ marker, resolve });
           setTimeout(
@@ -155,10 +226,9 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
     `'betterpdfexample://bench?library=${library}&fixture=${fixture}&run=${runId}${SCROLL_SECONDS ? `&scrollSeconds=${SCROLL_SECONDS}` : ''}${REMOTE ? '&source=remote' : ''}${ZOOM ? `&zoom=${ZOOM}` : ''}'`,
     PACKAGE,
   );
-  const pid = (await adb('shell', 'pidof', PACKAGE)).trim();
 
   const memory = [];
-  let sampling = true;
+  let sampling = MEMORY_SAMPLING;
   const sampler = (async () => {
     while (sampling) {
       const kb = await totalPssKb().catch(() => null);
@@ -173,11 +243,15 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
     await waitFor('LOADED', 180_000);
     const windowMs = Number(await waitFor('SCROLL_START', 60_000)) || 10_000;
     await adb('shell', 'dumpsys', 'gfxinfo', PACKAGE, 'reset');
-    const before = await threadTicks(pid);
+    const before = await cpuSnapshot();
     const started = Date.now();
     const pssBeforeScroll = memory.at(-1)?.kb ?? null;
-    await swipeFor(windowMs - 2_000, device);
-    const after = await threadTicks(pid);
+    await swipeUntil(markers.get('SCROLL_START').at + windowMs - 2_000, device);
+    const after = await cpuSnapshot();
+    // The app unmounts the viewer when its window ends; logcat can lag.
+    const late =
+      markers.has('SCROLL_END') ||
+      Date.now() >= markers.get('SCROLL_START').at + windowMs;
     const seconds = (Date.now() - started) / 1000;
     const frames = parseGfxinfo(
       await adb('shell', 'dumpsys', 'gfxinfo', PACKAGE),
@@ -187,7 +261,9 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
     scroll = {
       seconds,
       frames,
-      cpu: cpuUsage(before, after, clockTicks, seconds),
+      cpu: late
+        ? invalidCpu('the scroll window ended before the 2nd sample')
+        : cpuUsage(before, after, clockTicks),
       pssBeforeScrollKb: pssBeforeScroll,
       pssAfter1MinKb: pssAt(60_000),
       pssAfter5MinKb: pssAt(300_000),
@@ -202,7 +278,6 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
     logcat.kill();
   }
 
-  const peak = Math.max(...memory.map((sample) => sample.kb));
   return {
     library,
     fixture,
@@ -212,8 +287,8 @@ async function runOnce({ library, fixture, runId, device, clockTicks }) {
     app,
     scroll,
     memory: {
-      peakPssMb: round(peak / 1024),
-      finalPssMb: round((memory.at(-1)?.kb ?? 0) / 1024),
+      peakPssMb: peakPssMb(memory),
+      finalPssMb: memory.length ? round(memory.at(-1).kb / 1024) : null,
       samples: memory.length,
     },
   };
@@ -225,51 +300,15 @@ async function totalPssKb() {
   return match ? Number(match[1]) : null;
 }
 
-/** utime+stime ticks per thread name, read from /proc/<pid>/task/<tid>/stat. */
-async function threadTicks(pid) {
-  const out = await adb(
-    'shell',
-    `for t in /proc/${pid}/task/*; do cat $t/stat 2>/dev/null; echo; done`,
-  );
-  const ticks = new Map();
-  for (const line of out.split('\n')) {
-    const match = line.match(/^(\d+) \((.*)\) \S+ (.*)$/);
-    if (!match) continue;
-    const fields = match[3].split(' ');
-    // After "(comm) state": ppid is fields[0]; utime/stime are stat fields 14/15.
-    const utime = Number(fields[10]);
-    const stime = Number(fields[11]);
-    // The main (UI) thread's tid equals the pid; names are truncated to 15 chars.
-    const name =
-      match[1] === String(pid) ? 'main' : normalizeThreadName(match[2]);
-    ticks.set(name, (ticks.get(name) ?? 0) + utime + stime);
-  }
-  return ticks;
+/** Null when the device did not answer: an invalid sample, not a failed run. */
+async function cpuSnapshot() {
+  const out = await adb('shell', cpuSnapshotCommand(PACKAGE)).catch(() => null);
+  return out && parseCpuSnapshot(out);
 }
 
-function normalizeThreadName(name) {
-  if (name.startsWith('mqt_v_js') || name.startsWith('mqt_js')) return 'js';
-  if (name === 'RenderThread') return 'render-thread';
-  if (name.startsWith('BetterPdf-rende')) return 'betterpdf-render';
-  return 'other';
-}
-
-function cpuUsage(before, after, clockTicks, seconds) {
-  const usage = {};
-  let total = 0;
-  for (const [name, ticks] of after) {
-    const delta = ticks - (before.get(name) ?? 0);
-    total += delta;
-    usage[name] = round((delta / clockTicks / seconds) * 100);
-  }
-  usage.total = round((total / clockTicks / seconds) * 100);
-  return usage; // percent of one core
-}
-
-async function swipeFor(durationMs, { width, height }) {
+async function swipeUntil(end, { width, height }) {
   const low = Math.round(height * 0.8);
   const high = Math.round(height * 0.3);
-  const end = Date.now() + durationMs;
   let down = true;
   let count = 0;
   while (Date.now() < end) {
@@ -309,74 +348,17 @@ function parseGfxinfo(out) {
   };
 }
 
-function summarize(results) {
-  const groups = new Map();
-  for (const result of results) {
-    const key = `${result.fixture}|${result.library}`;
-    groups.set(key, [...(groups.get(key) ?? []), result]);
-  }
-  const rows = [
-    '| Fixture | Library | Load (ms) | Jump (ms) | Jump to pixels (ms) | Peak PSS (MB) | Janky % | p90 frame (ms) | JS thread CPU % | Total CPU % | JS callbacks while scrolling | Blank pages while scrolling | Blank page time while scrolling (ms) | Failures |',
-    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
-  ];
-  for (const [key, group] of groups) {
-    const [fixture, library] = key.split('|');
-    const ok = group.filter((result) => result.app && !result.app.error);
-    const median = (values) => {
-      const sorted = values
-        .filter((value) => value != null && Number.isFinite(value))
-        .sort((a, b) => a - b);
-      return sorted.length ? round(sorted[Math.floor(sorted.length / 2)]) : '–';
-    };
-    rows.push(
-      `| ${fixture} | ${library} | ${median(ok.map((r) => r.app.timeToLoadMs))} | ${median(
-        ok.flatMap((r) => r.app.jumps.map((jump) => jump.latencyMs)),
-      )} | ${median(
-        ok.flatMap((r) => r.app.jumps.map((jump) => jump.pixelsMs)),
-      )} | ${median(group.map((r) => r.memory.peakPssMb))} | ${median(ok.map((r) => r.scroll?.frames.jankyPercent))} | ${median(
-        ok.map((r) => r.scroll?.frames.p90Ms),
-      )} | ${median(ok.map((r) => r.scroll?.cpu.js))} | ${median(ok.map((r) => r.scroll?.cpu.total))} | ${median(
-        ok.map((r) => r.app.jsCallbacksDuringScroll),
-      )} | ${median(ok.map((r) => scrollDelta(r, 'placeholderPages')))} | ${median(
-        ok.map((r) => scrollDelta(r, 'placeholderMs')),
-      )} | ${group.length - ok.length} |`,
-    );
-  }
-  if (SCROLL_SECONDS) {
-    rows.push(
-      '',
-      '| Fixture | Library | PSS before scroll (MB) | after 1 min | after 5 min | end | peak |',
-      '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
-    );
-    const mb = (kb) => (kb == null ? '–' : round(kb / 1024));
-    for (const r of results) {
-      rows.push(
-        `| ${r.fixture} | ${r.library} | ${mb(r.scroll?.pssBeforeScrollKb)} | ${mb(r.scroll?.pssAfter1MinKb)} | ${mb(r.scroll?.pssAfter5MinKb)} | ${mb(r.scroll?.pssEndKb)} | ${r.memory.peakPssMb} |`,
-      );
-    }
-  }
-  return rows.join('\n');
-}
-
-/** A Better PDF counter's change over the scroll window; null when not tracked. */
-function scrollDelta(result, field) {
-  const end = (result.app.nativeStatsAtScrollEnd ?? result.app.nativeStats)?.[
-    field
-  ];
-  const start = result.app.nativeStatsAtScrollStart?.[field];
-  return end == null || start == null || end < 0 || start < 0
-    ? null
-    : end - start;
-}
-
 function parseArgs(argv) {
   const result = {};
-  for (let index = 0; index < argv.length; index += 2)
-    result[argv[index].replace(/^--/, '')] = argv[index + 1];
+  for (let index = 0; index < argv.length; index++) {
+    const name = argv[index].replace(/^--/, '');
+    const next = argv[index + 1];
+    // A name without a value is a switch.
+    if (next == null || next.startsWith('--')) result[name] = true;
+    else result[name] = argv[++index];
+  }
   return result;
 }
-
-const round = (value) => Math.round(value * 10) / 10;
 
 main().catch((error) => {
   console.error(error);
