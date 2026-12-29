@@ -6,9 +6,10 @@
 import type { Device } from '@e2e-dev/mobile';
 import type { App, Screen } from 'e2e';
 import { expect, test } from '../support/fixtures';
-import { holdAndDrag } from '../support/host';
+import { androidSdk, holdAndDrag } from '../support/host';
 import {
   button,
+  expectDrawn,
   expectEvent,
   expectPage,
   hold,
@@ -149,3 +150,34 @@ test(
     }
   },
 );
+
+for (const { container, comesBackBlank } of [
+  { container: 'pager', comesBackBlank: false },
+  // Hidden only by the ScrollView's clipping, inside the window.
+  { container: 'inset', comesBackBlank: false },
+  // React Native detaches the viewer when its tab hides.
+  { container: 'tabs', comesBackBlank: true },
+]) {
+  test(
+    `viewers out of sight keep no pages: ${container} (Android)`,
+    { platforms: ['android'], tags: ['any-renderer'] },
+    async ({ app, device, screen }) => {
+      await launchWithLink(
+        { app, device },
+        `multi?viewers=3&container=${container}&fixture=medium`,
+      );
+      const status = screen.getByTestId('multi-status');
+      // Each viewer was shown and jumped around; the first is shown again.
+      await expect(status).toHaveText(/pages [1-9]\d*\/0\/0 /, {
+        timeout: LOAD_TIMEOUT + 60_000,
+      });
+      // Then the second comes back, from a low-resolution copy where one is
+      // kept (Android 8 and newer), and draws its page.
+      const isBlank = comesBackBlank || androidSdk(device) < 26;
+      await expect(status).toHaveText(
+        isBlank ? /blank on return [1-9]\d*$/ : /blank on return 0$/,
+      );
+      await expectDrawn(app, screen, `${container}-second-viewer`);
+    },
+  );
+}

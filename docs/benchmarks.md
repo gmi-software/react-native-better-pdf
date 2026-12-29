@@ -115,6 +115,41 @@ build type and install time. The commit is the one the script runs from.
 Nothing ties the installed APK to it, so build and install from the same
 state.
 
+### Several viewers (Android)
+
+`example/bench/MultiViewerScreen.tsx`, opened by
+`betterpdfexample://multi?viewers=3&container=tabs&fixture=medium`, mounts
+several Better PDF viewers of one document at once and shows one of them.
+`benchmarks/run-android-multi.mjs` cold-starts it for each configuration
+and compares it with one viewer. Containers:
+
+| Container | What it is like | How the viewers that are not shown are kept |
+| --- | --- | --- |
+| `tabs` | a tab container that keeps every tab mounted | parent `display: 'none'` (the native parent is `INVISIBLE`) |
+| `pager` | a full-width horizontal pager | attached and visible, outside the window |
+| `inset` | the same pager 48 dp narrower on each side | attached and visible, inside the window but outside the ScrollView |
+| `stack` | viewers one above the other | all shown |
+
+Scenario, per run:
+
+1. **First page** — mount → the shown viewer holds a rendered page
+   (`getStats().residentPages > 0`, polled every frame). Every viewer
+   mounts at once, so the others' loads and renders compete with it.
+2. **Visits** — each viewer in turn is shown and jumps to pages 10, 30 and
+   60, 1.5 s each, so that every one has rendered and cached pages.
+3. **Steady** — back to the first viewer; total PSS is sampled for 6 s
+   (`dumpsys meminfo`, every 500 ms; the median is reported) and each
+   viewer's `getStats()` is read at the end.
+4. **Switch back** — viewer 1 is shown again → it holds a rendered page.
+   With every viewer's pages kept this is a frame or less; when they are
+   released it is the time to render its visible page. Pages it draws blank
+   until then are counted (`placeholderPages`); one drawn from a
+   low-resolution copy is not blank.
+
+The table reports steady and peak PSS, the bytes in all the viewers'
+caches and in the ones not shown, the first page, the switch back and
+the pages blank on return, each as the median and the range over the runs.
+
 ## Running
 
 ```sh
@@ -141,6 +176,15 @@ only), `--source remote`
 (scroll window zoomed out: `minScale` lowered to it, `zoomTo` it before the
 swipes, and the stats read 3 s after them, once the dozens of visible pages
 have rendered).
+
+Several viewers (same prerequisites; `--apks` reinstalls each build in turn
+and alternates their order, so two builds compare within one session):
+
+```sh
+node benchmarks/run-android-multi.mjs --runs 5
+node benchmarks/run-android-multi.mjs --runs 5 --apks before.apk,after.apk
+node benchmarks/run-android-multi.mjs --configs tabs:1,tabs:3 --fixture large
+```
 
 **iOS simulator** (Release build installed):
 

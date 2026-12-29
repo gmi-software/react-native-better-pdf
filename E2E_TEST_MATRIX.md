@@ -94,6 +94,7 @@ Each error test returns to the list: the app stays responsive.
 | Links to a point inside a page (`/XYZ`, `/FitH`, a named `/XYZ null`, `/Fit`) | ✅ (PDFKit honours `/XYZ` with both coordinates only; page 3 for the rest) | ✅ (exact `y`) |
 | A pager parent: a drag the document can't scroll turns the parent's page (vertical, horizontal to its end, paged) | ✅ | ✅ |
 | A drag after a held press scrolls (selection on and off) and still turns a pager | — | ✅ (adb `motionevent`, checked with the finger down) |
+| Viewers mounted out of sight (pager, a pager inside the window, tabs) keep no pages and draw again when shown | — | ✅ (all Android versions; `getStats()`) |
 | A double tap is a zoom, not two page taps (counted) | ✅ | ✅ |
 | Text selection: long press, Copy menu, handle drag, tap clears, `enableTextSelection={false}` (vertical and paged) | ✅ | ✅ |
 | Page overlays: placed in page points, follow scroll, jumps, resize, zoom (and grow), paged, RTL, pairs | ✅ | ✅ |
