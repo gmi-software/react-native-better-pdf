@@ -29,8 +29,9 @@ class PdfDecryption internal constructor(
 
   /**
    * The crypt filter of a stream with [dictionary] (§7.6.5): the default
-   * one, the one its `/Crypt` filter names, or none for an XMP metadata
-   * stream kept in the clear (`/EncryptMetadata false`).
+   * one, the one for embedded files, the one its `/Crypt` filter names, or
+   * none for an XMP metadata stream kept in the clear (`/EncryptMetadata
+   * false`).
    */
   internal fun streamMethod(dictionary: PdfObject.Dictionary, resolve: (PdfObject?) -> PdfObject?): CryptMethod {
     if (!parameters.encryptMetadata && resolve(dictionary["Type"]) == METADATA) return CryptMethod.IDENTITY
@@ -39,7 +40,7 @@ class PdfDecryption internal constructor(
       is PdfObject.Array -> filter.items.map(resolve)
       else -> emptyList()
     }
-    if (filters.firstOrNull() != CRYPT) return parameters.streams
+    if (filters.firstOrNull() != CRYPT) return if (resolve(dictionary["Type"]) == EMBEDDED_FILE) parameters.embeddedFiles else parameters.streams
     val parameters = when (val decodeParameters = resolve(dictionary["DecodeParms"])) {
       is PdfObject.Array -> resolve(decodeParameters.items.firstOrNull())
       else -> decodeParameters
@@ -105,6 +106,7 @@ class PdfDecryption internal constructor(
       }
 
     private val METADATA = PdfObject.Name("Metadata")
+    private val EMBEDDED_FILE = PdfObject.Name("EmbeddedFile")
     private val CRYPT = PdfObject.Name("Crypt")
     private val SALT = byteArrayOf(0x73, 0x41, 0x6C, 0x54)
   }

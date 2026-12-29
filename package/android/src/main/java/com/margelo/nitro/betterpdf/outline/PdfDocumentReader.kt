@@ -199,7 +199,8 @@ class PdfDocumentReader internal constructor(
     }
     is PdfObject.Dictionary -> {
       // Signatures sign the file's bytes: their /Contents is not encrypted.
-      val signature = value["Type"] == SIGNATURE || value["Type"] == TIMESTAMP
+      // Their /Type is optional.
+      val signature = value["Type"] == SIGNATURE || value["Type"] == TIMESTAMP || value["ByteRange"] != null
       var changed = false
       val entries = value.entries.mapValuesTo(LinkedHashMap(value.entries.size)) { (key, item) ->
         val decrypted = if (signature && key == "Contents") item else decrypted(item, owner, decryption)

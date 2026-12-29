@@ -1,6 +1,7 @@
 package com.margelo.nitro.betterpdf.outline.security
 
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 /**
  * [original] with objects appended as an incremental update (ISO 32000-2
@@ -23,7 +24,7 @@ internal fun incrementalUpdate(original: ByteArray, objects: List<Pair<Int, Stri
   val table = StringBuilder("xref\n")
   for ((number, offset) in offsets) {
     val generation = objects.first { it.first == number }.second.trim().split(Regex("\\s+"))[1].toInt()
-    table.append("$number 1\n%010d %05d n \n".format(offset, generation))
+    table.append("$number 1\n%010d %05d n \n".format(Locale.ROOT, offset, generation))
   }
   table.append("trailer\n<< $trailer /Prev $previous >>\nstartxref\n$xref\n%%EOF\n")
   out.write(table.toString().toByteArray(Charsets.ISO_8859_1))

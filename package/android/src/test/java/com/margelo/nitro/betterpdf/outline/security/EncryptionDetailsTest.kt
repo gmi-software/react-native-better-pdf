@@ -11,6 +11,7 @@ import com.margelo.nitro.betterpdf.outline.security.EncryptedFixtures.contents
 import com.margelo.nitro.betterpdf.outline.security.EncryptedFixtures.plainContents
 import com.margelo.nitro.betterpdf.outline.security.EncryptedFixtures.reader
 import com.margelo.nitro.betterpdf.outline.security.TestEncryption.Companion.hex
+import java.util.Locale
 import java.util.zip.Deflater
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -94,6 +95,61 @@ class EncryptionDetailsTest {
   }
 
   @Test
+  fun `a signature's contents are not decrypted, with or without its type`() {
+    val key = TestEncryption.md5(r3Key, byteArrayOf(20, 0, 0, 0, 0))
+    fun encrypted(text: String) = TestEncryption.rc4(key, text.toByteArray()).hex()
+    val updated = incrementalUpdate(
+      bytes("r3-rc4-128"),
+      listOf(
+        20 to "20 0 obj\n[<< /ByteRange [0 1 2 3] /Filter /Adobe.PPKLite /Contents <c1ea4> /Name <${encrypted("Signer")}> >> " +
+          "<< /Type /Sig /Contents <c1ea4> >> << /Type /Annot /Contents <${encrypted("A note")}> >>]\nendobj",
+      ),
+      "/Size 21 /Root 1 0 R /Encrypt 15 0 R /ID [<${r3Id.hex()}> <${r3Id.hex()}>]",
+    )
+    val (untyped, typed, note) = (reader(updated, USER).resolve(PdfObject.Reference(20, 0)) as PdfObject.Array).items.map { it as PdfObject.Dictionary }
+    fun text(dictionary: PdfObject.Dictionary, key: String) = (dictionary[key] as PdfObject.Str).bytes.toString(Charsets.ISO_8859_1)
+    assertEquals("c1ea40", (untyped["Contents"] as PdfObject.Str).bytes.hex())
+    assertEquals("c1ea40", (typed["Contents"] as PdfObject.Str).bytes.hex())
+    assertEquals("Signer", text(untyped, "Name"))
+    assertEquals("A note", text(note, "Contents"))
+  }
+
+  @Test
+  fun `embedded files have their own crypt filter`() {
+    val original = bytes("r4-aes-128").toString(Charsets.ISO_8859_1)
+    val id = original.field("/ID \\[<([0-9a-f]+)>")
+    val encryption = original.substring(original.indexOf("15 0 obj") + "15 0 obj".length).substringBefore("endobj").trim()
+    // A filter not known leaves the file as it is stored, and the document opens.
+    for (filter in listOf("Identity", "Missing")) {
+      val updated = incrementalUpdate(
+        bytes("r4-aes-128"),
+        listOf(
+          30 to "30 0 obj\n<< /Type /EmbeddedFile /Length 12 >>\nstream\nin the clear\nendstream\nendobj",
+          31 to "31 0 obj\n${encryption.dropLast(2)} /EFF /$filter >>\nendobj",
+        ),
+        "/Size 32 /Root 1 0 R /Info 2 0 R /Encrypt 31 0 R /ID [<$id> <$id>]",
+      )
+      val document = reader(updated, USER)
+      val file = document.resolve(PdfObject.Reference(30, 0)) as PdfObject.Stream
+      assertEquals(filter, "in the clear", document.streamData(file).toString(Charsets.ISO_8859_1))
+      assertEquals(filter, plainContents, contents { reader(updated, USER) })
+    }
+  }
+
+  @Test
+  fun `data not encrypted counts once against what a read may hold`() {
+    val id = bytes("r4-aes-128").toString(Charsets.ISO_8859_1).field("/ID \\[<([0-9a-f]+)>")
+    val length = 20 shl 20
+    val updated = incrementalUpdate(
+      bytes("r4-aes-128"),
+      listOf(30 to "30 0 obj\n<< /Length $length /Filter /Crypt >>\nstream\n${" ".repeat(length)}\nendstream\nendobj"),
+      "/Size 31 /Root 1 0 R /Info 2 0 R /Encrypt 15 0 R /ID [<$id> <$id>]",
+    )
+    val document = reader(updated, USER)
+    assertEquals(length, document.streamData(document.resolve(PdfObject.Reference(30, 0)) as PdfObject.Stream).size)
+  }
+
+  @Test
   fun `damaged cross-references are rebuilt, and the document decrypted`() {
     val text = bytes("r6-aes-256").toString(Charsets.ISO_8859_1)
     val damaged = text.substring(0, text.lastIndexOf("startxref")) + "startxref\n7\n%%EOF\n"
@@ -129,7 +185,7 @@ class EncryptionDetailsTest {
   @Test
   fun `a readable cross-reference table with wrong offsets is rebuilt`() {
     val text = bytes("r6-aes-256").toString(Charsets.ISO_8859_1)
-    val shifted = Regex("(\\d{10}) (\\d{5}) n").replace(text) { "%010d %s n".format(it.groupValues[1].toLong() + 3, it.groupValues[2]) }
+    val shifted = Regex("(\\d{10}) (\\d{5}) n").replace(text) { "%010d %s n".format(Locale.ROOT, it.groupValues[1].toLong() + 3, it.groupValues[2]) }
     assertEquals(text.length, shifted.length)
     assertEquals(plainContents, contents { reader(shifted.toByteArray(Charsets.ISO_8859_1), USER) })
   }

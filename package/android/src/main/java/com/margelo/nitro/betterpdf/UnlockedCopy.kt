@@ -86,10 +86,15 @@ internal object UnlockedCopy {
       }
       directory.mkdirs()
       val file = File(directory, "${UUID.randomUUID()}.pdf")
-      try {
+      val copy = try {
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE)
       } finally {
         file.delete()
       }
+      if (file.exists()) {
+        copy.closeQuietly()
+        throw IOException("The decrypted copy's name cannot be deleted")
+      }
+      copy
     }
 }
