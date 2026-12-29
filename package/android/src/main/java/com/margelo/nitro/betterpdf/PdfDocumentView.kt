@@ -1203,10 +1203,6 @@ class PdfDocumentView(context: Context) :
     // while invisible. The document stays open and re-renders on attach.
     context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
     viewTreeObserver.removeOnPreDrawListener(onScreenCheck)
-    if (isOnScreen) {
-      isOnScreen = false
-      shownViewers.update(this, shown = false)
-    }
     accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener)
     isShownToReader = false
@@ -1216,6 +1212,11 @@ class PdfDocumentView(context: Context) :
     // Nothing animates off screen: a scroll or zoom on its way lands now.
     motion.end(atTarget = true)
     motion.touchUp()
+    // Only now: landing moves the viewport, which finds this view on screen again.
+    if (isOnScreen) {
+      isOnScreen = false
+      shownViewers.update(this, shown = false)
+    }
     removeCallbacks(settleRunnable)
     placeholderStats.onHidden(SystemClock.uptimeMillis())
     session?.submit(emptyList())

@@ -30,7 +30,7 @@ scheduling and memory management — all native.
 | Allocations | Android | pooled same-size bitmaps (89% of renders reuse a bitmap in the 5-min soak); evicted pixels freed with `recycle()`, not left to the GC. |
 | Parsed PDF objects | PDFium (Android) | renderer re-created every 48 page opens, dropping PDFium's per-document object cache. |
 | Zoom | Android UI thread | during the gesture: a canvas transform of existing bitmaps. After it settles: one viewport-sized tile per visible page. |
-| Hidden screens | Android | detach drops all bitmaps; the document stays open. A viewer that is attached but out of sight (a pager page), checked before every frame, keeps only low-resolution copies of its visible pages. |
+| Hidden screens | Android | detach drops all bitmaps; the document stays open. A viewer that is attached but out of sight (a pager page), checked before every frame, keeps only low-resolution copies of its visible pages (Android 8 and newer; on Android 7 it keeps nothing and is blank until it renders again). |
 
 ## Hot paths
 

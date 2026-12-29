@@ -93,19 +93,19 @@ const benchLog =
   Platform.OS === 'ios' && !__DEV__ ? console.error : console.log;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Resolves with the milliseconds until `viewer` reports a resident page, or null after `timeoutMs`. */
+/** Resolves with the milliseconds until `viewer` reports a resident page; rejects after `timeoutMs`. */
 function untilResident(
   viewer: () => PdfViewRef | null,
   startedAt: number,
   timeoutMs = 15_000,
-): Promise<number | null> {
-  return new Promise((resolve) => {
+): Promise<number> {
+  return new Promise((resolve, reject) => {
     const tick = () => {
       const now = performance.now();
       if ((viewer()?.getStats()?.residentPages ?? 0) > 0) {
         resolve(Math.round(now - startedAt));
       } else if (now - startedAt > timeoutMs) {
-        resolve(null);
+        reject(new Error(`no page rendered within ${timeoutMs} ms`));
       } else {
         requestAnimationFrame(tick);
       }
@@ -113,6 +113,32 @@ function untilResident(
     tick();
   });
 }
+
+/** A viewer's load, settled by its first `onLoad` or `onError`. */
+function newLoad() {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((onLoaded, onFailed) => {
+    resolve = onLoaded;
+    reject = onFailed;
+  });
+  // A failure before the run gets to this viewer is not unhandled.
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
+function report(result: MultiResult) {
+  benchLog(`${LOG_PREFIX}_RESULT ${JSON.stringify(result)}`);
+}
+
+const failedResult = (request: MultiRequest, error: unknown): MultiResult => ({
+  ...request,
+  firstPageMs: null,
+  switchFirstPageMs: null,
+  switchBlankPages: null,
+  stats: [],
+  error: String(error),
+});
 
 /**
  * `viewers` viewers of one document, all mounted, one shown at a time
@@ -130,8 +156,7 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
   const [status, setStatus] = useState('Preparing…');
   const refs = useRef<(PdfViewRef | null)[]>([]);
   const pager = useRef<ScrollView>(null);
-  const loaded = useRef<Map<number, () => void>>(new Map());
-  const loadedSet = useRef<Set<number>>(new Set());
+  const loads = useRef<Map<number, ReturnType<typeof newLoad>>>(new Map());
   const mountedAt = useRef(0);
 
   const show = (index: number) => {
@@ -139,10 +164,13 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
     pager.current?.scrollTo({ x: index * width, animated: false });
   };
 
-  const waitForLoad = (index: number) =>
-    loadedSet.current.has(index)
-      ? Promise.resolve()
-      : new Promise<void>((resolve) => loaded.current.set(index, resolve));
+  const load = (index: number) => {
+    const existing = loads.current.get(index);
+    if (existing != null) return existing;
+    const created = newLoad();
+    loads.current.set(index, created);
+    return created;
+  };
 
   useEffect(() => {
     ensureFixture(request.fixture)
@@ -150,8 +178,11 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
         mountedAt.current = performance.now();
         setUri(file.uri);
       })
-      .catch((error) => setStatus(String(error)));
-  }, [request.fixture]);
+      .catch((error) => {
+        report(failedResult(request, error));
+        setStatus(String(error));
+      });
+  }, [request]);
 
   const ready = uri != null && width > 0;
   useEffect(() => {
@@ -159,7 +190,7 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
     let cancelled = false;
     const run = async (): Promise<MultiResult> => {
       const viewer = (index: number) => () => refs.current[index] ?? null;
-      await waitForLoad(0);
+      await load(0).promise;
       benchLog(
         `${LOG_PREFIX}_LOADED ${Math.round(performance.now() - mountedAt.current)}`,
       );
@@ -168,7 +199,7 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
       for (let index = 0; index < request.viewers; index++) {
         if (cancelled) throw new Error('unmounted');
         show(index);
-        await waitForLoad(index);
+        await load(index).promise;
         await untilResident(viewer(index), performance.now());
         for (const page of VISIT_PAGES) {
           refs.current[index]?.goToPage(page, { animated: false });
@@ -206,17 +237,10 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
       };
     };
     run()
-      .catch((error): MultiResult => ({
-        ...request,
-        firstPageMs: null,
-        switchFirstPageMs: null,
-        switchBlankPages: null,
-        stats: [],
-        error: String(error),
-      }))
+      .catch((error) => failedResult(request, error))
       .then((result) => {
         if (cancelled) return;
-        benchLog(`${LOG_PREFIX}_RESULT ${JSON.stringify(result)}`);
+        report(result);
         setStatus(
           result.error ??
             `pages ${result.stats.map((stats) => stats?.residentPages ?? '–').join('/')} · blank on return ${result.switchBlankPages}`,
@@ -225,7 +249,7 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
     return () => {
       cancelled = true;
     };
-    // One run per mount; `show` and `waitForLoad` only read refs and `width`.
+    // One run per mount; `show` and `load` only read refs and `width`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, request]);
 
@@ -239,11 +263,10 @@ export function MultiViewerScreen({ request }: { request: MultiRequest }) {
           style={styles.fill}
           source={{ uri }}
           pageSpacing={8}
-          onLoad={() => {
-            loadedSet.current.add(index);
-            loaded.current.get(index)?.();
-          }}
-          onError={(error) => setStatus(`${index}: ${error.code}`)}
+          onLoad={() => load(index).resolve()}
+          onError={(error) =>
+            load(index).reject(new Error(`viewer ${index}: ${error.code}`))
+          }
         />
       ))
     : [];

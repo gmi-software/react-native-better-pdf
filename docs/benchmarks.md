@@ -149,6 +149,7 @@ Scenario, per run:
 The table reports steady and peak PSS, the bytes in all the viewers'
 caches and in the ones not shown, the first page, the switch back and
 the pages blank on return, each as the median and the range over the runs.
+A viewer that fails to load, or shows no page within 15 s, fails its run.
 
 ## Running
 

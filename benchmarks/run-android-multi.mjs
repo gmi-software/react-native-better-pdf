@@ -15,11 +15,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { median, round } from './android-metrics.mjs';
 
 const run = promisify(execFile);
 const PACKAGE = 'software.gmi.betterpdf.example';
 const PREFIX = 'BETTERPDF_BENCH';
 const RESULTS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'results');
+const CONTAINERS = ['tabs', 'pager', 'inset', 'stack'];
+const FIXTURES = ['small', 'medium', 'large', 'extreme'];
 
 const args = parseArgs(process.argv.slice(2));
 const RUNS = Number(args.runs ?? 3);
@@ -31,6 +34,17 @@ const CONFIGS = (args.configs ?? 'tabs:1,tabs:3,pager:3,inset:3,stack:3')
     return { container, viewers: Number(viewers) };
   });
 const APKS = args.apks ? args.apks.split(',') : [null];
+
+// The app ignores a link it cannot parse: each run would end in a timeout.
+const isCount = (value) => Number.isSafeInteger(value) && value > 0;
+if (!isCount(RUNS)) fail(`--runs must be a positive integer: ${args.runs}`);
+if (!FIXTURES.includes(FIXTURE))
+  fail(`--fixture must be one of ${FIXTURES.join(', ')}: ${FIXTURE}`);
+for (const { container, viewers } of CONFIGS)
+  if (!CONTAINERS.includes(container) || !isCount(viewers))
+    fail(
+      `--configs takes <${CONTAINERS.join('|')}>:<viewers>, comma-separated: ${args.configs}`,
+    );
 
 const adb = async (...command) =>
   (await run('adb', command, { maxBuffer: 64 * 1024 * 1024 })).stdout;
@@ -211,9 +225,9 @@ function summarize(results) {
 const cacheMb = (stats) =>
   stats.reduce((sum, s) => sum + (s?.cacheBytes ?? 0), 0) / 1024 / 1024;
 
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
+function fail(message) {
+  console.error(message);
+  process.exit(1);
 }
 
 function parseArgs(argv) {
@@ -222,8 +236,6 @@ function parseArgs(argv) {
     result[argv[index].replace(/^--/, '')] = argv[index + 1];
   return result;
 }
-
-const round = (value) => Math.round(value * 10) / 10;
 
 main().catch((error) => {
   console.error(error);
