@@ -226,6 +226,7 @@ onError={(error) => {
 | Encrypted, no password given | `password-required` |
 | Wrong password | `invalid-password` |
 | Encrypted PDF on Android without password support (< 15, except 12–14 with SDK extension 13) | `unsupported-pdf` |
+| Any PDF on Android 8.0 or 8.1 after a damaged or encrypted one, until the app restarts | `unsupported-pdf` |
 | A page could not be rendered (`error.page`) | `page-render-failed` |
 | Out of memory | `out-of-memory` |
 

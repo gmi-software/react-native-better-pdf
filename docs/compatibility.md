@@ -20,7 +20,9 @@ PDF module updated through Google Play system updates; the library then uses
 `PdfRendererPreV`). To find out at run time, before showing any UI, call
 `PdfCapabilities.get()` (1.3.2+): its `search`, `textSelection`, `formFilling`
 and `passwords` match the rows below (see
-[Device capabilities](api.md#device-capabilities)).
+[Device capabilities](api.md#device-capabilities)). On Android 8.0 and 8.1,
+no document opens after a damaged or password-protected one until the app
+restarts (see [Errors](api.md#errors)).
 
 | Capability | iOS | Android 15+, or 12–14 with SDK extension 13 | Other Android versions |
 | --- | --- | --- | --- |

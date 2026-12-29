@@ -2,9 +2,10 @@
 // keeps running, and a protected document unlocks with its password.
 
 import { afterEach, describe, expect, test } from '../support/fixtures';
-import { setFixtureServer } from '../support/host';
+import { appPid, setFixtureServer } from '../support/host';
 import { measure } from '../support/pixels';
 import {
+  backToList,
   button,
   errorCode,
   expectDrawn,
@@ -12,6 +13,7 @@ import {
   LOAD_TIMEOUT,
   MIN_DETAIL,
   openEntry,
+  openFromList,
   pdfView,
 } from '../support/viewer';
 
@@ -81,6 +83,28 @@ for (const { entry, pages } of [
     }
   });
 }
+
+test(
+  'documents open after one that failed, in the same process',
+  { tags: ['any-renderer'] },
+  async ({ app, device, screen }) => {
+    await openEntry({ app, device, screen }, 'fixture-malformed-empty');
+    await expect(errorCode(screen)).toHaveText('invalid-pdf', {
+      timeout: LOAD_TIMEOUT,
+    });
+    const pid = appPid(device);
+    for (const { entry, pages } of [
+      { entry: 'fixture-forms', pages: 2 },
+      { entry: 'bundled', pages: 3 },
+      { entry: 'fixture-forms', pages: 2 },
+    ]) {
+      await backToList(screen);
+      await openFromList(screen, entry);
+      await expectPage(screen, 1, pages);
+    }
+    expect(appPid(device)).toBe(pid);
+  },
+);
 
 describe('an unreachable server', () => {
   afterEach(async () => {

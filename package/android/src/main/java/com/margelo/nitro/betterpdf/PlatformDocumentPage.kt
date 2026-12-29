@@ -32,5 +32,5 @@ internal class PlatformDocumentPage(private val page: PdfRenderer.Page) : Docume
     page.applyEdit(edit.toRecord())
   }
 
-  override fun close() = page.close()
+  override fun close() = StickyOpenFailure.platform.close(page)
 }
