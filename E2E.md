@@ -223,10 +223,11 @@ Every run writes to `example/.e2e/` (gitignored):
 - An Android run fails at once with "has the legacy PDF renderer": the
   emulator is older than Android 15 (without SDK extension 13). Use an API
   35+ image, or `bun run e2e:android-legacy` for the legacy tests.
-- Android tests fail with "System UI isn't responding" in the trace: the
-  emulator is short of host memory (its log says "Software GL rendering will
-  be used due to system memory pressure"). Close other simulators and
-  emulators, cold-boot it, and rerun.
+- Android tests time out one after another: the emulator may be short of host
+  memory (its log says "Software GL rendering will be used due to system
+  memory pressure"). Close other simulators and emulators, cold-boot it, and
+  rerun. The suite turns off Android's "isn't responding" dialogs
+  (`hide_error_dialogs`); `adb logcat -d | grep "ANR in"` lists what hung.
 - Every test fails at once on iOS with an `Open in “Better PDF”?` alert in
   the trace: a link opened earlier (by hand, or by an interrupted run) left
   the simulator asking. Reboot the simulator
