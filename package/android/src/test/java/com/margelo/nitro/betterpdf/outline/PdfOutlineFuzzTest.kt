@@ -1,5 +1,7 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.annotation.AnnotationLayerWriter
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,6 +71,14 @@ class PdfOutlineFuzzTest {
   }
 
   @Test
+  fun `corrupted annotations fail cleanly`() {
+    val parsed = fuzz(load("annotations.pdf", "forms.pdf", "forms-compressed.pdf")) { document ->
+      AnnotationLayerWriter(document).write { ByteArrayOutputStream() }
+    }
+    assertTrue("parsed $parsed of 500", parsed > 100)
+  }
+
+  @Test
   fun `corrupted forms fail cleanly`() {
     val parsed = fuzz(load("forms.pdf", "forms-compressed.pdf", "forms-boxes.pdf")) { PdfFormReader(it).read() }
     assertTrue("parsed $parsed of 500", parsed > 100)
@@ -89,6 +99,7 @@ class PdfOutlineFuzzTest {
       { PdfFormReader(it).read() },
       { PdfInfoReader(it).read() },
       { PdfPageSizeReader(it).read() },
+      { AnnotationLayerWriter(it).write { ByteArrayOutputStream() } },
     )
     val random = Random(20261014)
     var parsed = 0
@@ -133,6 +144,7 @@ class PdfOutlineFuzzTest {
       { PdfFormReader(it).read() },
       { PdfInfoReader(it).read() },
       { PdfPageSizeReader(it).read() },
+      { AnnotationLayerWriter(it).write { ByteArrayOutputStream() } },
     )
     val random = Random(20261016)
     repeat(40) { iteration ->

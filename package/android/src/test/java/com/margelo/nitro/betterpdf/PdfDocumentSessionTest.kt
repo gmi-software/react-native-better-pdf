@@ -664,6 +664,8 @@ class PdfDocumentSessionTest {
 
     override fun onFormPageChanged(page: Int) = Unit
 
+    override fun onAnnotationsReady(pages: Set<Int>) = Unit
+
     override fun onFormFieldChanged(field: FormFieldEntry) = Unit
   }
 

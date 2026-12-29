@@ -103,9 +103,9 @@ Each error test returns to the list: the app stays responsive.
 | Search: matches, next / previous, wrap, case, none; custom highlight colours; a long document (iOS 100 pages, Android 1,000) cleared and retyped | ✅ | ✅ |
 | Outline: nesting, scripts, each destination kind, no destination, compressed streams, no outline | ✅ (catalog `/Dests` —) | ✅ |
 | `renderPage` (PNG, JPEG, crop and rotation) and `getPageSizes`, also on an encrypted copy | ✅ | ✅ |
-| Annotations: which kinds render, by colour, per the documented platform matrix (API 35 and 37) | ✅ | ✅ |
+| Annotations: which kinds render, by colour, per the documented platform matrix (API 35 and 37; every kind on the legacy renderer, also zoomed in and on a protected form) | ✅ | ✅ |
 | Dark pages: inverted in pixels, and back | ✅ | ✅ |
-| `PdfCapabilities.get()` before any document: all true (all false on the legacy renderer) | ✅ | ✅ |
+| `PdfCapabilities.get()` before any document: all true (only `passwords` on the legacy renderer) | ✅ | ✅ |
 | Screen readers: page nodes with text and a localised label (Android); PDFKit's text (iOS) | ✅ | ✅ |
 | Forms by touch: text (on return), checkbox, radio, choice (picker / list), a field under the keyboard | ✅ | ✅ |
 | Forms from code, rejected exports, filling off, export and reopen; a downloaded form never writes the cache; base64 form export | ✅ (iOS 26.5; see Print) | ✅ |
@@ -141,9 +141,9 @@ Each error test returns to the list: the app stays responsive.
 | API level | How it is covered |
 | --- | --- |
 | 35+ | The default suite (`bun run e2e:android`); run on API 37 locally, API 35 in CI |
-| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): search unsupported, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, passwords, printing a protected document, capabilities, `content://`, documents after one that failed) |
+| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): search unsupported, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, passwords, printing a protected document, annotations, capabilities, `content://`, documents after one that failed) |
 | 34 and 35, `smoke` (`bun run e2e:android-smoke`) | Open, scroll, zoom, search, password, form, replace, close and reopen; where the legacy renderer cannot, that it says so |
-| 24–30 | Not run by the suite or CI; the library's API 24 renderer lock has its own checks. |
+| 24–30 | Not run by CI. The 31–34 selection passes on them (API 24 and 26 emulators) and was run for 1.4; the library's API 24 renderer lock has its own checks. |
 
 A run fails at its start when the emulator's renderer is not the one it
 expects (`E2E_ANDROID_RENDERER`), so the default suite never half-skips on

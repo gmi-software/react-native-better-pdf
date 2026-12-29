@@ -121,8 +121,8 @@ class PdfDocumentView(context: Context) :
 
   /** Form widgets of pages rendered so far that have any. */
   private val pageWidgets = HashMap<Int, List<FormWidget>>()
-  /** Pages whose form changed since their bitmap was rendered. */
-  private val staleFormPages = HashSet<Int>()
+  /** Pages that show something else than when their bitmap was rendered. */
+  private val stalePages = HashSet<Int>()
 
   /** Taps on form widgets fill them in (else they are page taps). */
   var isFormFillingEnabled = true
@@ -647,7 +647,7 @@ class PdfDocumentView(context: Context) :
     pageLinks.clear()
     fileLinkPages.clear()
     pageWidgets.clear()
-    staleFormPages.clear()
+    stalePages.clear()
     pageTexts.clear()
     pagesAwaitingText.clear()
     reportedOutOfMemory = false
@@ -859,15 +859,21 @@ class PdfDocumentView(context: Context) :
     pageWidgets[page] = widgets
   }
 
+  /** The form changed on [page]: see [onPagesChanged]. */
+  fun onFormPageChanged(page: Int) = onPagesChanged(setOf(page))
+
   /**
-   * The form changed on [page]: render it again. Its bitmap stays on screen
-   * until then. Results of renders that ran before the change have arrived
-   * already (the render thread posts in order), so the next one is current.
+   * [pages] show something else now: render them again. Their bitmaps stay
+   * on screen until then. Results of renders that ran before the change have
+   * arrived already (the render thread posts in order), so the next one is
+   * current.
    */
-  fun onFormPageChanged(page: Int) {
-    staleFormPages += page
-    releaseTiles(page)
-    lowResCopies.remove(page)
+  fun onPagesChanged(pages: Set<Int>) {
+    for (page in pages) {
+      stalePages += page
+      releaseTiles(page)
+      lowResCopies.remove(page)
+    }
     requestRenders(force = true)
   }
 
@@ -1114,7 +1120,7 @@ class PdfDocumentView(context: Context) :
         storingPage = -1
         lowResCopies.remove(request.page)
         pageFormats.onRendered(request.page, bitmap.isCoverage)
-        staleFormPages -= request.page
+        stalePages -= request.page
         updateCacheStats()
       }
       is RenderRequest.Tile -> {
@@ -1789,7 +1795,7 @@ class PdfDocumentView(context: Context) :
       val cached = cache.get(page)
       // Height follows the page's real aspect ratio (decided on the render
       // thread), so only the width identifies a stale resolution.
-      if (cached == null || cached.width != base.bitmapWidth || page in staleFormPages) {
+      if (cached == null || cached.width != base.bitmapWidth || page in stalePages) {
         requests += base
       }
     }
@@ -1915,7 +1921,7 @@ class PdfDocumentView(context: Context) :
 
   private fun keepLowResCopy(page: Int, bitmap: Bitmap) {
     // Replaced by its new bitmap, or showing a form value that has changed.
-    if (!keepsLowResCopies || page == storingPage || page in staleFormPages) return
+    if (!keepsLowResCopies || page == storingPage || page in stalePages) return
     if (lowResCopies.capBytes == 0L || SystemClock.uptimeMillis() < constrainedUntilMs) return
     if (bitmap.width < LOW_RES_DIVISOR || bitmap.height < LOW_RES_DIVISOR) return
     Trace.beginSection("BetterPdf#lowResCopy")

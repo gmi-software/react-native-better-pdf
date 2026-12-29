@@ -73,11 +73,16 @@ export async function colourCounts(
   app: App,
   region: Locator,
   label: string,
+  /** Something centred on the screen, when `region` is not. */
+  centred: Locator = region,
 ): Promise<Record<Colour, number>> {
   const box = await region.boundingBox();
-  if (box == null) throw new Error(`${label}: the region has no frame`);
+  const wide = centred === region ? box : await centred.boundingBox();
+  if (box == null || wide == null) {
+    throw new Error(`${label}: the region has no frame`);
+  }
   const png = decodePng(readFileSync(await app.screenshot(label)));
-  const scale = png.width / (box.x * 2 + box.width);
+  const scale = png.width / (wide.x * 2 + wide.width);
   const x0 = Math.max(0, Math.round(box.x * scale));
   const x1 = Math.min(png.width, Math.round((box.x + box.width) * scale));
   const y0 = Math.max(0, Math.round(box.y * scale));

@@ -1,10 +1,12 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.annotation.AnnotationLayerWriter
 import com.margelo.nitro.betterpdf.outline.security.DecryptedCopy
 import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 
 /** How a read ended. */
@@ -16,6 +18,7 @@ internal val READERS = linkedMapOf<String, (PdfDocumentReader) -> Unit>(
   "forms" to { PdfFormReader(it).read() },
   "information" to { PdfInfoReader(it).read() },
   "page sizes" to { PdfPageSizeReader(it).read() },
+  "annotations" to { AnnotationLayerWriter(it).write { OutputStream.nullOutputStream() } },
 )
 
 internal fun endOf(read: () -> Unit): ReadEnd =

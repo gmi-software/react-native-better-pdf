@@ -220,41 +220,42 @@ test(
 const PAGE_BOX_SIZES =
   /^sizes 7: 612x792 842x595 500x600 792x400 300x400 595x842 500x300 \(\d+ ms\)$/;
 
-test('annotations render per the documented platform matrix', async ({
-  app,
-  device,
-  screen,
-}) => {
-  // The `annotations` fixture: one annotation of each kind, each in its own
-  // colour. docs/api-design.md "Annotations": iOS draws every kind; Android
-  // 15–16 adds highlight, FreeText and Text to form fields, 17+ also Stamp;
-  // shapes, lines and ink (red, orange, green here) never.
-  await openEntry({ app, device, screen }, 'fixture-annotations');
-  await expectPage(screen, 1, 1, LOAD_TIMEOUT);
-  const present: Colour[] = ['yellow', 'blue'];
-  const absent: Colour[] = [];
-  if (device.unstable_raw.platform === 'ios') {
-    present.push('red', 'orange', 'green', 'purple');
-  } else {
-    absent.push('red', 'orange', 'green');
-    (androidSdk(device) >= 37 ? present : absent).push('purple');
-  }
-  let counts: Record<Colour, number> | null = null;
-  await expect
-    .poll(
-      async () => {
-        counts = await colourCounts(app, pdfView(screen), 'annotations');
-        return present.filter((colour) => counts![colour] < MIN_PIXELS);
-      },
-      { timeout: 15_000, intervals: [1_000] },
-    )
-    .toEqual([]);
-  for (const colour of absent) {
-    expect(counts![colour], `${colour} should not be drawn`).toBeLessThan(
-      MIN_PIXELS / 10,
-    );
-  }
-});
+test(
+  'annotations render per the documented platform matrix',
+  { tags: ['any-renderer'] },
+  async ({ app, device, renderer, screen }) => {
+    // The `annotations` fixture: one annotation of each kind, each in its own
+    // colour. docs/api-design.md "Annotations": iOS draws every kind, and so
+    // does Android before 15, where the library draws them; Android 15–16
+    // draws form fields, highlight, FreeText and Text, 17+ also Stamp;
+    // shapes, lines and ink (red, orange, green here) never.
+    await openEntry({ app, device, screen }, 'fixture-annotations');
+    await expectPage(screen, 1, 1, LOAD_TIMEOUT);
+    const present: Colour[] = ['yellow', 'blue'];
+    const absent: Colour[] = [];
+    if (device.unstable_raw.platform === 'ios' || renderer === 'legacy') {
+      present.push('red', 'orange', 'green', 'purple');
+    } else {
+      absent.push('red', 'orange', 'green');
+      (androidSdk(device) >= 37 ? present : absent).push('purple');
+    }
+    let counts: Record<Colour, number> | null = null;
+    await expect
+      .poll(
+        async () => {
+          counts = await colourCounts(app, pdfView(screen), 'annotations');
+          return present.filter((colour) => counts![colour] < MIN_PIXELS);
+        },
+        { timeout: 15_000, intervals: [1_000] },
+      )
+      .toEqual([]);
+    for (const colour of absent) {
+      expect(counts![colour], `${colour} should not be drawn`).toBeLessThan(
+        MIN_PIXELS / 10,
+      );
+    }
+  },
+);
 
 /** Pixels of a colour that make an annotation drawn: iOS screenshots are in points, where the blue line and text measured 185. */
 const MIN_PIXELS = 60;

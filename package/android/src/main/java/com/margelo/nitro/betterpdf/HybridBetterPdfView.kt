@@ -612,6 +612,10 @@ class HybridBetterPdfView(
     documentView.onFormPageChanged(page)
   }
 
+  override fun onAnnotationsReady(pages: Set<Int>) {
+    documentView.onPagesChanged(pages)
+  }
+
   override fun onFormFieldChanged(field: FormFieldEntry) {
     onFormChange?.invoke(NativePdfFormChangeEvent(field.toNative()))
   }

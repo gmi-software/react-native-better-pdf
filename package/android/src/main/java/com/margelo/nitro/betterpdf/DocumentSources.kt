@@ -67,10 +67,11 @@ internal class DocumentSources(
     @Volatile var reads = newReads()
       private set
 
-    private fun newReads() = DocumentReads(source.password, { duplicateOriginal(this) }, { duplicate(this) })
+    private fun newReads() = DocumentReads(source.password, { duplicateOriginal(this) }, { duplicate(this) }, createLayerFile)
 
     /** Forgets what [reads] read: the file is about to be downloaded again. */
     fun renewReads() {
+      reads.close()
       reads = newReads()
     }
 
@@ -81,6 +82,7 @@ internal class DocumentSources(
   }
 
   private val appContext = context.applicationContext
+  private val createLayerFile = if (DocumentRenderer.drawsAnnotations) null else ({ NamelessFile.create(appContext) })
   private val lock = Any()
   @Volatile private var cancelled = false
   val segments = sources.mapIndexed { index, source -> Segment(index, source) }
@@ -198,7 +200,8 @@ internal class DocumentSources(
       closeRenderer(segment)
       while (openRenderers.size >= MAX_OPEN_RENDERERS) closeRenderer(openRenderers.first())
       val descriptor = synchronized(lock) { segment.unlocked ?: segment.master } ?: throw IllegalStateException("Document closed")
-      return openRenderer(descriptor.dup(), segment.password).also {
+      val base = openRenderer(descriptor.dup(), segment.password)
+      return (if (createLayerFile == null) base else AnnotatedRenderer(base) { segment.reads.annotations.current }).also {
         segment.renderer = it
         segment.pagesOpenedByRenderer = 0
         if (current != null) rendererRecycles.incrementAndGet()
@@ -259,6 +262,7 @@ internal class DocumentSources(
   /** Closes every renderer and descriptor. Worker thread. */
   fun closeAll() = segments.forEach { segment ->
     closeRenderer(segment)
+    segment.reads.close()
     close(segment)
   }
 

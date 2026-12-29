@@ -26,8 +26,8 @@ export interface PdfDeviceCapabilities {
    */
   textSelection: boolean;
   /**
-   * Forms can be filled in. When `false`, form fields are neither drawn
-   * (a filled-in form looks empty) nor editable, `onFormChange` never fires,
+   * Forms can be filled in. When `false`, form fields show the file's
+   * values but are not editable, `onFormChange` never fires,
    * {@linkcode PdfViewRef.setFormFieldValues} rejects with `not-supported`,
    * and `exportDocument()` copies the file unchanged.
    * {@linkcode PdfViewRef.getFormFields} still works. When `true`, a

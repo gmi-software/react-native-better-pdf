@@ -16,9 +16,8 @@ For an overview of what each platform supports, see the
   owner password, see [Forms](guides/forms.md); seconds for long
   documents, in the background) and keeps one selected option per list box.
   Android: filling in needs Android 15+, or 12–14 with SDK extension 13
-  (elsewhere `getFormFields` reads the values from the file, but the fields
-  are not drawn, `setFormFieldValues` rejects and `exportDocument` copies
-  the file); a choice's custom text cannot be typed by touch; a radio group
+  (elsewhere fields show the file's values, which `getFormFields` reads,
+  `setFormFieldValues` rejects and `exportDocument` copies the file); a choice's custom text cannot be typed by touch; a radio group
   that cannot be turned off cannot be cleared; screen readers do not reach form fields.
 - **Several sources** are shown for reading only: no form filling,
   printing or export (see
@@ -51,8 +50,10 @@ For an overview of what each platform supports, see the
   - Annotations and form fields: the platform renderer draws form fields,
     highlights, sticky notes and free text from Android 15+, stamps from
     Android 17, and never squares, circles, lines, polygons, ink, underline
-    or strike-out. Other devices draw none of them, so a filled-in form
-    looks empty there. iOS draws all of them. See
+    or strike-out. On other devices the library draws every kind that has
+    an appearance stored in the file; the first pages can show for a moment
+    without them. Printing hands the system the document itself, whose own
+    renderer leaves them out there. iOS draws all of them. See
     [Forms and annotations](compatibility.md#forms-and-annotations).
   - Password-protected PDFs open on every version. Below Android 15 the
     renderer takes no password, so the library decrypts the document into a
@@ -105,9 +106,8 @@ For an overview of what each platform supports, see the
 
 Being considered for later releases:
 
-- Search and text selection on Android
-  versions without the newer renderer API, with the library's own PDF
-  reading.
+- Search and text selection on Android versions without the newer renderer
+  API, with the library's own PDF reading.
 - Creating and editing annotations.
 - Downloads with `POST` and a body.
 - Screen reader access to form fields on Android, and text selections

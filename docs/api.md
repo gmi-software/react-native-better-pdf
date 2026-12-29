@@ -171,7 +171,7 @@ table).
 | --- | --- |
 | `search` | `search()` finds nothing and `onSearchChange` reports `isSupported: false` |
 | `textSelection` | Long presses are ignored, even with `enableTextSelection`; `onTextSelectionChange` never fires |
-| `formFilling` | Fields are not drawn on the page (a filled-in form looks empty) and cannot be edited; `onFormChange` never fires; `setFormFieldValues` rejects with `not-supported`; `exportDocument` copies the file unchanged; `getFormFields` still works |
+| `formFilling` | Fields show the file's values and cannot be edited; `onFormChange` never fires; `setFormFieldValues` rejects with `not-supported`; `exportDocument` copies the file unchanged; `getFormFields` still works |
 | `passwords` | Never on 1.4+: every supported device opens password-protected documents |
 
 `formFilling: true` is about the device: a document without a form, or a
