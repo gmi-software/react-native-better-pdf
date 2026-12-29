@@ -3,6 +3,7 @@ package com.margelo.nitro.betterpdf
 import android.content.Context
 import android.os.ParcelFileDescriptor
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -24,10 +25,15 @@ internal object NamelessFile {
     }
     directory.mkdirs()
     val file = File(directory, "${UUID.randomUUID()}.pdf")
-    try {
+    val descriptor = try {
       ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE)
     } finally {
       file.delete()
     }
+    if (file.exists()) {
+      descriptor.closeQuietly()
+      throw IOException("The name of a decrypted file cannot be deleted")
+    }
+    descriptor
   }
 }

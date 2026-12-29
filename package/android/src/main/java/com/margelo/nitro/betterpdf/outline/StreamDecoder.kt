@@ -34,7 +34,7 @@ object StreamDecoder {
     if (decrypt == null) return decode(stream.dictionary, data, budget, resolve)
     budget.spendOnStream(data.size)
     val decrypted = decrypt(data)
-    budget.hold(decrypted.size)
+    if (decrypted !== data) budget.hold(decrypted.size)
     return decode(stream.dictionary, decrypted, budget, resolve)
   }
 

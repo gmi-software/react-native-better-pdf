@@ -9,6 +9,7 @@ import com.margelo.nitro.betterpdf.outline.PdfPageTree
 import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import java.io.ByteArrayOutputStream
 import java.io.InterruptedIOException
+import java.util.Locale
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -202,7 +203,7 @@ class AnnotationLayerWriterTest {
     val text = StringBuilder("%PDF-1.7\n")
     val rows = StringBuilder()
     for ((number, value) in all) {
-      rows.append("$number 1\n%010d 00000 n \n".format(text.length))
+      rows.append("$number 1\n%010d 00000 n \n".format(Locale.ROOT, text.length))
       text.append("$number 0 obj\n$value\nendobj\n")
     }
     val start = text.length

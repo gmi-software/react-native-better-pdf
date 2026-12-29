@@ -20,6 +20,8 @@ internal class EncryptionDictionary private constructor(
   val encryptMetadata: Boolean,
   val strings: CryptMethod,
   val streams: CryptMethod,
+  /** Embedded files, when `/EFF` gives them a filter of their own. */
+  val embeddedFiles: CryptMethod,
   /** The named crypt filters, for streams that name one (`/Crypt` filter). */
   val filters: Map<String, CryptMethod>,
   /** The first element of the trailer's `/ID`; empty when it has none. */
@@ -72,6 +74,8 @@ internal class EncryptionDictionary private constructor(
       }
       val strings = method("StrF")
       val streams = method("StmF")
+      // A filter not supported leaves them as stored: the document itself is readable.
+      val embeddedFiles = if (version < 4 || resolve(dictionary["EFF"]) !is PdfObject.Name) streams else filters[filterName("EFF")] ?: CryptMethod.IDENTITY
 
       val keyLength = when {
         version == 5 -> 32
@@ -101,6 +105,7 @@ internal class EncryptionDictionary private constructor(
         encryptMetadata = encryptMetadata,
         strings = strings,
         streams = streams,
+        embeddedFiles = embeddedFiles,
         filters = filters,
         documentId = documentId,
       )

@@ -135,7 +135,7 @@ class DecryptedCopyTest {
   fun `objects far into a large object stream keep their index`() {
     val count = 70_000
     val header = (0 until count).joinToString(" ") { "${1000 + it} ${it * 6}" } + " "
-    val data = header + (0 until count).joinToString("") { "%05d ".format(it) }
+    val data = header + (0 until count).joinToString("") { "%05d ".format(Locale.ROOT, it) }
     val id = Regex("/ID \\[<([0-9a-f]+)>").find(bytes("r4-aes-128").toString(Charsets.ISO_8859_1))!!.groupValues[1]
     val updated = incrementalUpdate(
       bytes("r4-aes-128"),
@@ -205,7 +205,7 @@ class DecryptedCopyTest {
         obj(5, security.dictionary)
         val xref = offset
         write("xref\n0 6\n0000000000 65535 f \n")
-        for (number in 1..5) write("%010d 00000 n \n".format(offsets[number]))
+        for (number in 1..5) write("%010d 00000 n \n".format(Locale.ROOT, offsets[number]))
         write("trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R ${security.trailerId} >>\nstartxref\n$xref\n%%EOF\n")
       }
       assertEquals(listOf("copied"), runInHeapOf(24, "copy", file.path, "u", target.path))
