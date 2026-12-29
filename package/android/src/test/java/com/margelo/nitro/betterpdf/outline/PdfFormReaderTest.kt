@@ -1,5 +1,6 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -13,7 +14,11 @@ import org.junit.Test
 class PdfFormReaderTest {
   private fun read(name: String): List<FormFieldEntry> {
     val bytes = javaClass.getResourceAsStream("/outline/$name")!!.use { it.readBytes() }
-    return PdfFormReader(PdfDocumentReader(ByteArraySource(bytes))).read()
+    val source = ByteArraySource(bytes)
+    val crossReferences = PdfCrossReferences.read(source)
+    // The encrypted fixtures' password; the others ignore it.
+    val document = PdfDocumentReader(source, crossReferences, PdfDecryption.open(source, crossReferences, "secret"))
+    return PdfFormReader(document).read()
   }
 
   private fun List<FormFieldEntry>.named(name: String) = single { it.name == name }
@@ -100,9 +105,7 @@ class PdfFormReaderTest {
   }
 
   @Test
-  fun `encrypted documents are read from an unprotected copy`() {
-    assertThrows(PdfFormatException::class.java) { read("forms-encrypted.pdf") }
-  }
+  fun `encrypted documents are decrypted`() = assertEquals(read("forms.pdf"), read("forms-encrypted.pdf"))
 
   @Test
   fun `a choice of 10,001 options lists 10,000`() {

@@ -199,23 +199,23 @@ test('the first goToPage(last) on page-boxes lands on its short last page', asyn
   await expectPage(screen, 7, 7);
 });
 
-test('renderPage and getPageSizes on a password-protected copy', async ({
-  app,
-  device,
-  screen,
-}) => {
-  // Android renders encrypted documents through another code path.
-  await openEntry({ app, device, screen }, 'fixture-page-boxes-encrypted');
-  await expect(errorCode(screen)).toHaveText('password-required', {
-    timeout: LOAD_TIMEOUT,
-  });
-  await button(screen, 'Try fixture').tap();
-  await expectPage(screen, 1, 7, 15_000);
-  await button(screen, 'Sizes').tap();
-  await expectEvent(screen, PAGE_BOX_SIZES);
-  await button(screen, 'Image').tap();
-  await expectEvent(screen, /^image p1: 300x388 png \(\d+ ms\)$/);
-});
+test(
+  'renderPage and getPageSizes on a password-protected copy',
+  { tags: ['any-renderer'] },
+  async ({ app, device, screen }) => {
+    // Android reads encrypted documents through another code path.
+    await openEntry({ app, device, screen }, 'fixture-page-boxes-encrypted');
+    await expect(errorCode(screen)).toHaveText('password-required', {
+      timeout: LOAD_TIMEOUT,
+    });
+    await button(screen, 'Try fixture').tap();
+    await expectPage(screen, 1, 7, 15_000);
+    await button(screen, 'Sizes').tap();
+    await expectEvent(screen, PAGE_BOX_SIZES);
+    await button(screen, 'Image').tap();
+    await expectEvent(screen, /^image p1: 300x388 png \(\d+ ms\)$/);
+  },
+);
 
 const PAGE_BOX_SIZES =
   /^sizes 7: 612x792 842x595 500x600 792x400 300x400 595x842 500x300 \(\d+ ms\)$/;
@@ -327,13 +327,13 @@ test(
 
 test(
   'PdfCapabilities.get() matches the renderer, before any document opens',
-  // The legacy suite runs it too: there all four are false.
+  // The legacy suite runs it too: there only passwords is true.
   { tags: ['any-renderer'] },
   async ({ app, renderer, screen }) => {
     await app.open();
     const value = renderer === 'legacy' ? 'false' : 'true';
     await expect(screen.getByTestId('capabilities')).toHaveText(
-      `search: ${value} · textSelection: ${value} · formFilling: ${value} · passwords: ${value}`,
+      `search: ${value} · textSelection: ${value} · formFilling: ${value} · passwords: true`,
       { timeout: 10_000 },
     );
   },

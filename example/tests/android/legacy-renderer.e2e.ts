@@ -2,13 +2,13 @@
 // extension 13 (the API 34 emulator image has extension 7), and older. Run
 // with `bun run e2e:android-legacy` on such a device: E2E_ANDROID_RENDERER
 // tells the suite to expect it (support/fixtures.ts). It runs these tests
-// and those tagged any-renderer (links, content:// sources); every other
-// test needs the newer renderer.
+// and those tagged any-renderer (links, passwords, content:// sources);
+// every other test needs the newer renderer.
 
 import { describe, expect, test } from '../support/fixtures';
 import {
   button,
-  errorCode,
+  expectDrawn,
   expectEvent,
   expectPage,
   LOAD_TIMEOUT,
@@ -19,21 +19,6 @@ import {
 } from '../support/viewer';
 
 describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
-  test(
-    'password-protected documents report unsupported-pdf with the reason',
-    { platforms: ['android'] },
-    async ({ app, device, renderer, screen }) => {
-      test.skip(renderer !== 'legacy', 'needs the legacy renderer');
-      await openEntry({ app, device, screen }, 'fixture-encrypted');
-      await expect(errorCode(screen)).toHaveText('unsupported-pdf', {
-        timeout: LOAD_TIMEOUT,
-      });
-      await expect(screen.getByTestId('error-message')).toHaveText(
-        'Password-protected PDFs require Android 15, or Android 12–14 with the updated PDF module (SDK extension 13)',
-      );
-    },
-  );
-
   test(
     'search reports isSupported: false and the document stays usable',
     { platforms: ['android'] },
@@ -56,7 +41,7 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
   );
 
   test(
-    'base64 loads and renders; an encrypted base64 is unsupported-pdf',
+    'base64 loads and renders',
     { platforms: ['android'] },
     async ({ app, device, renderer, screen }) => {
       test.skip(renderer !== 'legacy', 'needs the legacy renderer');
@@ -65,15 +50,11 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
       await expectEvent(screen, 'file: none');
       await button(screen, 'Image').tap();
       await expectEvent(screen, /^image p1: 300x\d+ png \(\d+ ms\)$/);
-      await openEntry({ app, device, screen }, 'base64-encrypted');
-      await expect(errorCode(screen)).toHaveText('unsupported-pdf', {
-        timeout: LOAD_TIMEOUT,
-      });
     },
   );
 
   test(
-    "several sources: each source's links, outline, sizes and images; a protected source fails the set",
+    "several sources: each source's links, outline, sizes and images; a protected one with its password",
     { platforms: ['android'] },
     async ({ app, device, renderer, screen }) => {
       test.skip(renderer !== 'legacy', 'needs the legacy renderer');
@@ -98,10 +79,10 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
       await expectEvent(screen, /^image p15: 300x42[45] png \(\d+ ms\)$/);
       await screen.getByTestId('page-image').tap();
       await openEntry({ app, device, screen }, 'sources-password');
-      await expect(errorCode(screen)).toHaveText('unsupported-pdf', {
-        timeout: LOAD_TIMEOUT,
-      });
-      await expect(screen.getByText('source 2 of 2')).toBeVisible();
+      await expectPage(screen, 1, 5, LOAD_TIMEOUT);
+      await button(screen, 'Last').tap();
+      await expectPage(screen, 5, 5);
+      await expectDrawn(app, screen, 'legacy-sources-password-last');
     },
   );
 });

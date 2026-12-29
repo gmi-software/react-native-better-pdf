@@ -9,8 +9,10 @@ if (result?.isSubmitted) showToast('Sent to the printer');
   when it closes: `isSubmitted` is `true` when the user printed or saved
   as PDF, `false` when they closed the dialog.
 - Prints password-protected documents too: the print system opens files
-  without a password, so it gets an unlocked copy that never touches disk
-  (in memory on iOS; written straight to the print spooler on Android).
+  without a password, so it gets an unlocked copy (in memory on iOS;
+  written straight to the print spooler on Android). The library stores
+  none for it; below Android 15 it prints the
+  [decrypted copy](../limitations.md) the document is shown from.
   Works for `content://` sources, which have no file path.
 - `jobName` names the job in the print queue and the file when saving as
   PDF; by default the source's file name, or `'Document'`.

@@ -1,5 +1,6 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -13,7 +14,11 @@ import org.junit.Test
 class PdfInfoReaderTest {
   private fun read(name: String): PdfInfo {
     val bytes = javaClass.getResourceAsStream("/outline/$name")!!.use { it.readBytes() }
-    return PdfInfoReader(PdfDocumentReader(ByteArraySource(bytes))).read()
+    val source = ByteArraySource(bytes)
+    val crossReferences = PdfCrossReferences.read(source)
+    // The encrypted fixtures' password; the others ignore it.
+    val document = PdfDocumentReader(source, crossReferences, PdfDecryption.open(source, crossReferences, "secret"))
+    return PdfInfoReader(document).read()
   }
 
   private val expected = PdfInfo(
@@ -55,7 +60,5 @@ class PdfInfoReaderTest {
   }
 
   @Test
-  fun `encrypted documents are rejected`() {
-    assertThrows(PdfFormatException::class.java) { read("metadata-encrypted.pdf") }
-  }
+  fun `encrypted documents are decrypted`() = assertEquals(expected, read("metadata-encrypted.pdf"))
 }

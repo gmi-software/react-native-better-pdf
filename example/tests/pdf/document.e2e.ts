@@ -106,36 +106,30 @@ test('the same document downloaded, from base64, and (Android) from a content pi
   }
 });
 
-test('an encrypted document: password-required, invalid-password, then open', async ({
-  app,
-  device,
-  screen,
-}) => {
-  await app.open();
-  await openTab(screen, 'Docs');
-  await openDocument(screen, 'metadata-encrypted');
-  const status = screen.getByTestId('doc-status');
-  await expect(status).toHaveText('error: password-required', {
-    timeout: 15_000,
-  });
-  await button(screen, 'Wrong password').tap();
-  await expect(status).toHaveText('error: invalid-password', {
-    timeout: 15_000,
-  });
-  await button(screen, 'Password').tap();
-  await expectOpened(screen, 'pages 2, stale no, file yes');
-  if (device.unstable_raw.platform === 'ios') {
+test(
+  'an encrypted document: password-required, invalid-password, then open',
+  { tags: ['any-renderer'] },
+  async ({ app, screen }) => {
+    await app.open();
+    await openTab(screen, 'Docs');
+    await openDocument(screen, 'metadata-encrypted');
+    const status = screen.getByTestId('doc-status');
+    await expect(status).toHaveText('error: password-required', {
+      timeout: 15_000,
+    });
+    await button(screen, 'Wrong password').tap();
+    await expect(status).toHaveText('error: invalid-password', {
+      timeout: 15_000,
+    });
+    await button(screen, 'Password').tap();
+    await expectOpened(screen, 'pages 2, stale no, file yes');
     await expectLines(screen, [
       'title: Raport kwartalny — żółć',
       'created: 2026-03-15T07:30:00.000Z',
     ]);
-  } else {
-    // PdfRenderer cannot read an encrypted document's information
-    // dictionary (docs/api-design.md, PdfDocument).
-    await expectLines(screen, [/^metadata failed: not-supported: /]);
-  }
-  await expectLines(screen, ['sizes: 595x842 595x842', 'cover: 300x425']);
-});
+    await expectLines(screen, ['sizes: 595x842 595x842', 'cover: 300x425']);
+  },
+);
 
 test('rotated and cropped pages, an outline, a bundled asset and a file that is not a PDF', async ({
   app,

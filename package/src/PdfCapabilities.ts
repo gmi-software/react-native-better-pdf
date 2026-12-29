@@ -6,8 +6,8 @@ let capabilities: Readonly<PdfDeviceCapabilities> | undefined;
 
 /**
  * Which features this device supports, known before any document is
- * opened: decide whether to show search, text selection, form filling or a
- * password prompt before showing them.
+ * opened: decide whether to show search, text selection or form filling
+ * before showing them.
  *
  * @example
  * ```tsx

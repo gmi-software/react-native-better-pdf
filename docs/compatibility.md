@@ -21,16 +21,16 @@ PDF module updated through Google Play system updates; the library then uses
 `PdfCapabilities.get()` (1.3.2+): its `search`, `textSelection`, `formFilling`
 and `passwords` match the rows below (see
 [Device capabilities](api.md#device-capabilities)). On Android 8.0 and 8.1,
-no document opens after a damaged or password-protected one until the app
+no document opens after a damaged one that could not be opened until the app
 restarts (see [Errors](api.md#errors)).
 
 | Capability | iOS | Android 15+, or 12–14 with SDK extension 13 | Other Android versions |
 | --- | --- | --- | --- |
 | Viewing, zoom, layouts, offline, overlays, dark pages | Supported | Supported | Supported |
 | Several sources as one document (reading only) | Supported | Supported | Supported |
-| Outline, page sizes, page images, printing, `PdfDocument` | Supported | Supported (password-protected documents: no outline or metadata) | Supported |
-| Links and page taps | Supported | Supported (password-protected documents: URL links and GoTo actions with an XYZ destination) | Supported |
-| Password-protected documents | Supported | Supported | Unsupported: `unsupported-pdf` |
+| Outline, page sizes, page images, printing, `PdfDocument` | Supported | Supported | Supported |
+| Links and page taps | Supported | Supported | Supported |
+| Password-protected documents | Supported | Supported | Supported, from a [decrypted copy](limitations.md) in the app's cache |
 | Search | Supported | Supported | Unsupported: `isSupported: false` |
 | Text selection | Supported | Supported | Unsupported: long presses are ignored |
 | Forms and annotations | Supported | Forms supported; some annotation kinds are not drawn | Form values can be read, but not filled in, and neither fields nor annotations are drawn; see [below](#forms-and-annotations) |
@@ -58,6 +58,4 @@ reported.
 | Creating or editing annotations | Unsupported | Unsupported | Unsupported |
 
 `PdfCapabilities.get().formFilling` is `false` exactly on the devices of the
-last column. On Android, `getFormFields` and `setFormFieldValues` reject with
-`not-supported` for an encrypted document that opens without a password (one
-with only an owner password).
+last column.

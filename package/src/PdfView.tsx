@@ -181,8 +181,8 @@ export interface PdfViewRef {
   /**
    * The document's table of contents (outline / bookmarks), or `[]` when it
    * has none. Read off the main thread on first call, then cached. Rejects
-   * before {@linkcode PdfViewProps.onLoad} and, on Android, for encrypted
-   * documents (their titles are encrypted).
+   * before {@linkcode PdfViewProps.onLoad} and, on Android, for documents
+   * encrypted with certificates.
    */
   getOutline(): Promise<PdfOutlineItem[]>;
   /**

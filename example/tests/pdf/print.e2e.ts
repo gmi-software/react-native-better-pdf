@@ -88,17 +88,17 @@ test('a filled-in form prints from its written copy', async ({
 });
 
 for (const entry of ['fixture-encrypted', 'fixture-aes-encrypted']) {
-  test(`${entry} prints from its unlocked copy`, async ({
-    app,
-    device,
-    screen,
-  }) => {
-    await openEntry({ app, device, screen }, entry);
-    await unlock(screen, 2);
-    await button(screen, 'Print').tap();
-    await expectPreview(screen, 2);
-    await closeDialog(device, screen);
-  });
+  test(
+    `${entry} prints from its unlocked copy`,
+    { tags: ['any-renderer'] },
+    async ({ app, device, screen }) => {
+      await openEntry({ app, device, screen }, entry);
+      await unlock(screen, 2);
+      await button(screen, 'Print').tap();
+      await expectPreview(screen, 2);
+      await closeDialog(device, screen);
+    },
+  );
 }
 
 test(

@@ -84,6 +84,6 @@ class HybridBetterPdfCache : HybridBetterPdfCacheSpec() {
       search = DocumentRenderer.supportsSearch,
       textSelection = DocumentRenderer.supportsTextSelection,
       formFilling = DocumentRenderer.supportsForms,
-      passwords = DocumentRenderer.supportsPasswords,
+      passwords = true,
     )
 }

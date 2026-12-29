@@ -2,6 +2,7 @@ package com.margelo.nitro.betterpdf.outline
 
 import com.margelo.nitro.betterpdf.PageLink
 import com.margelo.nitro.betterpdf.PageRect
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -13,7 +14,11 @@ import org.junit.Test
 class PdfLinkReaderTest {
   private fun reader(name: String): PdfLinkReader {
     val bytes = javaClass.getResourceAsStream("/outline/$name")!!.use { it.readBytes() }
-    return PdfLinkReader(PdfDocumentReader(ByteArraySource(bytes)))
+    val source = ByteArraySource(bytes)
+    val crossReferences = PdfCrossReferences.read(source)
+    // The encrypted fixtures' password; the others ignore it.
+    val document = PdfDocumentReader(source, crossReferences, PdfDecryption.open(source, crossReferences, "secret"))
+    return PdfLinkReader(document)
   }
 
   private fun read(name: String) = reader(name).read()
@@ -141,9 +146,7 @@ class PdfLinkReaderTest {
   }
 
   @Test
-  fun `encrypted documents are rejected`() {
-    assertThrows(PdfFormatException::class.java) { read("encrypted.pdf") }
-  }
+  fun `encrypted documents are decrypted`() = assertEquals(emptyMap<Int, List<PageLink>>(), read("encrypted.pdf"))
 
   /** A link's areas are its quadrilaterals, up to 256 of them; with more, its rectangle. */
   @Test

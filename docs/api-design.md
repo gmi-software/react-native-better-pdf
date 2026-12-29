@@ -284,7 +284,7 @@ type PdfErrorCode =
   | 'invalid-pdf'         // not a PDF / corrupt
   | 'password-required'
   | 'invalid-password'
-  | 'unsupported-pdf'     // e.g. encrypted PDF where Android cannot decrypt it
+  | 'unsupported-pdf'     // e.g. encrypted with certificates, on Android
   | 'page-render-failed'  // see error.page
   | 'out-of-memory';
 ```
@@ -434,9 +434,10 @@ Platform limitations (measured, not assumed):
   `links-all`, `link-destinations`), and the e2e link tests
   (`interaction.e2e.ts`) pass on iOS, on Android 15 and on Android 14
   without SDK extension 13.
-- The parser does not decrypt. In password-protected documents (and in a
-  damaged file whose page tree the renderer repaired: the parser's pages
-  could differ) links come from `PdfRenderer` as before, page by page. It
+- Password-protected documents are decrypted (see "Password-protected
+  documents on Android"). In a damaged file whose page tree the renderer
+  repaired (the parser's pages could differ), or one encrypted with
+  certificates, links come from `PdfRenderer` as before, page by page. It
   reports a missing coordinate as 0, so a point of (0, 0) is treated as
   none (the page's top). Its points are from the media box's top-left
   without `/Rotate`: on a rotated or cropped page the link lands off its
@@ -593,20 +594,19 @@ fitPolicy?: 'width' | 'height' | 'page';
 
 ## Android 12–14: `PdfRendererPreV`
 
-Passwords, links, text selection and annotation flags come from
-`PdfRenderer` APIs added in Android 15. The same renderer ships to Android
+Opening with a password, links, text selection and annotation flags come
+from `PdfRenderer` APIs added in Android 15. The same renderer ships to Android
 12–14 as `PdfRendererPreV` in the PDF module that Google Play system updates
 deliver (SDK extension 13).
 
 - **Selection:** API 35+ uses `PdfRenderer`; API 31–34 with
   `SdkExtensions.getExtensionVersion(S) >= 13` uses `PdfRendererPreV` for
   every document (not only encrypted ones), so those devices get the whole
-  API 35 feature set; anything else uses `PdfRenderer` without passwords.
+  API 35 feature set; anything else uses `PdfRenderer`, which takes no
+  password (see "Password-protected documents on Android").
   Both sit behind `DocumentRenderer`/`DocumentPage`, so the session, the
   renderer recycling and every feature are shared.
-- **Error for unsupported devices:** `unsupported-pdf`, "Password-protected
-  PDFs require Android 15, or Android 12–14 with the updated PDF module (SDK
-  extension 13)". Android 8.0 and 8.1 also report it for every document after
+- **Android 8.0 and 8.1** report `unsupported-pdf` for every document after
   one that the platform renderer failed to open, until the app restarts
   (1.3.3; a file without a PDF header never reaches it): the code already
   means "not on this device", and a new one would break exhaustive
@@ -617,11 +617,99 @@ deliver (SDK extension 13).
   emulator (extension 13): password, links, text selection, rendering,
   errors, outline, initial page/zoom and annotations flows all pass, and the
   annotation rendering matches `PdfRenderer`'s. The selection and fallback
-  were verified on the API 34 emulator (extension 7): regular documents
-  render through `PdfRenderer`, and an encrypted one reports the error
-  above (`android/legacy-renderer.e2e.ts`). A real Android
+  were verified on the API 34 emulator (extension 7), which renders
+  through `PdfRenderer` (`android/legacy-renderer.e2e.ts`). A real Android
   12–14 device with extension 13 has not been tested.
-- Android 7–11 (API 24–30) cannot be supported with the platform renderer.
+
+## Password-protected documents on Android
+
+The renderers open password-protected documents, but the parser that reads
+the outline, metadata, links, form fields and page sizes read only plain
+files: those reads rejected, or fell back to what the renderer exposes (no
+outline or metadata, links of two forms, form fields from an unprotected
+copy written to disk). The parser now decrypts, on every Android version.
+
+- **Standard security handler** (ISO 32000-2 §7.6.4), in Kotlin
+  (`outline/security/`): RC4 40–128 bit (revisions 2–4), crypt filters
+  (`/V 4`: `/V2`, `/AESV2`, `/Identity`, `/StmF`, `/StrF`, a stream's own
+  `/Crypt` filter, `/EncryptMetadata false`), AES-256 (revisions 5 and 6,
+  Algorithm 2.B). The password is tried as the user's, then as the
+  owner's, then none, as viewers open a document whose user password is
+  empty whatever was typed. Before revision 5 a password is tried in
+  PDFDocEncoding and in UTF-8 (the standard says the first, producers use
+  both); from revision 5, in UTF-8 after SASLprep's mapping and NFKC, then
+  as typed (qpdf, for one, does not normalize). RC4 is written by hand:
+  providers name it differently and some reject 40-bit keys. The
+  public-key handler (certificates) is not implemented: those reads reject
+  with `not-supported` as before.
+- **Where:** `PdfDocumentReader` decrypts the strings of every object in
+  the file as it reads it (not the encryption dictionary, not a signature's
+  `/Contents`, which signs the file's bytes, not cross-reference streams)
+  and the data of its streams in `streamData`; objects in object streams
+  are not encrypted themselves. The key comes from the object number and
+  generation in the object's own header. Finding it hashes the password
+  up to a hundred times (revision 6), so each document's `PdfDecryption`
+  is found once and shared by its readers, like its cross-references.
+- **Untrusted parameters:** `/O`, `/U`, `/OE`, `/UE` shorter than their
+  hash, unknown versions and revisions, and unknown crypt methods in use
+  reject as unsupported (`EncryptedPdfException`); longer entries are cut;
+  key lengths out of range fall back to the defaults, and version 4 takes
+  its crypt filter's before `/Length`; `/P` written unsigned is read as its
+  32 bits; a missing `/P` is -1 and a missing `/ID` empty. Decrypted strings are new
+  objects, charged to the read's `ScanBudget` like what the parser builds.
+- **Rendering without a password API** (`UnlockedCopy`, Android 7–14 without
+  SDK extension 13): the document is written decrypted (`DecryptedCopy`) to
+  a file in the app's cache directory, and the renderer opens that. The
+  file's name is deleted as soon as it is open, before anything is written,
+  so only the descriptor leads to it and the system frees it with the last
+  one, also when the process is killed; a name left by a kill in between is
+  swept by the next copy. Memory was not an option (scanned documents
+  exceed the heap), nor a pipe (`PdfRenderer` needs a seekable file). The
+  copy keeps the object numbers and re-encodes nothing: streams are
+  decrypted as they are copied. Its cross-references list only the objects
+  there are, not every number up to the highest, which the file picks.
+- **The parser decides first, not the renderer.** `UnlockedCopy.write` looks
+  for `/Encrypt` in the newest trailer (without reading the object table:
+  other documents must not wait for it) and checks the password before the
+  renderer sees the file: on Android 8.0 and 8.1 a failed open ends every
+  later one in the process (`StickyOpenFailure`), so a missing or wrong
+  password must never reach `PdfRenderer`. A document whose
+  user password is empty needs no copy: the renderer opens it. One the
+  parser cannot read goes to the renderer as it is, and so does encryption
+  it does not implement, except before Android 9, where that is
+  `unsupported-pdf` without asking the renderer.
+- **Failures of the copy:** a document too damaged to decrypt is
+  `invalid-pdf`, so its stored download is dropped and fetched once more,
+  like any copy that does not open (`readOrRefetch`). A full disk says
+  nothing about the document: that `IOException` keeps the download.
+- **Damaged files:** cross-references that do not lead to the encryption
+  dictionary and the catalog are rebuilt by scanning the file, as for plain
+  documents. The scan cannot read encrypted object streams, before there is
+  a key: `PdfDecryption.open` lists their objects as soon as it has one.
+- **Tested:** `PdfDecryptionTest` reads 13 variants written by qpdf
+  (`benchmarks/encrypted-fixtures/qpdf-encrypted.py`, through pikepdf: R2,
+  R3, R4 RC4 and AES, R5, R6, cleartext metadata, object streams, owner
+  password only, non-ASCII passwords) with the user's and the owner's
+  password and compares outline, metadata, links, form fields, page sizes,
+  page content and XMP metadata with the unprotected original; no password
+  is `password-required`, a wrong one `invalid-password`.
+  `EncryptionDetailsTest` covers what qpdf does not write: a generation
+  other than 0, `/P` unsigned, a stream's own `/Crypt` filter, rebuilt
+  cross-references, and malformed encryption dictionaries, with RC4
+  encryption written apart from the code under test and checked against
+  qpdf. `EncryptedFuzzTest` reads 600 damaged copies with every reader, and
+  `PdfReadMemoryTest` large encrypted strings in a 128 MB heap.
+  `DecryptedCopyTest` reads the copies back with every reader. On
+  emulators, a 12-page document in seven encryptions: page 1 and the
+  outline look the same, pixel for pixel, as the unprotected original —
+  from our copies on API 24 and 30, and on API 35 both from the platform
+  with the password and from our copies opened as plain files. So do files
+  with damaged cross-references on API 24 and 30. Passwords, non-ASCII ones
+  included, open the same variants on API 24–31, 34 and 35. A 236 MB scan
+  (`scanned-encrypted`) is copied in 3–4 s on the API 24 emulator; not
+  measured on a phone. The password tests of `errors.e2e.ts`,
+  `features.e2e.ts`, `document.e2e.ts` and `print.e2e.ts` run on both
+  renderers.
 
 ## Initial scale and file path
 
@@ -992,7 +1080,8 @@ type PdfOutlineItem = { title: string; page?: number; children: PdfOutlineItem[]
   runaway objects, and 30 reads of generated files of many references into
   one object, in a JVM with a 128 MB heap) must end in a result or `PdfFormatException`
   within 2 s each. A stack overflow the limits miss reads as
-  `PdfFormatException` too, never a crash. Encrypted documents reject.
+  `PdfFormatException` too, never a crash. Encrypted documents are
+  decrypted (see "Password-protected documents on Android").
 - **Tested against three producers** (the generator in classic and
   object-stream form, PDFKit, pypdf), with PDFKit as the reference.
 - **iOS** walks `PDFOutline` with the same limits and title normalization.
@@ -1254,16 +1343,15 @@ for every page: overlays, thumbnails and layouts for mixed-size documents).
   the boxes, so the `outline/` parser reads them — MediaBox, CropBox and
   Rotate with inheritance from `/Pages` nodes, PDFium's defaults (Letter
   when the media box is missing, no crop box when it misses the media box,
-  quarter turns) — without opening a page. Encrypted documents (the parser
-  has no security handler) and trees whose page count disagrees with the
-  renderer fall back to opening each page on a separate renderer, recycled
-  every 48 pages like the render thread's.
+  quarter turns) — without opening a page. Documents encrypted with
+  certificates (the parser has no public-key handler) and trees whose page
+  count disagrees with the renderer fall back to opening each page on a
+  separate renderer, recycled every 48 pages like the render thread's.
 - **Tested** against PDFKit on a fixture with an inherited media box,
   rotations of 90°, 270°, 180° and −90°, a crop box, an offset origin and a
   crop box larger than the media box (`page-boxes`): unit tests for the
   parser (classic xref and object streams), and `features.e2e.ts` on both
-  platforms, including the encrypted copy that takes Android's renderer
-  path.
+  platforms, including the encrypted copy.
 - **Not used for layout yet.** Android's layout still starts from the first
   page's size and corrects pages as they are rendered (see
   [Limitations](limitations.md)); the page-tree sizes could remove that
@@ -1628,9 +1716,8 @@ where it draws fields at all).
   is the tooltip (`/TU`) when there is one, else the partial name, and
   empty for radio buttons — and their indices count widgets only,
   signatures left out (all measured). So the field tree is parsed from the
-  file (the parser that reads outlines; an encrypted document from an
-  unprotected copy the renderer writes to the cache directory, deleted
-  afterwards) and matched to the renderer's widgets by page and rectangle
+  file (the parser that reads outlines, which decrypts) and matched to the
+  renderer's widgets by page and rectangle
   (±1.5 pt: the renderer rounds to whole points), the rest in order.
   Values then follow the renderer's widgets after every change.
 - **Android: edits survive renderer recycling.** The render thread
@@ -1946,8 +2033,8 @@ file path), and anchoring the dialog to the viewer on iPad.
   unlocked, downloaded — with no second download or password prompt.
   Printing without a viewer is not part of `PdfDocument` (see "Documents
   without a view").
-- **Protected documents print from an unlocked copy that never touches
-  disk.** iOS: the unlocked document is written with an owner password
+- **Protected documents print from an unlocked copy, made without a file
+  other apps could find.** iOS: the unlocked document is written with an owner password
   nobody knows, its permissions and no user password, so it opens without
   one; serialized off the main thread on a separate instance and handed
   to `UIPrintInteractionController` as data. Without options PDFKit's
@@ -1958,8 +2045,10 @@ file path), and anchoring the dialog to the viewer on iPad.
   completion when the prompt closes, so the promise settles only once.
   Android: `PdfRenderer.write(fd,
   removePasswordProtection = true)` (API 35, and `PdfRendererPreV` on 12–14
-  with extension 13 — every renderer that can open a protected document)
-  writes straight into the spooler's descriptor. Other documents print
+  with extension 13 — every renderer that takes a password) writes straight
+  into the spooler's descriptor; elsewhere the spooler gets the decrypted
+  copy the document is rendered from, a cache file without a name
+  (see "Password-protected documents on Android"). Other documents print
   from the file itself (iOS) or a positional copy of the open descriptor
   (Android), so the spooler gets the original, vector bytes.
 - **A dialog opens only for the document still shown.** Preparing takes
@@ -2062,7 +2151,7 @@ showing the viewer.
   the strict "make sure it is current".)
 - **Reads like the view.** `getPageSizes`, `getOutline` and `renderPage`
   share the view's code: same validation, image files, limits and platform
-  differences (Android rejects the outline of encrypted documents).
+  differences.
 - **Metadata is the new part**: the document information dictionary
   (`/Info`). A method, not a field of the result, because Android has no
   API for it: the bounded parser of "Outline" reads it, so untrusted
@@ -2070,8 +2159,8 @@ showing the viewer.
   does. iOS reads PDFKit's `documentAttributes`. Dates are milliseconds
   since the epoch, like `validatedAtMs`; a date without a time zone is read
   as UTC. Absent or empty entries are left out. XMP metadata streams are
-  not read. Android rejects for encrypted documents (the parser has no
-  security handler, and their strings are encrypted), like the outline.
+  not read. Android decrypts password-protected documents, like the
+  outline.
 - **`close()` releases the document now.** A Hybrid Object is released when
   Hermes collects its JS reference, which can take arbitrarily long (audit
   C3), while an open document holds a file descriptor (Android) or a parsed

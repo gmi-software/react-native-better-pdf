@@ -33,12 +33,16 @@ For an overview of what each platform supports, see the
   that page, copying ends the selection (as in a text field), dragging a
   handle to the edge does not scroll, and a handle dragged past the other
   end stops at the first character.
-- **Outline (`getOutline`)**: on Android, encrypted documents reject with
-  `not-supported` (their titles are encrypted). iOS (PDFKit) leaves PDF 1.1 named destinations
-  (`/Dest /name`) without a page.
-- **Metadata (`PdfDocument.getMetadata`)**: on Android, encrypted documents
-  reject, like the outline. XMP metadata is not read, only the information
-  dictionary.
+- **Outline (`getOutline`)**: iOS (PDFKit) leaves PDF 1.1 named
+  destinations (`/Dest /name`) without a page.
+- **Metadata (`PdfDocument.getMetadata`)**: XMP metadata is not read, only
+  the information dictionary.
+- **Password-protected documents on Android**: the outline, metadata,
+  links, form fields and page sizes are read from the file and decrypted
+  with the standard security handler (RC4 and AES, revisions 2–6). Documents
+  encrypted with certificates (the public-key handler) reject those reads
+  with `not-supported`. Revision 6 passwords are normalized with SASLprep's
+  mapping and NFKC, without its checks for prohibited characters.
 - **Android**: several features come from the platform renderer's newer
   API — on Android 15+, and on Android 12–14 when the device has SDK
   extension 13 (the PDF module updated through Google Play system updates;
@@ -50,21 +54,21 @@ For an overview of what each platform supports, see the
     or strike-out. Other devices draw none of them, so a filled-in form
     looks empty there. iOS draws all of them. See
     [Forms and annotations](compatibility.md#forms-and-annotations).
-  - Password-protected PDFs require Android 15+; other devices report
-    `unsupported-pdf`.
-  - On Android 8.0 and 8.1, after a document that could not be opened
-    (damaged, or password-protected), no other document opens until the app
-    restarts: `unsupported-pdf`. A file that is not a PDF at all does not
-    cause this.
+  - Password-protected PDFs open on every version. Below Android 15 the
+    renderer takes no password, so the library decrypts the document into a
+    file in the app's cache directory before it shows the first page: the
+    copy takes as much space as the document, and `onLoad` waits for it.
+    The file's name is removed before anything is written, so no app or
+    backup can open it and the system frees it when the document closes or
+    the app ends; its bytes are on the device's storage meanwhile.
+  - On Android 8.0 and 8.1, after a damaged document that could not be
+    opened, no other document opens until the app restarts:
+    `unsupported-pdf`. A file that is not a PDF at all does not cause this,
+    and neither does a missing or wrong password.
   - Text selection requires Android 15+; other devices ignore long presses.
   - Search requires Android 15+; other devices report `isSupported: false`.
   - Links work on every Android version, in every form (read from the
-    file). In password-protected documents they come from `PdfRenderer`
-    instead: Android 15+ (or 12–14 with SDK extension 13), and of the
-    internal links only GoTo actions with an XYZ destination (followed to
-    its point, which is off on rotated or cropped pages); other links
-    there behave like the rest of the page and are reported through
-    `onPageTap`.
+    file, password-protected documents included).
   - `PdfRenderer` renders one page at a time per *process*, so several
     visible viewers share one render pipeline.
   - Page sizes are discovered as pages are first rendered (reading them up
@@ -101,7 +105,7 @@ For an overview of what each platform supports, see the
 
 Being considered for later releases:
 
-- Password-protected documents, search and text selection on Android
+- Search and text selection on Android
   versions without the newer renderer API, with the library's own PDF
   reading.
 - Creating and editing annotations.

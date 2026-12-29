@@ -11,11 +11,13 @@ import com.margelo.nitro.betterpdf.outline.FormFieldEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -292,6 +294,109 @@ class PdfDocumentSessionTest {
     assertNull(listener.failures.last().sourceIndex)
   }
 
+  // region Password-protected documents on renderers that take no password
+
+  @Test
+  fun `a document that needs a password opens from one decrypted copy only`() {
+    val copy = FakeDescriptor()
+    val unlocks = AtomicInteger()
+    val openedWith = ConcurrentLinkedQueue<ParcelFileDescriptor>()
+    val session = start(
+      openRenderer = { descriptor, _ ->
+        openedWith += descriptor
+        FakeRenderer(pageCount = 2)
+      },
+      unlock = { _, _ ->
+        unlocks.incrementAndGet()
+        copy
+      },
+    )
+    runUntil("the document to open") { listener.opened }
+
+    // Enough page opens to re-create the renderer.
+    val requests = (0 until PdfDocumentSession.RECYCLE_AFTER_PAGES + 1).map {
+      RenderRequest.Base(page = it % 2, bitmapWidth = 100 + it, bitmapHeight = 100, maxPixels = 1_000_000)
+    }
+    requests.forEach { request ->
+      session.submit(listOf(request))
+      runUntil("the render") { request in listener.renderResults || request in listener.renderFailures }
+    }
+    assertEquals(1, unlocks.get())
+    assertTrue(session.rendererRecycles.get() >= 1)
+    // Before Android 9 a renderer that fails to open the original breaks the next one.
+    assertEquals(listOf(copy), openedWith.distinct())
+    session.close()
+    runUntil("the copy to close") { copy.isClosed }
+  }
+
+  @Test
+  fun `a copy that cannot be made keeps the stored download`() {
+    val errors = mapOf(
+      IOException("No space left on device") to PdfErrorCode.INVALID_PDF,
+      PdfFailure(PdfErrorCode.INVALID_PASSWORD, "Not unlocked") to PdfErrorCode.INVALID_PASSWORD,
+      PdfFailure(PdfErrorCode.UNSUPPORTED_PDF, "Not unlocked") to PdfErrorCode.UNSUPPORTED_PDF,
+    )
+    for ((error, code) in errors) {
+      val remote = RemoteDocument(downloads = emptyList())
+      remote.store(READABLE)
+      val failures = listener.failures.size
+      start(
+        openRenderer = { _, _ -> throw AssertionError("The renderer must not see the original") },
+        openSource = { remote.open() },
+        unlock = { _, _ -> throw error },
+      )
+
+      runUntil("the failure") { listener.failures.size > failures }
+      assertEquals(code, listener.failures.last().code)
+      assertEquals(1, remote.resolves.get())
+      assertEquals(emptyList<String>(), remote.events.filter { it == "discard" })
+    }
+  }
+
+  @Test
+  fun `a stored copy too damaged to decrypt is downloaded once more, and opens`() {
+    val remote = RemoteDocument(downloads = listOf(READABLE))
+    remote.store(DAMAGED)
+    val unlocks = AtomicInteger()
+    val copy = FakeDescriptor()
+    start(
+      openRenderer = { descriptor, _ ->
+        assertSame(copy, descriptor)
+        FakeRenderer()
+      },
+      openSource = { remote.open() },
+      unlock = { _, _ ->
+        if (unlocks.incrementAndGet() == 1) throw PdfFailure(PdfErrorCode.INVALID_PDF, "Damaged")
+        copy
+      },
+    )
+
+    runUntil("the load to end") { listener.opened || listener.failures.isNotEmpty() }
+    assertEquals(emptyList<PdfFailure>(), listener.failures)
+    assertEquals(2, remote.resolves.get())
+    assertEquals(READABLE, remote.stored()?.file?.readText())
+  }
+
+  @Test
+  fun `closing while the copy is written reports nothing`() {
+    val writing = CountDownLatch(1)
+    val session = start(
+      openRenderer = { _, _ -> throw AssertionError("The renderer must not see the original") },
+      unlock = { _, isCancelled ->
+        writing.countDown()
+        while (!isCancelled()) Thread.sleep(1)
+        throw InterruptedException()
+      },
+    )
+    assertTrue(writing.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+    session.close()
+    Thread.sleep(100)
+    while (true) mainThread.poll()?.run() ?: break
+    assertEquals(emptyList<PdfFailure>(), listener.failures)
+  }
+
+  // endregion
+
   // region Remote copies the renderer cannot open
 
   @Test
@@ -400,6 +505,17 @@ class PdfDocumentSessionTest {
     assertEquals(mapOf("/0.pdf" to 1, "/1.pdf" to 2, "/2.pdf" to 1), resolves.mapValues { it.value.get() })
   }
 
+  /** A descriptor the fake renderers take; it records being closed. */
+  private class FakeDescriptor : ParcelFileDescriptor(null as ParcelFileDescriptor?) {
+    @Volatile var isClosed = false
+
+    override fun dup(): ParcelFileDescriptor = this
+
+    override fun close() {
+      isClosed = true
+    }
+  }
+
   /** A remote source over a real store: the stored copy, else the next of [downloads]. */
   private inner class RemoteDocument(downloads: List<String>) {
     private val downloads = ConcurrentLinkedQueue(downloads)
@@ -464,6 +580,8 @@ class PdfDocumentSessionTest {
     openRenderer: (ParcelFileDescriptor, String?) -> DocumentRenderer = { _, _ -> renderer },
     openSource: (NativePdfSource) -> ResolvedSource? = { null },
     runOnMain: Executor = Executor { mainThread.add(it) },
+    // On the JVM the device has no renderer that takes a password.
+    unlock: (DocumentReads, () -> Boolean) -> ParcelFileDescriptor? = { _, _ -> null },
   ): PdfDocumentSession {
     val context = object : ContextWrapper(null) {
       override fun getApplicationContext() = this
@@ -484,6 +602,7 @@ class PdfDocumentSessionTest {
       mainThread = runOnMain,
       openSource = { source, _ -> openSource(source) ?: ResolvedSource(descriptor, file = null) },
       openRenderer = openRenderer,
+      unlock = unlock,
     ).also { it.start() }
   }
 

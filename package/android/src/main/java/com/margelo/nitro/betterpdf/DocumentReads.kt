@@ -16,7 +16,9 @@ import com.margelo.nitro.betterpdf.outline.PdfInfoReader
 import com.margelo.nitro.betterpdf.outline.PdfLinkReader
 import com.margelo.nitro.betterpdf.outline.PdfOutlineReader
 import com.margelo.nitro.betterpdf.outline.PdfPageSizeReader
-import java.io.File
+import com.margelo.nitro.betterpdf.outline.security.DecryptedCopy
+import com.margelo.nitro.betterpdf.outline.security.DecryptionCache
+import java.io.OutputStream
 import java.nio.channels.FileChannel
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -29,26 +31,31 @@ import kotlin.math.roundToInt
  * that is closed afterwards, so it never blocks rendering and PDFium keeps
  * nothing once it returns. Blocking: call off the main thread. The outline,
  * metadata and page sizes are cached, and so are the file's
- * cross-references: a damaged file is rebuilt by scanning it once, not on
- * every read.
+ * cross-references and decryption: a damaged file is rebuilt by scanning
+ * it once, and a password checked once, not on every read. Encrypted
+ * documents are decrypted with [password] on every Android version.
  *
  * @param duplicateDescriptor a duplicate of the open document's descriptor,
  *   the caller's to close; throws [IllegalStateException] once the document
  *   is closed.
+ * @param duplicateForRenderer the same for renderers: the document's
+ *   decrypted copy where the renderer takes no password ([UnlockedCopy]).
  */
 internal class DocumentReads(
   private val password: String?,
   private val duplicateDescriptor: () -> ParcelFileDescriptor,
+  private val duplicateForRenderer: () -> ParcelFileDescriptor = duplicateDescriptor,
 ) {
   @Volatile private var outline: List<OutlineEntry>? = null
   @Volatile private var info: PdfInfo? = null
   @Volatile private var pageSizes: List<PdfDocumentLayout.PageSize>? = null
   private val crossReferences = CrossReferenceCache()
+  private val decryption = DecryptionCache(password)
 
   /**
    * The document outline, parsed from the file.
    *
-   * @throws PdfFormatException when the file cannot be parsed (or is encrypted).
+   * @throws PdfFormatException when the file cannot be parsed, or decrypted.
    */
   fun readOutline(): List<OutlineEntry> {
     outline?.let { return it }
@@ -62,8 +69,8 @@ internal class DocumentReads(
    * form of link (the renderer reports links from Android 15 only, and not
    * all forms). Pages without links are absent.
    *
-   * @throws PdfFormatException when the file cannot be parsed (or is
-   *   encrypted), or its page tree does not have the renderer's [pageCount]
+   * @throws PdfFormatException when the file cannot be parsed or
+   *   decrypted, or its page tree does not have the renderer's [pageCount]
    *   pages (a damaged file the renderer repaired).
    */
   fun readLinks(pageCount: Int): Map<Int, List<PageLink>> = parse { document ->
@@ -77,7 +84,7 @@ internal class DocumentReads(
   /**
    * The information dictionary, parsed from the file.
    *
-   * @throws PdfFormatException when the file cannot be parsed (or is encrypted).
+   * @throws PdfFormatException when the file cannot be parsed, or decrypted.
    */
   fun readInfo(): PdfInfo {
     info?.let { return it }
@@ -87,38 +94,18 @@ internal class DocumentReads(
   }
 
   /**
-   * The document's form fields with the values the file has. An encrypted
-   * document is read from a copy without its protection, written to
-   * [cacheDirectory] by a renderer and deleted afterwards (the parser does
-   * not decrypt); devices that cannot write one reject it, like the
-   * outline.
+   * The document's form fields with the values the file has.
    *
-   * @throws PdfFormatException when the file cannot be parsed.
+   * @throws PdfFormatException when the file cannot be parsed, or decrypted.
    */
-  fun readFormFields(cacheDirectory: File): List<FormFieldEntry> =
-    try {
-      parse { PdfFormReader(it).read() }
-    } catch (error: PdfFormatException) {
-      if (password.isNullOrEmpty() || !DocumentRenderer.supportsPasswords) throw error
-      val copy = File.createTempFile("form", ".pdf", cacheDirectory)
-      try {
-        ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE).use { target ->
-          DocumentRenderer.open(duplicateDescriptor(), password).use { it.writeUnprotected(target) }
-        }
-        ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)).channel.use { channel ->
-          // Another file: its own cross-references.
-          parse(channel, crossReferences = null) { PdfFormReader(it).read() }
-        }
-      } finally {
-        copy.delete()
-      }
-    }
+  fun readFormFields(): List<FormFieldEntry> = parse { PdfFormReader(it).read() }
 
   /**
    * Every page's displayed size (see [PdfPageSizeReader]), [pageCount] of
    * them. Read from the page tree, so no page is opened and PDFium caches
-   * nothing; documents the parser cannot read (encrypted, or a page tree
-   * that disagrees with the renderer) are measured by opening each page on
+   * nothing; documents the parser cannot read (a security handler it does
+   * not implement, or a page tree that disagrees with the renderer) are
+   * measured by opening each page on
    * a separate renderer, recycled like the render thread's.
    */
   fun readPageSizes(pageCount: Int): List<PdfDocumentLayout.PageSize> {
@@ -138,7 +125,7 @@ internal class DocumentReads(
    */
   fun renderPageImage(page: Int, width: Int, formEdits: List<FormEdit> = emptyList()): Bitmap {
     // The renderer owns (and closes) the duplicate.
-    DocumentRenderer.open(duplicateDescriptor(), password).use { renderer ->
+    DocumentRenderer.open(duplicateForRenderer(), password).use { renderer ->
       renderer.applyEdits(formEdits)
       renderer.openPage(page).use { pdfPage ->
         val height = max(1, (width.toDouble() * pdfPage.height / pdfPage.width).roundToInt())
@@ -154,20 +141,51 @@ internal class DocumentReads(
     }
   }
 
-  private fun <T> parse(read: (PdfDocumentReader) -> T): T =
-    ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { parse(it, crossReferences, read) }
+  /**
+   * Whether renderers that take no password need a decrypted copy
+   * ([writeDecryptedCopy]): see [DecryptionCache.needsPassword].
+   */
+  fun needsPassword(): Boolean =
+    ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { channel ->
+      decryption.needsPassword(FileChannelByteSource(channel), crossReferences)
+    }
 
   /**
-   * Reads [channel]'s file with [read], with its cross-references from
-   * [crossReferences] when given. The readers bound their recursion, but
-   * not the stack of the thread they run on: a file that still exhausts it
-   * fails like any unreadable file instead of crashing the app (the links
-   * thread and the render thread catch exceptions, not errors).
+   * Writes the document decrypted with the password to [target]
+   * ([DecryptedCopy]), with the cross-references and key the reads use.
+   *
+   * @throws PdfFormatException when the file cannot be parsed or decrypted,
+   *   or is not encrypted.
+   * @throws java.io.IOException when [target] cannot be written;
+   *   [java.io.InterruptedIOException] when [isCancelled] ends the write.
    */
-  private fun <T> parse(channel: FileChannel, crossReferences: CrossReferenceCache?, read: (PdfDocumentReader) -> T): T =
+  fun writeDecryptedCopy(target: OutputStream, isCancelled: () -> Boolean) {
+    ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { channel ->
+      try {
+        val source = FileChannelByteSource(channel)
+        val crossReferences = crossReferences.get(source)
+        val decryption = decryption.get(source, crossReferences) ?: throw PdfFormatException("The PDF is not encrypted")
+        DecryptedCopy.write(source, crossReferences, decryption, target, isCancelled)
+      } catch (_: StackOverflowError) {
+        throw PdfFormatException("The PDF's structure is nested too deeply")
+      }
+    }
+  }
+
+  private fun <T> parse(read: (PdfDocumentReader) -> T): T =
+    ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { parse(it, read) }
+
+  /**
+   * Reads [channel]'s file with [read]. The readers bound their recursion,
+   * but not the stack of the thread they run on: a file that still
+   * exhausts it fails like any unreadable file instead of crashing the app
+   * (the links thread and the render thread catch exceptions, not errors).
+   */
+  private fun <T> parse(channel: FileChannel, read: (PdfDocumentReader) -> T): T =
     try {
       val source = FileChannelByteSource(channel)
-      read(if (crossReferences == null) PdfDocumentReader(source) else PdfDocumentReader(source, crossReferences.get(source)))
+      val crossReferences = crossReferences.get(source)
+      read(PdfDocumentReader(source, crossReferences, decryption.get(source, crossReferences)))
     } catch (_: StackOverflowError) {
       throw PdfFormatException("The PDF's structure is nested too deeply")
     }
@@ -176,7 +194,7 @@ internal class DocumentReads(
     try {
       parse { PdfPageSizeReader(it).read() }
     } catch (_: PdfFormatException) {
-      // Encrypted, or not readable as PDF syntax.
+      // Not readable as PDF syntax, or not decryptable.
       null
     } catch (_: RuntimeException) {
       // A structure the parser does not expect; the renderer decides.
@@ -184,7 +202,7 @@ internal class DocumentReads(
     }
 
   private fun measurePageSizes(pageCount: Int): List<PdfDocumentLayout.PageSize> {
-    val descriptor = duplicateDescriptor()
+    val descriptor = duplicateForRenderer()
     try {
       // Renderers own (and close) the descriptor they get; keep ours for recycling.
       var renderer: DocumentRenderer? = DocumentRenderer.open(descriptor.dup(), password)
