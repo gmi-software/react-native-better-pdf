@@ -1,6 +1,6 @@
 {
   "name": "react-native-better-pdf",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "PDF viewer for React Native and Expo. Native and virtualized, built on Nitro Views: PDFKit on iOS, PdfRenderer on Android.",
   "main": "lib/src/index.js",
   "types": "lib/src/index.d.ts",
