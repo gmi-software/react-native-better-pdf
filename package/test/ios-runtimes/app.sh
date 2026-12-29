@@ -164,6 +164,10 @@ check() {
     fi
   done
   limited 60 xcrun simctl io "$udid" screenshot "$screenshots/$name.png" > /dev/null 2>&1
+  # Where the threads of an app that hangs are.
+  if [ -n "$reason" ] && [ -n "$app_pid" ] && kill -0 "$app_pid" 2> /dev/null; then
+    limited 60 sample "$app_pid" 2 -file "$screenshots/$name-threads.txt" > /dev/null 2>&1
+  fi
   print_reports "$reports" "$launched"
   if [ -n "$reason" ]; then
     echo "FAILED: $name, $reason"

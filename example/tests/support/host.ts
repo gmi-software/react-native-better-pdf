@@ -64,6 +64,22 @@ export function prepareDevice(device: Device): void {
     'stylus_handwriting_enabled',
     '0',
   );
+  hideErrorDialogs(device);
+}
+
+/**
+ * On a slow emulator the launcher stops responding after the boot, and its
+ * "isn't responding" dialog covers the app for the whole run. Without dialogs,
+ * Android restarts such an app.
+ */
+function hideErrorDialogs(device: Device): void {
+  adb(device, 'shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
+  // One that already shows stays until its app stops.
+  const windows = adb(device, 'shell', 'dumpsys', 'window', 'windows');
+  const stuck = windows.matchAll(/Application Not Responding: ([\w.]+)/g);
+  for (const [, name = ''] of stuck) {
+    adb(device, 'shell', 'am', 'force-stop', name);
+  }
 }
 
 /**
