@@ -131,6 +131,36 @@ test(
   },
 );
 
+test(
+  'usePdfDocument: an error, a password, another source, reload and unmount',
+  { tags: ['any-renderer'] },
+  async ({ app, screen }) => {
+    await app.open();
+    await openTab(screen, 'Docs');
+    await button(screen, 'Mount hook').tap();
+    const hook = screen.getByTestId('doc-hook');
+    await expect(hook).toHaveText('hook: error password-required, title -', {
+      timeout: 15_000,
+    });
+    await button(screen, 'Unlock').tap();
+    await expect(hook).toHaveText(
+      'hook: ready 2 pages, title Raport kwartalny — żółć',
+      { timeout: 15_000 },
+    );
+    await button(screen, 'Reload hook').tap();
+    await expect(hook).toHaveText(
+      'hook: ready 2 pages, title Raport kwartalny — żółć',
+      { timeout: 15_000 },
+    );
+    await button(screen, 'Other file').tap();
+    await expect(hook).toHaveText('hook: ready 7 pages, title none', {
+      timeout: 15_000,
+    });
+    await button(screen, 'Unmount hook').tap();
+    await expect(hook).not.toBeVisible();
+  },
+);
+
 test('rotated and cropped pages, an outline, a bundled asset and a file that is not a PDF', async ({
   app,
   screen,

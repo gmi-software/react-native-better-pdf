@@ -50,6 +50,7 @@ package/
     specs/BetterPdfDocument.nitro.ts  Nitro spec of a document without a view (internal)
     PdfView.tsx                    public component (wrapper over the host component)
     PdfCache.ts                    public cache API: AbortSignal, PdfDownloadError
+    usePdfDocument.ts              a PdfDocument while a component is mounted
     PdfDocument.ts                 public document API: open (AbortSignal, PdfOpenError), close
     PdfMethodError.ts              methods' rejections: native `[code] message` → PdfMethodError
     source.ts                      PdfSource union (or a list) → native [{ uri, base64, headers, cache options, password }]

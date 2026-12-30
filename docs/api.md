@@ -137,6 +137,7 @@ pdf.current?.reload();                         // load the same source again
 | Object | Description |
 | --- | --- |
 | `PdfDocument` | `PdfDocument.open(source, options?)`: a document without a view — `pageCount`, `getMetadata()`, `getPageSizes()`, `getOutline()`, `renderPage()`, `close()` |
+| `usePdfDocument(source, { password?, onProgress? }?)` | (1.4+) A `PdfDocument` for as long as a component is mounted: `{ status, document, error, reload }`; see [In a component](guides/page-images-and-documents.md#in-a-component) |
 | `PdfCache` | Stored downloads: `download()`, `getEntry()`, `remove()`, `getByteSize()`, `clear()` |
 | `PdfCapabilities` | `PdfCapabilities.get()` (1.3.2+): what this device supports, see [Device capabilities](#device-capabilities) |
 | `PdfOpenError` | Rejection of `PdfDocument.open`, with the view's error `code` |
@@ -310,6 +311,7 @@ is the platform's text (on Android with the stack trace), for logging.
 | `PdfFitPolicy` / `PdfSpreadMode` / `PdfColorScheme` | Layout options |
 | `PdfCacheEntry` / `PdfCacheMode` | Stored downloads |
 | `PdfDeviceCapabilities` | `PdfCapabilities.get()`'s result: `{ search, textSelection, formFilling, passwords }` (1.3.2+) |
+| `PdfDocumentState` / `PdfDocumentHookOptions` | What `usePdfDocument` returns, discriminated by `status`, and its options (1.4+) |
 | `PdfDocumentMetadata` | Title, author, dates and the rest of the information dictionary |
 | `Pdf…Event` | Event payloads (`PdfLoadEvent`, `PdfPageTapEvent`, `PdfSearchChangeEvent`, …) |
 

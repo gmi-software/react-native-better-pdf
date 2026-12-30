@@ -2156,6 +2156,7 @@ document.getPageSizes(): Promise<PdfPageSize[]>;
 document.getOutline(): Promise<PdfOutlineItem[]>;
 document.renderPage(page, { width, format?, quality? }): Promise<PdfPageImage>;
 document.close();
+usePdfDocument(source, { password?, onProgress? }): PdfDocumentState; // 1.4+
 interface PdfDocumentMetadata {
   title?: string; author?: string; subject?: string; keywords?: string;
   creator?: string; producer?: string;
@@ -2205,6 +2206,18 @@ showing the viewer.
   document, so calls do not re-parse the file. (The view re-opens the file
   for these reads because its document belongs to `PDFView` on the main
   thread.)
+- **`usePdfDocument` (1.4+)** is the lifetime code every component wrote by
+  hand: open in an effect, abort and close in its cleanup, close a document
+  that opens too late. JS only.
+  - *Sources are compared by value*, by the views' rule: a `cacheKey` stands
+    for the `uri` and `headers`, cache options never reopen, a password does,
+    and after an error any change does.
+  - *The result belongs to one request*, so a render with a new source gives
+    `loading`, never the old document, which is closed in the same commit.
+  - *`error` is an `Error`*, not a `PdfOpenError`: native code that fails
+    unexpectedly rejects with something else.
+  - *No progress in the state*: it would render the component ten times a
+    second; `onProgress` is an option.
 - **Not included:** showing a `PdfDocument` in a `PdfView` (the view opens
   its own; PDFKit documents cannot be shared across threads), printing,
   search and text extraction without a view.
