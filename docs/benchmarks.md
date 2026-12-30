@@ -318,3 +318,18 @@ On iOS both libraries render with PDFKit, so the numbers are close: Better
 PDF loads local files as fast or faster in most runs and peaks at the same
 or lower footprint; HTTP loads are within one run's noise (both download
 natively); see results §9, §12 and §13.
+
+## The recording in the README
+
+The side-by-side GIF in the README's Benchmark section is a recording, not a
+benchmark run: react-native-better-pdf 1.2.0 (built from 1c286a8, which has
+the same Android code) and react-native-pdf 7.0.5 in the same app, release
+builds on the Android emulator (API 37), with the same 1,000-page scan,
+already in the disk cache. The first scene opens it; the second scrolls it,
+with the app's memory (PSS) sampled about every 0.7 s. Each side is the median
+of 3 takes. The first scene plays at real speed and the second at 2×; the
+times shown are real seconds.
+
+It was recorded on 2026-11-06, a slow day for react-native-pdf: its load
+event for this document took 1.6 to 4.6 s in that day's benchmark runs,
+against 0.6 s on the emulator on 2026-10-18 and 1.1 s on the phone above.
