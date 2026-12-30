@@ -332,7 +332,8 @@ class PdfDocumentSessionTest {
   @Test
   fun `a copy that cannot be made keeps the stored download`() {
     val errors = mapOf(
-      IOException("No space left on device") to PdfErrorCode.INVALID_PDF,
+      IOException("write failed: ENOSPC (No space left on device)") to PdfErrorCode.STORAGE_FULL,
+      IOException("write failed: EIO (I/O error)") to PdfErrorCode.INVALID_PDF,
       PdfFailure(PdfErrorCode.INVALID_PASSWORD, "Not unlocked") to PdfErrorCode.INVALID_PASSWORD,
       PdfFailure(PdfErrorCode.UNSUPPORTED_PDF, "Not unlocked") to PdfErrorCode.UNSUPPORTED_PDF,
     )

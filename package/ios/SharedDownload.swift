@@ -145,11 +145,7 @@ final class SharedDownload {
       ))
     }
     if let error {
-      return failed(PdfLoadFailure(
-        code: .networkError,
-        message: "Downloading \(url) failed",
-        nativeDescription: error.localizedDescription
-      ), isServerUnreachable: true)
+      return failed(.of(error, code: .networkError, message: "Downloading \(url) failed"), isServerUnreachable: true)
     }
     guard let http = response as? HTTPURLResponse else {
       return failed(PdfLoadFailure(code: .networkError, message: "Downloading \(url) produced no HTTP response"), isServerUnreachable: true)
@@ -212,11 +208,7 @@ final class SharedDownload {
       }
       return .stored(copy, isDownloaded: isDownloaded)
     } catch {
-      return .failed(PdfLoadFailure(
-        code: .networkError,
-        message: "Could not store the downloaded PDF",
-        nativeDescription: error.localizedDescription
-      ), isServerUnreachable: true)
+      return .failed(.of(error, code: .networkError, message: "Could not store the downloaded PDF"), isServerUnreachable: true)
     }
   }
 

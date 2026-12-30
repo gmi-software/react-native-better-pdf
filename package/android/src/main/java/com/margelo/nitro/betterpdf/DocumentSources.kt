@@ -282,7 +282,7 @@ internal class DocumentSources(
     } catch (error: OutOfMemoryError) {
       throw PdfFailure(PdfErrorCode.OUT_OF_MEMORY, "Out of memory while opening the PDF", cause = error, sourceIndex = index)
     } catch (error: IOException) {
-      throw PdfFailure(PdfErrorCode.INVALID_PDF, "The PDF could not be opened", cause = error, sourceIndex = index)
+      throw PdfFailure.of(error, PdfErrorCode.INVALID_PDF, "The PDF could not be opened", sourceIndex = index)
     } catch (error: RuntimeException) {
       // Malformed documents can surface as arbitrary runtime exceptions from
       // the platform renderer; never let them crash the app.

@@ -198,7 +198,7 @@ type PdfSource =
   query (`CancellationSignal`), and the signal's listener closes the descriptor,
   which ends a read blocked on a stalled pipe (checked on API 37: the
   thread and the partial file are gone at once). A failed read (the
-  provider's `closeWithError`) or write (a full disk) is `invalid-pdf`,
+  provider's `closeWithError`) or write (but a full disk) is `invalid-pdf`,
   "The PDF could not be copied to the app's cache", with the cause in
   `nativeDescription`; Android's base64 write failures now say the same. react-native-pdf reads
   the whole document into memory instead (`openInputStream`).
@@ -286,7 +286,8 @@ type PdfErrorCode =
   | 'invalid-password'
   | 'unsupported-pdf'     // e.g. encrypted with certificates, on Android
   | 'page-render-failed'  // see error.page
-  | 'out-of-memory';
+  | 'out-of-memory'
+  | 'storage-full';       // no space left for a download or a copy (1.4+)
 ```
 
 `error.nativeDescription` carries the raw platform message for logs.
@@ -303,6 +304,7 @@ type PdfMethodErrorCode =
   | 'not-permitted'       // printing forbidden, read-only field
   | 'busy'                // a print dialog is open
   | 'io-error'
+  | 'storage-full'        // no space left on the device (1.4+)
   | 'invalid-pdf'         // outline, metadata or form not parsable
   | 'out-of-memory'
   | 'unknown';            // see nativeDescription
@@ -318,6 +320,21 @@ type PdfMethodErrorCode =
   line: Android puts the exception's class before it (renamed in minified
   release builds) and the stack trace after it. A rejection without a
   known code is `unknown`, the platform's text in `nativeDescription`.
+- **`storage-full` joined both unions in 1.4**, the only code added since
+  1.0. Before, a full disk was `network-error` for a download, `invalid-pdf`
+  for a base64, `content://` or bundled source and `io-error` for a method,
+  so an app told its user to check the connection. The user can fix this one, and
+  only a code of its own lets an app say how. An exhaustive `switch` over
+  the codes needs the new case to compile, as the entry in the release notes
+  says; a separate field would have kept it compiling, and wrong. Android
+  tells it by the system's text for `ENOSPC` and `EDQUOT`, which is in the
+  message of the platform's and the native code's exceptions; iOS by
+  `NSFileWriteOutOfSpaceError` and the POSIX codes. A view still shows an
+  existing copy (`isStale`) when a newer one cannot be stored.
+- **Android's renderers write exports into a pipe.** `PdfRenderer.write`
+  and `PdfRendererPreV.write` only log a failed write (measured on API 35):
+  with 1 MB free, a 3 MB export resolved with a damaged 1 MB file. The library
+  copies the pipe to the file itself, so it sees the error (1.4+).
 - **Platform errors get a code by type**: file system errors are
   `io-error` on both platforms, `OutOfMemoryError` `out-of-memory`, a parse
   failure `invalid-pdf`.
@@ -681,7 +698,7 @@ copy written to disk). The parser now decrypts, on every Android version.
 - **Failures of the copy:** a document too damaged to decrypt is
   `invalid-pdf`, so its stored download is dropped and fetched once more,
   like any copy that does not open (`readOrRefetch`). A full disk says
-  nothing about the document: that `IOException` keeps the download.
+  nothing about the document: `storage-full` keeps the download.
 - **Damaged files:** cross-references that do not lead to the encryption
   dictionary and the catalog are rebuilt by scanning the file, as for plain
   documents. The scan cannot read encrypted object streams, before there is

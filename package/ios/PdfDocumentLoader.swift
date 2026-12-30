@@ -172,11 +172,7 @@ final class PdfDocumentLoader {
         let pin = try DocumentCache.shared.store.pin(data: data)
         return .success(ResolvedFile(url: pin, filePath: nil, isStale: false, pin: pin))
       } catch {
-        return .failure(PdfLoadFailure(
-          code: .invalidPdf,
-          message: "The decoded base64 source could not be written",
-          nativeDescription: error.localizedDescription
-        ))
+        return .failure(.of(error, code: .invalidPdf, message: "The decoded base64 source could not be written"))
       }
     }
   }

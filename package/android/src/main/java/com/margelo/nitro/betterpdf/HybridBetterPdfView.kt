@@ -428,7 +428,7 @@ class HybridBetterPdfView(
   /** A new file in the cache directory with the document's file name. */
   private fun newExportFile(name: String): File {
     val directory = File(context.cacheDir, "BetterPdfExports/${UUID.randomUUID()}")
-    if (!directory.mkdirs() && !directory.isDirectory) throw IOException("Could not create $directory")
+    directory.createDirectories()
     return File(directory, "$name.pdf")
   }
 

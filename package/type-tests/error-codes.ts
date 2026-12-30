@@ -36,6 +36,8 @@ export function describeOpenError(code: PdfOpenErrorCode): string {
       return 'Cannot open this PDF on this device';
     case 'out-of-memory':
       return 'Too large';
+    case 'storage-full':
+      return 'Free some space';
     default:
       return assertNever(code);
   }
@@ -51,6 +53,8 @@ export function describeDownloadError(code: PdfDownloadErrorCode): string {
       return 'The server refused';
     case 'invalid-pdf':
       return 'Not a PDF';
+    case 'storage-full':
+      return 'Free some space';
     default:
       return assertNever(code);
   }

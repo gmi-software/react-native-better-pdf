@@ -21,6 +21,16 @@ struct PdfLoadFailure: Error {
     )
   }
 
+  /// `error`'s failure: `storage-full` when it is that, else `code` with `message`.
+  static func of(_ error: Error, code: PdfErrorCode, message: String) -> PdfLoadFailure {
+    let isFull = error.isStorageFull
+    return PdfLoadFailure(
+      code: isFull ? .storageFull : code,
+      message: isFull ? "\(message): no space is left on the device" : message,
+      nativeDescription: error.localizedDescription
+    )
+  }
+
   static func invalidSource(_ uri: String) -> PdfLoadFailure {
     return PdfLoadFailure(code: .invalidSource, message: "Unsupported PDF source: \(uri.redactedUri)")
   }

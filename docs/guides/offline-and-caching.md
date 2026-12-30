@@ -27,7 +27,8 @@ const source: PdfUriSource = {
   within 10 seconds, a 5xx response, or an `http://` URL the platform
   refuses; see [Plain `http://`](sources-and-loading.md#plain-http)), the
   view shows the stored copy and `onLoad` reports `isStale: true`. Without a
-  copy it fails with `network-error`. A 4xx response is an error even with a
+  copy it fails with `network-error`. The same goes for a new version there
+  is no space left to store, which fails with `storage-full` (1.4+). A 4xx response is an error even with a
   copy, and so are a redirect that is not followed and more than 10
   redirects; see
   [Redirects](sources-and-loading.md#redirects).

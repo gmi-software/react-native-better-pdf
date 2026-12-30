@@ -229,6 +229,7 @@ onError={(error) => {
 | Any PDF on Android 8.0 or 8.1 after a damaged one that could not be opened, until the app restarts | `unsupported-pdf` |
 | A page could not be rendered (`error.page`) | `page-render-failed` |
 | Out of memory | `out-of-memory` |
+| No space left on the device | `storage-full` (1.4+) |
 
 ## Common migrations
 

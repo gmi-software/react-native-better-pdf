@@ -184,7 +184,12 @@ view showing several sources, still has nothing to fill in.
 `invalid-source` · `file-not-found` · `network-error` · `http-error`
 (`error.httpStatus`) · `invalid-pdf` · `password-required` ·
 `invalid-password` · `unsupported-pdf` · `page-render-failed` (`error.page`) ·
-`out-of-memory` (`error.page` while rendering)
+`out-of-memory` (`error.page` while rendering) · `storage-full` (1.4+)
+
+`storage-full`: no space is left on the device for a download, or for the
+copy a base64, `content://` or bundled source is opened from. Before 1.4 it
+was `network-error` for a download and `invalid-pdf` for the others. A view
+that has an older copy of the document shows that one instead (`isStale`).
 
 `unsupported-pdf` is a document encrypted in a way this device cannot
 decrypt, such as with certificates instead of a password. On Android 8.0 and
@@ -239,7 +244,7 @@ has none), which has none of these codes:
 | Type | Codes |
 | --- | --- |
 | `PdfOpenErrorCode` | Every code except `page-render-failed`; `unsupported-pdf` and `out-of-memory` on Android only |
-| `PdfDownloadErrorCode` | `invalid-source`, `network-error`, `http-error`, `invalid-pdf` |
+| `PdfDownloadErrorCode` | `invalid-source`, `network-error`, `http-error`, `invalid-pdf`, `storage-full` (1.4+) |
 
 The classes' `code` is typed as the whole `PdfErrorCode` until 2.0; narrow
 it for an exhaustive `switch`:
@@ -258,6 +263,8 @@ try {
       /* e.g. a login page */ break;
     case 'invalid-source':
       /* a bug in the source */ break;
+    case 'storage-full':
+      /* ask to free some space */ break;
   }
 }
 ```
@@ -283,6 +290,7 @@ reject with a `PdfMethodError`. Its `code`
 | `not-permitted` | The document does not permit printing (iOS); a read-only form field |
 | `busy` | A print dialog of the view is open; on Android, the app is not in the foreground |
 | `io-error` | A file could not be read or written: a copy of the document, an export, a page image. On iOS, the exported or printed file is known to miss a change to a form field (since 1.3.3; before, it was written); see [Forms](guides/forms.md). The print job failed |
+| `storage-full` | No space is left on the device for a page image, an export or another file (1.4+; `io-error` before) |
 | `invalid-pdf` | The outline, metadata or form could not be parsed |
 | `out-of-memory` | Out of memory, e.g. while rendering a page image |
 | `unknown` | Anything else; see `nativeDescription` |

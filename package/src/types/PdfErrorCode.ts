@@ -16,4 +16,5 @@ export type PdfErrorCode =
   | 'invalid-password'
   | 'unsupported-pdf'
   | 'page-render-failed'
-  | 'out-of-memory';
+  | 'out-of-memory'
+  | 'storage-full';

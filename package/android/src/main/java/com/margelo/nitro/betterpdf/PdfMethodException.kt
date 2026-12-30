@@ -21,6 +21,7 @@ internal class PdfMethodException(val code: Code, message: String, cause: Throwa
     NOT_PERMITTED("not-permitted"),
     BUSY("busy"),
     IO_ERROR("io-error"),
+    STORAGE_FULL("storage-full"),
     INVALID_PDF("invalid-pdf"),
     OUT_OF_MEMORY("out-of-memory"),
     UNKNOWN("unknown"),
@@ -39,6 +40,7 @@ internal class PdfMethodException(val code: Code, message: String, cause: Throwa
  */
 internal fun Throwable.toMethodException(message: String? = null): PdfMethodException {
   if (this is PdfMethodException) return this
+  if (isStorageFull()) return PdfMethodException(Code.STORAGE_FULL, "No space is left on the device", this)
   val code = when (this) {
     is OutOfMemoryError -> Code.OUT_OF_MEMORY
     is IOException -> Code.IO_ERROR

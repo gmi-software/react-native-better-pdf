@@ -195,11 +195,7 @@ final class DocumentCache {
       do {
         delivered = try store.promote(copy)
       } catch {
-        return deliverFailure(subscriber, PdfLoadFailure(
-          code: .networkError,
-          message: "Could not store the downloaded PDF",
-          nativeDescription: error.localizedDescription
-        ))
+        return deliverFailure(subscriber, .of(error, code: .networkError, message: "Could not store the downloaded PDF"))
       }
     }
     if !isCancelled(subscriber) { subscriber.listener.onReady(delivered, isStale, isDownloaded) }

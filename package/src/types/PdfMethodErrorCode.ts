@@ -14,6 +14,7 @@ export type PdfMethodErrorCode =
   | 'not-permitted'
   | 'busy'
   | 'io-error'
+  | 'storage-full'
   | 'invalid-pdf'
   | 'out-of-memory'
   | 'unknown';

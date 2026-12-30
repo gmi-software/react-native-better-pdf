@@ -25,7 +25,8 @@ enum class PdfErrorCode(@DoNotStrip @Keep val value: Int) {
   INVALID_PASSWORD(6),
   UNSUPPORTED_PDF(7),
   PAGE_RENDER_FAILED(8),
-  OUT_OF_MEMORY(9);
+  OUT_OF_MEMORY(9),
+  STORAGE_FULL(10);
 
   companion object
 }

@@ -203,7 +203,7 @@ internal class DocumentCache(
       try {
         store.promote(copy)
       } catch (e: IOException) {
-        return deliverFailure(subscriber, PdfFailure(PdfErrorCode.NETWORK_ERROR, "Could not store the downloaded PDF", cause = e))
+        return deliverFailure(subscriber, PdfFailure.of(e, PdfErrorCode.NETWORK_ERROR, "Could not store the downloaded PDF"))
       }
     } else {
       copy

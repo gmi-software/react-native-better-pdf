@@ -23,7 +23,7 @@ internal object NamelessFile {
       directory.listFiles()?.forEach { it.delete() }
       isSwept = true
     }
-    directory.mkdirs()
+    directory.createDirectories()
     val file = File(directory, "${UUID.randomUUID()}.pdf")
     val descriptor = try {
       ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE)

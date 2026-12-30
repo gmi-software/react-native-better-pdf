@@ -13,11 +13,11 @@ internal class PreVDocumentRenderer private constructor(private val renderer: Pd
 
   override fun openPage(index: Int): DocumentPage = PreVDocumentPage(renderer.openPage(index))
 
-  override fun writeUnprotected(destination: ParcelFileDescriptor) = renderer.write(destination, true)
+  override fun writeUnprotected(destination: ParcelFileDescriptor) = destination.writeChecked { renderer.write(it, true) }
 
   override val canFillForm: Boolean get() = renderer.pdfFormType != PdfRendererPreV.PDF_FORM_TYPE_NONE
 
-  override fun writeProtected(destination: ParcelFileDescriptor) = renderer.write(destination, false)
+  override fun writeProtected(destination: ParcelFileDescriptor) = destination.writeChecked { renderer.write(it, false) }
 
   override fun close() = renderer.close()
 

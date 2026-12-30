@@ -162,7 +162,7 @@ class PdfSourceResolver(private val context: Context) {
     } catch (e: IOException) {
       // Cancelling closes what a copy reads from.
       if (cancelled) throw InterruptedException()
-      throw PdfFailure(PdfErrorCode.INVALID_PDF, "The PDF could not be copied to the app's cache", cause = e)
+      throw PdfFailure.of(e, PdfErrorCode.INVALID_PDF, "The PDF could not be copied to the app's cache")
     } finally {
       file.delete()
     }
@@ -177,7 +177,7 @@ class PdfSourceResolver(private val context: Context) {
         isOpenDirectorySwept = true
       }
     }
-    directory.mkdirs()
+    directory.createDirectories()
     return directory
   }
 
@@ -191,10 +191,14 @@ class PdfSourceResolver(private val context: Context) {
     val target = File(cacheDirectory(), "raw-$resourceName-${appVersionStamp()}.pdf")
     if (!target.isFile) {
       val partial = File(target.path + ".${System.nanoTime()}.part")
-      context.resources.openRawResource(id).use { input ->
-        partial.outputStream().use { output -> input.copyTo(output) }
+      try {
+        context.resources.openRawResource(id).use { input ->
+          partial.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path}")
+      } finally {
+        partial.delete()
       }
-      if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path}")
     }
     return openFile(target)
   }
@@ -272,7 +276,7 @@ class PdfSourceResolver(private val context: Context) {
     }
 
   private fun cacheDirectory(): File =
-    File(context.cacheDir, "BetterPdf").apply { mkdirs() }
+    File(context.cacheDir, "BetterPdf").apply { createDirectories() }
 
   /** Invalidates copied raw resources when the app is updated. */
   private fun appVersionStamp(): Long =
