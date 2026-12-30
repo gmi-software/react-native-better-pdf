@@ -4,15 +4,13 @@
 #
 #   bash assets/banner/demo-gif.sh [dir with search.mp4 forms.mp4 overlays.mp4 dark.mp4]
 #
-# Each recording is a 1206x2622 iOS simulator video of one scene, started
-# before the app opens betterpdfexample://showcase?feature=<scene>. The title
-# card around the screen is demo-frame.html.
+# The recordings come from demo-record.sh: one 1206x2622 iOS simulator video
+# per scene, in real time. The title card around the screen is
+# demo-frame.html.
 #
-# The cut times and frame numbers below fit the recordings this GIF was made
-# from. Those came from the e2e runner (--video on), which writes a frame
-# only when the screen changes and stamps some of them late or early: the
-# steps that end on a still screen are therefore taken by frame number and
-# held, not cut by time.
+# The cut times below fit the recordings this GIF was made from. A new set
+# needs its own: the scenes keep their pace, but open at slightly different
+# times.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,26 +19,24 @@ work="$here/.cache/demo"
 chrome="${CHROME_PATH:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 mkdir -p "$work"
 
-# scene, start (s), length (s), how long the first frame is held, then the
-# frames that follow, each as number@seconds.
-#   search    typing, then matches 1 to 6 at the scene's own pace (650 ms)
-#   forms     ends on the last frame: 10 of 10 fields
+# scene, start (s), length (s). A recording ends with its last screen change;
+# a cut that runs past it holds the last frame.
+#   search    typing, then matches 2 to 7 at the scene's own pace (650 ms)
+#   forms     the ten fields, then the filled form
 #   overlays  ends zoomed in, before the scene zooms back out
-#   dark      ends on the dark pages the recording ends on
+#   dark      the scene's last switch, from light pages to dark
 cuts=(
-  "search 2.9 0.9 0 165@0.65 168@0.65 171@0.65 175@0.65 178@0.65 182@0.65"
-  "forms 2.2 4.0 0 189@0.8"
-  "overlays 1.6 2.22 0.4 98@0.6"
-  "dark 2.75 2.4 0 170@1.2"
+  "search 2.5 5.45"
+  "forms 2.6 4.8"
+  "overlays 2.4 2.0"
+  "dark 5.0 2.2"
 )
 
 screen="crop=1206:2358:0:174,scale=320:626:flags=lanczos:in_color_matrix=bt709:in_range=tv:out_range=pc,format=gbrp,colorlevels=rimax=0.988:gimax=0.988:bimax=0.988"
 
 : >"$work/list.txt"
 for cut in "${cuts[@]}"; do
-  read -r scene start length lead holds <<<"$cut"
-  read -r -a holds <<<"$holds"
-  count=${#holds[@]}
+  read -r scene start length <<<"$cut"
 
   "$chrome" --headless=new --disable-gpu --hide-scrollbars \
     --force-device-scale-factor=1 --window-size=600,750 \
@@ -48,29 +44,18 @@ for cut in "${cuts[@]}"; do
     --screenshot="$work/frame-$scene.png" \
     "file://$here/demo-frame.html?scene=$scene" >/dev/null 2>&1
 
-  branches="[0:v]split=$((count + 1))[all]"
-  parts="[cut]"
-  graph=""
-  for index in "${!holds[@]}"; do
-    frame="${holds[$index]%@*}"
-    seconds="${holds[$index]#*@}"
-    branches+="[raw$index]"
-    parts+="[held$index]"
-    graph+="[raw$index]select='eq(n,$frame)',setpts=PTS-STARTPTS,fps=30,"
-    graph+="tpad=stop_mode=clone:stop_duration=$seconds,trim=duration=$seconds,setpts=PTS-STARTPTS[held$index];"
-  done
-
   # Composed in RGB: a YUV round trip here tints the white pages.
   # The crop drops the status bar and the home indicator; the recorder writes
   # white as 252, which colorlevels puts back at 255.
-  ffmpeg -v error -y -i "$src/$scene.mp4" -loop 1 -i "$work/frame-$scene.png" \
+  # igndts: simctl repeats a frame time now and then, and ffmpeg then takes
+  # the decode times for the rest of the file, which drops the pauses.
+  # tpad comes before fps, which would drop a last frame that shares its
+  # 1/30 s with the one before.
+  ffmpeg -v error -y -fflags +igndts -i "$src/$scene.mp4" \
+    -loop 1 -i "$work/frame-$scene.png" \
     -filter_complex "
-      $branches;
-      [all]fps=30,tpad=stop_mode=clone:stop_duration=8,
-        trim=start=$start:duration=$length,setpts=PTS-STARTPTS,
-        tpad=start_mode=clone:start_duration=${lead}[cut];
-      $graph
-      ${parts}concat=n=$((count + 1)):v=1:a=0,${screen}[screen];
+      [0:v]tpad=stop_mode=clone:stop_duration=4,fps=30,
+        trim=start=$start:duration=$length,setpts=PTS-STARTPTS,${screen}[screen];
       color=c=0xEEF0F2:s=600x750:r=30,format=gbrp[bg];
       [bg][screen]overlay=140:104:format=gbrp:shortest=1[under];
       [1:v]fps=30,format=gbrap[card];
