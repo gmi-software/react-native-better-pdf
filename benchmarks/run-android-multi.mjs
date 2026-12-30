@@ -232,8 +232,10 @@ function fail(message) {
 
 function parseArgs(argv) {
   const result = {};
-  for (let index = 0; index < argv.length; index += 2)
+  for (let index = 0; index < argv.length; index += 2) {
+    if (argv[index + 1] == null) fail(`${argv[index]} needs a value`);
     result[argv[index].replace(/^--/, '')] = argv[index + 1];
+  }
   return result;
 }
 
