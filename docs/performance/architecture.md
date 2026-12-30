@@ -24,13 +24,13 @@ scheduling and memory management — all native.
 | React renders | JS | `PdfView` has no state; 0 renders while scrolling. Source memoized by value, callbacks identity-stable → a parent re-render sends nothing to native. |
 | JS↔native calls | Nitro | no HOT crossings (see audit). While scrolling: 0 JS→native calls; native→JS only `onPageChange`, once per page boundary, and only if the app subscribed. |
 | Document open | Android worker thread | constructor + page 0 only; other page sizes discovered on first render (B1). |
-| Per-frame work | Android UI thread | O(log n) visible-range lookup, a ≤ 6-element render plan compared with the previous one, drawing ≤ 3 bitmaps. |
+| Per-frame work | Android UI thread | O(log n) visible-range lookup, a ≤ 6-element render plan compared with the previous one, drawing ≤ 3 bitmaps; before each frame of the window, whether each viewer is on screen (its visible rect and its clipping ancestors). |
 | Rendering | Android render thread / PDFKit | one thread per document (the platform allows one page at a time); queue replaced on every viewport change, so obsolete pages never start. |
-| Pixels | Android cache | byte-budgeted LRU that always covers the render plan (visible + 2 ahead + 2 behind); visible pages protected; everything else evictable. Evicted pages leave quarter-scale copies capped at an eighth of the cache budget. |
+| Pixels | Android cache | byte-budgeted LRU that always covers the render plan (visible + 2 ahead + 2 behind); visible pages protected; everything else evictable. Evicted pages leave quarter-scale copies capped at an eighth of the cache budget. One budget per process: viewers on screen together share one viewer's default. |
 | Allocations | Android | pooled same-size bitmaps (89% of renders reuse a bitmap in the 5-min soak); evicted pixels freed with `recycle()`, not left to the GC. |
 | Parsed PDF objects | PDFium (Android) | renderer re-created every 48 page opens, dropping PDFium's per-document object cache. |
 | Zoom | Android UI thread | during the gesture: a canvas transform of existing bitmaps. After it settles: one viewport-sized tile per visible page. |
-| Hidden screens | Android | detach drops all bitmaps; the document stays open. |
+| Hidden screens | Android | detach drops all bitmaps; the document stays open. A viewer that is attached but out of sight (a pager page), checked before every frame, keeps only low-resolution copies of its visible pages (Android 8 and newer; on Android 7 it keeps nothing and is blank until it renders again). |
 
 ## Hot paths
 
@@ -85,6 +85,6 @@ again: in the soak of results §23 the pages drawn blank fell from 3.0% to
 | Render plan size | ≤ visible + 3 | enforced by unit test |
 | Render queue length | ≤ latest plan | enforced by unit test |
 | Obsolete renders | never started | enforced by unit test |
-| Cache memory | ≥ the render plan (no thrashing), ≤ 128 MB; visible pages never evicted | enforced by `PrefetchPlannerTest` and `LruByteCacheTest` |
+| Cache memory | ≥ the render plan (no thrashing), ≤ 128 MB; visible pages never evicted; viewers on screen together: each max(default / n, 4 of its viewports, 3 of its pages), without growing; viewers out of sight 0 | enforced by `PrefetchPlannerTest`, `LruByteCacheTest` and `MemoryBudgetsTest` |
 | Load time | independent of page count | met: 109–134 ms for 10 → 1000 pages |
 | Memory | independent of page count and scroll duration | met: 117–144 MB peak for 10 → 1000 pages; flat over a 5-min soak |

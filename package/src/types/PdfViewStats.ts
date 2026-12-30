@@ -15,6 +15,8 @@ export interface PdfViewStats {
    * counts every page at 4 bytes per pixel and grey pages take a quarter of
    * that, so `cacheBytes` can stay well below it; before Android 8 it counts
    * the bytes pages take, a quarter the budget for grey documents.
+   * Viewers on screen together share one budget; one that is mounted but
+   * out of sight keeps no pages.
    */
   cacheBudgetBytes: number;
   /**

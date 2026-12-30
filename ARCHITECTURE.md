@@ -102,7 +102,8 @@ package/
     PrefetchPlanner.kt             pure: render priority order
     LruByteCache.kt                pure: byte-budgeted LRU
     BitmapPool.kt                  bitmap reuse + eager recycling
-    MemoryBudgets.kt               pure: bitmap pool budget
+    MemoryBudgets.kt               pure: cache, pool and Java heap budgets, shared by the viewers on screen
+    ShownViewers.kt                pure: the viewers on screen in the process
     PdfSourceResolver.kt           source → seekable ParcelFileDescriptor (base64, streamed content://: write, open, delete)
     ResolvedSource+readOrRefetch.kt
                                    an unreadable copy removed and downloaded once more (view and document)
@@ -281,10 +282,10 @@ position first and is re-anchored after that page is measured.
 
 | Layer        | What                                             | Bound                                                   |
 | ------------ | ------------------------------------------------ | ------------------------------------------------------- |
-| Base cache   | one bitmap per page, ≤ fit width (`LruByteCache`)| `clamp(maxHeap / 6, 24 MB, 128 MB)`, ≥ 4 viewports, counting every page at 4 bytes per pixel |
-| Low-res copies | a quarter-scale copy of each base bitmap the cache evicted, drawn until the page renders again (`LowResCopies`) | an eighth of the base cache's budget (`MemoryBudgets.lowResCopies`), counted in real bytes; none before Android 8, where the Java heap share has no room for them; emptied with the cache (detach, new document, memory pressure) and per page when its size or form content changes |
+| Base cache   | one bitmap per page, ≤ fit width (`LruByteCache`)| `clamp(maxHeap / 6, 24 MB, 128 MB)`, ≥ 4 viewports, counting every page at 4 bytes per pixel; may grow to 128 MB to hold the render plan. Viewers on screen at once split the first figure and do not grow, each keeping at least 4 of its viewports or 3 of its largest pages (so together at most that figure or 6 of their viewports); empty while not shown |
+| Low-res copies | a quarter-scale copy of each base bitmap the cache evicted, drawn until the page renders again (`LowResCopies`) | an eighth of the base cache's budget (`MemoryBudgets.lowResCopies`), counted in real bytes; none before Android 8, where the Java heap share has no room for them; emptied with the cache (detach, new document, memory pressure), down to the visible pages while not shown, and per page when its size or form content changes |
 | Zoom tiles   | one viewport-sized full-res crop per visible page| visible pages × 1 viewport                              |
-| Bitmap pool  | free bitmaps for reuse                           | `max(8 MB, 1 viewport, 1 base page)`, or base page + 1 viewport when tiles are drawn at zoom 1; a quarter of that + a 1 MB band for grey pages; 0 while detached |
+| Bitmap pool  | free bitmaps for reuse                           | `max(8 MB, 1 viewport, 1 base page)`, or base page + 1 viewport when tiles are drawn at zoom 1; a quarter of that + a 1 MB band for grey pages; the 8 MB split between the viewers on screen; 0 while detached or not shown |
 
 - Visible pages are *protected*: they are never evicted to make room, so the
   budget can be exceeded only by what is on screen.
@@ -313,11 +314,12 @@ position first and is re-anchored after that page is measured.
   pass and are converted afterwards if grey (`renderPixels`). The cache
   counts every page at 4 bytes per pixel, so it keeps the same pages either
   way.
-- Before Android 8 (API 26) bitmap pixels are on the Java heap: all of the
-  viewer's bitmaps get a third of `Runtime.maxMemory()`
-  (`MemoryBudgets.javaHeapCaps`), the pool at most a quarter of that, one
-  viewport stays free for a tile or the page being rendered, and the cache
-  gets the rest, never less than the visible pages. There the cache counts
+- Before Android 8 (API 26) bitmap pixels are on the Java heap: the
+  bitmaps of all the viewers on screen get a third of `Runtime.maxMemory()`
+  together (`MemoryBudgets.javaHeapCaps`), split equally. Of each share the
+  pool takes at most a quarter, one viewport stays free for a tile or the
+  page being rendered, and the cache gets the rest, never less than the
+  visible pages. There the cache counts
   the bytes pages take, the plan estimates each page by the format it last
   rendered in (`PageFormats`), and the budgets are a quarter the size for
   grey documents.
@@ -337,6 +339,16 @@ position first and is re-anchored after that page is measured.
 - Detached from window (e.g. a screen hidden under a native stack): all
   bitmaps are dropped, and a render that finishes later is discarded; the
   document stays open and re-renders on attach.
+- Not shown while attached (a pager page outside its ScrollView or the
+  window, a parent that is `INVISIBLE` or clipped it away): checked before
+  every frame (`updateOnScreen`: `isShown`, the visible rect, and the
+  bounds of ancestors that clip, which React Native's do while drawing
+  rather than through `clipChildren`). The queue is dropped, the cache,
+  tiles and pool are released, a render that finishes later is discarded,
+  and the view is redrawn so a frame still recorded for it does not keep
+  the pixels. Only low-res copies of the visible pages stay (none before
+  Android 8), drawn when it comes back until the pages render again.
+  Viewers that are not shown are left out of the shared budgets.
 - Bitmaps that leave the cache go to the pool or are `recycle()`d
   immediately rather than waiting for a GC (the Java heap of a PDF viewer is
   tiny, so GCs are rare and native pixel memory would pile up).

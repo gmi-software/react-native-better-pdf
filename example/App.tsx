@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MAX_SCALE, type Library } from './bench/BenchViewer';
+import { MultiViewerScreen, parseMultiLink } from './bench/MultiViewerScreen';
 import { FIXTURES, type FixtureName } from './documents';
 import { launchLink } from './launchArguments';
 import {
@@ -110,6 +111,7 @@ export default function App() {
   const [overlayReuse, setOverlayReuse] = useState(false);
   const [autoScroll, setAutoScroll] =
     useState<ReturnType<typeof parseAutoScrollLink>>(null);
+  const [multi, setMulti] = useState<ReturnType<typeof parseMultiLink>>(null);
   const [openRequest, setOpenRequest] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,7 +123,14 @@ export default function App() {
       setOverlayReuse(isOverlayReuse);
       const autoScrollRequest = parseAutoScrollLink(url);
       setAutoScroll(autoScrollRequest);
-      if (isPager || isOverlayReuse || autoScrollRequest != null) {
+      const multiRequest = parseMultiLink(url);
+      setMulti(multiRequest);
+      if (
+        isPager ||
+        isOverlayReuse ||
+        autoScrollRequest != null ||
+        multiRequest != null
+      ) {
         setReopen(null);
         setShowcase(null);
         return;
@@ -191,6 +200,17 @@ export default function App() {
         <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
           <StatusBar style="dark" />
           <OverlayReuseScreen />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
+
+  if (multi != null) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+          <StatusBar style="dark" />
+          <MultiViewerScreen key={multi.runId} request={multi} />
         </SafeAreaView>
       </SafeAreaProvider>
     );
