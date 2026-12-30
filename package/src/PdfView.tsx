@@ -90,13 +90,14 @@ const warnedErrorCodes = new WeakMap<object, Set<PdfErrorCode>>();
 // Without the error's message: messages can quote the source's URL, header
 // names and their tokens.
 function warnUnhandled(code: PdfErrorCode, failures: 'load' | 'page'): void {
+  const handler = failures === 'page' ? 'onPageError or onError' : 'onError';
   console.warn(
-    `[react-native-better-pdf] ${code}. Pass onError to handle ${failures} failures; error.message says why.`,
+    `[react-native-better-pdf] ${code}. Pass ${handler} to handle ${failures} failures; error.message says why.`,
   );
 }
 
 /**
- * In development, warns about a native error the app has no `onError` for,
+ * In development, warns about a native error the app has no handler for,
  * once per `sources` and code.
  */
 function warnUnhandledError(error: PdfError, sources: object): void {
@@ -539,7 +540,8 @@ export interface PdfViewProps extends ViewProps {
    *
    * - {@linkcode PdfLoadError}, without `page`: the load failed and nothing
    *   is shown.
-   * - {@linkcode PdfPageError}, with `page`, Android only: it comes after
+   * - {@linkcode PdfPageError}, with `page`, Android only, unless
+   *   {@linkcode PdfViewProps.onPageError} takes it: it comes after
    *   {@linkcode PdfViewProps.onLoad}, and the document stays open.
    *   `page-render-failed`: the page stays blank until the document is
    *   loaded again (e.g. `ref.reload()`); each page is reported once.
@@ -549,6 +551,12 @@ export interface PdfViewProps extends ViewProps {
    * Without it, development builds print a warning naming the code instead.
    */
   onError?: ((error: PdfLoadError | PdfPageError) => void) | undefined;
+  /**
+   * One page could not be rendered (Android only); the document stays open.
+   * With this handler page failures no longer reach
+   * {@linkcode PdfViewProps.onError}, which then reports load failures only.
+   */
+  onPageError?: ((error: PdfPageError) => void) | undefined;
   onPageChange?: ((event: PdfPageChangeEvent) => void) | undefined;
   /**
    * The user tapped a link to a URL. Links to other pages of the document
@@ -607,6 +615,7 @@ type Handlers = Pick<
   | 'onLoad'
   | 'onLoadProgress'
   | 'onError'
+  | 'onPageError'
   | 'onPageChange'
   | 'onLinkPress'
   | 'onPageTap'
@@ -746,6 +755,7 @@ export function PdfView({
   onLoad,
   onLoadProgress,
   onError,
+  onPageError,
   onPageChange,
   onLinkPress,
   onPageTap,
@@ -786,6 +796,7 @@ export function PdfView({
     onLoad,
     onLoadProgress,
     onError,
+    onPageError,
     onPageChange,
     onLinkPress,
     onPageTap,
@@ -828,8 +839,10 @@ export function PdfView({
       ),
       // Native sets `page` only for page failures.
       onError: callback((error: PdfError) => {
-        const onError = handlers.current.onError;
-        if (onError === undefined) {
+        const { onError, onPageError } = handlers.current;
+        if (error.page !== undefined && onPageError !== undefined) {
+          onPageError(error as PdfPageError);
+        } else if (onError === undefined) {
           warnUnhandledError(error, latestSources.current);
         } else {
           onError(error as PdfLoadError | PdfPageError);
@@ -972,12 +985,15 @@ export function PdfView({
   // In development `onError` is always subscribed, to warn when it is
   // missing, and the load events, to warn about navigation before onLoad.
   const subscribed = useRef(
-    new Set<keyof Handlers>(
+    new Set<keyof typeof nativeCallbacks>(
       isDevelopment() ? ['onError', 'onLoadStart', 'onLoad'] : [],
     ),
   );
-  const subscription = <K extends keyof Handlers>(name: K) => {
-    if (renderedHandlers[name] !== undefined) subscribed.current.add(name);
+  const subscription = <K extends keyof typeof nativeCallbacks>(
+    name: K,
+    handler: unknown = renderedHandlers[name],
+  ) => {
+    if (handler !== undefined) subscribed.current.add(name);
     return subscribed.current.has(name) ? nativeCallbacks[name] : undefined;
   };
 
@@ -1072,7 +1088,7 @@ export function PdfView({
           onLoadStart={subscription('onLoadStart')}
           onLoad={subscription('onLoad')}
           onLoadProgress={subscription('onLoadProgress')}
-          onError={subscription('onError')}
+          onError={subscription('onError', onError ?? onPageError)}
           onPageChange={subscription('onPageChange')}
           onLinkPress={subscription('onLinkPress')}
           onPageTap={subscription('onPageTap')}

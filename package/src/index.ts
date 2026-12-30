@@ -8,6 +8,7 @@ export { PdfDocument } from './PdfDocument';
 export { PdfDownloadError } from './PdfDownloadError';
 export { PdfMethodError } from './PdfMethodError';
 export { PdfOpenError } from './PdfOpenError';
+export { usePdfDocument } from './usePdfDocument';
 export type { PdfDownloadErrorCode } from './types/PdfDownloadErrorCode';
 export type { PdfDownloadOptions } from './types/PdfDownloadOptions';
 export type {
@@ -21,6 +22,10 @@ export type { PdfCacheMode } from './types/PdfCacheMode';
 export type { PdfColorScheme } from './types/PdfColorScheme';
 export type { PdfContentInset } from './types/PdfContentInset';
 export type { PdfDeviceCapabilities } from './types/PdfDeviceCapabilities';
+export type {
+  PdfDocumentHookOptions,
+  PdfDocumentState,
+} from './types/PdfDocumentState';
 export type { PdfDocumentMetadata } from './types/PdfDocumentMetadata';
 export type { PdfError, PdfLoadError, PdfPageError } from './types/PdfError';
 export type { PdfErrorCode } from './types/PdfErrorCode';

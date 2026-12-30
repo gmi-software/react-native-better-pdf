@@ -231,6 +231,7 @@ type PdfSource =
 | `onLoadProgress` | `(e: PdfLoadProgressEvent)` | — | `{ loadedBytes, totalBytes? }`; remote, and Android `content://` copies; see "Load progress". |
 | `onPageChange` | `(e: PdfPageChangeEvent)` | —   | `{ page, pageCount }`. The page under the viewport centre (the last page once scrolled to the end). |
 | `onError`      | `(e: PdfError)`       | —       | Load and render errors.                                               |
+| `onPageError`  | `(e: PdfPageError)`   | —       | Render errors, which then don't reach `onError` (1.4+).               |
 | `onLinkPress`  | `(e: PdfLinkPressEvent)` | —    | `{ url }`. URL links only; see "Links and taps".                       |
 | `onPageTap`    | `(e: PdfPageTapEvent)` | —      | `{ page, x, y }` in PDF points from the page's top-left.               |
 | `onScaleChange` | `(e: PdfScaleChangeEvent)` | — | `{ scale }` once the zoom settles; see "Scale change".               |
@@ -474,6 +475,25 @@ onLoadStart?: () => void;
   after a source change; `errors.e2e.ts` expects it before `onError` and
   `onLoad` for each password; `sources.e2e.ts` expects neither event for a
   `cacheKey` rotation.
+
+## Page errors
+
+(1.4+)
+
+```ts
+onPageError?: (error: PdfPageError) => void;
+```
+
+- **Why.** On Android `onError` also reports a page that could not be
+  rendered. An app that replaces the viewer in `onError` then hides a
+  document that is still readable, unless it checks `error.page`.
+- **Instead of `onError`, not besides it.** With `onPageError`, `onError`
+  reports load failures only; without it, nothing changes, so existing apps
+  keep their behaviour. `onError`'s type stays the union, as it depends on
+  another prop.
+- **JS only.** Native code sends one event. The wrapper subscribes to it
+  when either handler is set. A load failure still warns in development
+  when only `onPageError` is set.
 
 ## Load progress
 
@@ -2213,6 +2233,7 @@ document.getOutline(): Promise<PdfOutlineItem[]>;
 document.renderPage(page, { width, format?, quality? }): Promise<PdfPageImage>;
 document.getPageText(page): Promise<string>; // 1.4+, see "Page text"
 document.close();
+usePdfDocument(source, { password?, onProgress? }): PdfDocumentState; // 1.4+
 interface PdfDocumentMetadata {
   title?: string; author?: string; subject?: string; keywords?: string;
   creator?: string; producer?: string;
@@ -2262,6 +2283,18 @@ showing the viewer.
   document, so calls do not re-parse the file. (The view re-opens the file
   for these reads because its document belongs to `PDFView` on the main
   thread.)
+- **`usePdfDocument` (1.4+)** is the lifetime code every component wrote by
+  hand: open in an effect, abort and close in its cleanup, close a document
+  that opens too late. JS only.
+  - *Sources are compared by value*, by the views' rule: a `cacheKey` stands
+    for the `uri` and `headers`, cache options never reopen, a password does,
+    and after an error any change does.
+  - *The result belongs to one request*, so a render with a new source gives
+    `loading`, never the old document, which is closed in the same commit.
+  - *`error` is an `Error`*, not a `PdfOpenError`: native code that fails
+    unexpectedly rejects with something else.
+  - *No progress in the state*: it would render the component ten times a
+    second; `onProgress` is an option.
 - **Not included:** showing a `PdfDocument` in a `PdfView` (the view opens
   its own; PDFKit documents cannot be shared across threads), printing and
   search without a view.

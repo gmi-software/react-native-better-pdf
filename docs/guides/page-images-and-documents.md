@@ -139,3 +139,30 @@ try {
   then (or until the JS garbage collector releases it, which can take
   long). Calls after `close()` reject with a `PdfMethodError` whose `code`
   is `closed`.
+
+### In a component
+
+`usePdfDocument` (1.4+) opens a document while a component is mounted, and
+closes it on unmount or when the source changes:
+
+```tsx
+import { usePdfDocument } from 'react-native-better-pdf';
+
+function DocumentCard({ uri, password }: { uri: string; password?: string }) {
+  const { status, document, error, reload } = usePdfDocument({ uri }, { password });
+  if (status === 'error') return <Retry message={error.message} onPress={reload} />;
+  if (status === 'loading') return <ActivityIndicator />;
+  return <Text>{document?.pageCount} pages</Text>;
+}
+```
+
+- `status` is `idle` (the source is `null` or `undefined`), `loading`,
+  `ready` (with `document`) or `error` (with `error`, normally a
+  `PdfOpenError`).
+- Sources are compared by value, as in `PdfView`, so an inline object is
+  fine. Another document or a changed `password` opens again. A new `uri` or
+  `headers` under the same `cacheKey` does not, except after an error.
+- `reload()` opens the current source again, e.g. for a Retry button.
+- **Don't call `close()`** on its document. A call that is still waiting when
+  the document closes rejects with the code `closed`; ignore it.
+- Each hook opens its own document: call it once and pass `document` down.

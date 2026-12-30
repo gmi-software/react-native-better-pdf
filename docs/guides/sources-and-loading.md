@@ -351,6 +351,7 @@ const [state, setState] = useState<'loading' | 'loaded' | PdfLoadError>('loading
   onError={(error) => {
     if (error.page === undefined) setState(error);
   }}
+  onPageError={(error) => console.warn(error.code, error.page)}
 />;
 ```
 
@@ -364,9 +365,11 @@ onLoadProgress={({ loadedBytes, totalBytes }) =>
 
 `totalBytes` is `undefined` when the server does not report a size.
 
-An `onError` with `error.page` is not a load failure: on Android, a page
-that cannot be rendered is reported after `onLoad`, and the rest of the
-document stays open. Keep the viewer on screen:
+On Android, a page that cannot be rendered is reported after `onLoad`, and
+the rest of the document stays open. Keep the viewer on screen: pass
+`onPageError` (1.4+), and `onError` reports load failures only.
+
+Without `onPageError`, page failures reach `onError` with `error.page` set:
 
 ```tsx
 onError={(error) => {
