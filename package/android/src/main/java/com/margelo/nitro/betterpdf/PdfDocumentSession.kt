@@ -90,6 +90,9 @@ class PdfDocumentSession internal constructor(
     /** The form changed on [page]; its pixels are stale. */
     fun onFormPageChanged(page: Int)
 
+    /** The annotations of [pages] can be drawn now (see [AnnotationLayer]); pixels rendered before lack them. */
+    fun onAnnotationsReady(pages: Set<Int>)
+
     /** The reader changed [field] (with its new value). */
     fun onFormFieldChanged(field: FormFieldEntry)
   }
@@ -322,7 +325,7 @@ class PdfDocumentSession internal constructor(
         OpenedSource(sourcePages.pageCount(it.index), sourcePages.firstPage(it.index), it.filePath, it.isStale)
       }
       post { listener.onOpened(sizes, opened) }
-      readLinksFromFiles(sourcePages)
+      readAnnotationsFromFiles(sourcePages)
       renderLoop()
     } catch (_: InterruptedException) {
       // Closed while resolving the sources.
@@ -506,15 +509,20 @@ class PdfDocumentSession internal constructor(
   }
 
   /**
-   * Reads every source's links from its file, one source after another on a
-   * thread of their own (each read on its own duplicate of the descriptor)
-   * so the first pages render meanwhile. A file the parser cannot read
-   * (encrypted, malformed) keeps the renderer's links.
+   * Reads every source's annotations and links from its file, one source
+   * after another on a thread of their own (each read on its own duplicate
+   * of the descriptor) so the first pages render meanwhile. A file the
+   * parser cannot read (encrypted, malformed) keeps the renderer's links.
    */
-  private fun readLinksFromFiles(sourcePages: SourcePages) {
+  private fun readAnnotationsFromFiles(sourcePages: SourcePages) {
     Thread({
       for (segment in sources.segments) {
         if (closed) return@Thread
+        segment.reads.annotations.get(sourcePages.pageCount(segment.index))?.let { layer ->
+          val pages = layer.pages.mapTo(HashSet()) { sourcePages.documentPage(segment.index, it) }
+          // Behind the render in progress, whose pixels may lack them.
+          afterFormWork { closed -> if (closed == null) listener.onAnnotationsReady(pages) }
+        }
         val links = try {
           segment.reads.readLinks(sourcePages.pageCount(segment.index))
         } catch (_: Exception) {
@@ -528,7 +536,7 @@ class PdfDocumentSession internal constructor(
         segment.hasFileLinks = true
         post { listener.onDocumentLinks(sourcePages.pagesOf(segment.index), inDocument) }
       }
-    }, "BetterPdf-links").apply { isDaemon = true }.start()
+    }, "BetterPdf-annotations").apply { isDaemon = true }.start()
   }
 
   /**

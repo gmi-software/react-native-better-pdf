@@ -116,6 +116,7 @@ package/
     DocumentReads.kt               outline, metadata, page sizes, page images on duplicated FDs
                                    (view session and document)
     UnlockedCopy.kt                a protected document's decrypted copy, for renderers that take no password
+    AnnotationLayer.kt             annotations as a PDF drawn over the pages (AnnotatedRenderer), for renderers that draw none
     PageImageRequest.kt            renderPage validation and file write (view and document)
     PdfMethodException.kt          a method's rejection as `[code] message`
     outline/                       bounded PDF parser: outline, page tree, /Info (PdfDate)

@@ -1,5 +1,7 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.annotation.AnnotationLayerWriter
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +21,7 @@ class PdfReadTimeTest {
     "forms" to { PdfFormReader(it).read() },
     "information" to { PdfInfoReader(it).read() },
     "page sizes" to { PdfPageSizeReader(it).read() },
+    "annotations" to { AnnotationLayerWriter(it).write { ByteArrayOutputStream() } },
   )
 
   private fun assertEveryReaderEndsQuickly(bytes: ByteArray) {

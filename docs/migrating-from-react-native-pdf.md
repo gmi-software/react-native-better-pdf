@@ -130,7 +130,7 @@ users see.
 | `scrollEnabled` | `scrollEnabled` | Same name and default. Disables drag scrolling (also paging swipes); the drag goes to parent views. |
 | `enableDoubleTapZoom` | `enableDoubleTapZoom` | Same name and default, different steps: react-native-pdf cycled minimum → middle → maximum zoom; here Android zooms in to 2× (twice `minScale` if that is more, at most `maxScale`) and, when zoomed in, back out to `minScale`; iOS uses PDFKit's own step. When `false`, `onPageTap` also fires without waiting for a possible second tap. |
 | `enableAntialiasing` | — | Always on. |
-| `enableAnnotationRendering` | — | Always on where the platform can: iOS draws every annotation; Android 15+ (or 12–14 with SDK extension 13) draws only some kinds, and other Android versions draw none, form field values included (see [Forms and annotations](compatibility.md#forms-and-annotations)). react-native-pdf's bundled PDFium drew all kinds on Android. |
+| `enableAnnotationRendering` | — | Always on where the platform can: iOS draws every annotation; Android 15+ (or 12–14 with SDK extension 13) draws only some kinds, and other Android versions draw every kind that has an appearance stored in the file (see [Forms and annotations](compatibility.md#forms-and-annotations)). react-native-pdf's bundled PDFium drew all kinds on Android. |
 | `enableTextSelection` | `enableTextSelection` | Same name and default (`true`). `false` now turns selection off (react-native-pdf only stopped the event), and Android selects too (Android 15+). |
 | `usePDFKit` | — | iOS always uses PDFKit. |
 | `trustAllCerts` | — | Intentionally not supported. |

@@ -153,6 +153,33 @@ class PdfReadMemoryTest {
     assertBounded(pdf.build("/Root $catalog 0 R"), failing = listOf("links"))
   }
 
+  @Test
+  fun `one annotation with an appearance, listed 30,000 and 300,000 times`() {
+    for ((count, failing) in listOf(30_000 to emptyList(), 300_000 to listOf("annotations"))) {
+      val pdf = document(page = "/Annots [${"4 0 R ".repeat(count)}]") {
+        it.add(it.reserve(), "<< /Type /Annot /Subtype /Ink /Rect [0 0 10 10] /AP << /N 5 0 R >> >>")
+        it.add(it.reserve(), "<< /BBox [0 0 10 10] /Length 1 >>\nstream\nf\nendstream")
+      }
+      assertBounded(pdf.build("/Root 1 0 R"), readers = listOf("annotations"), failing = failing)
+    }
+  }
+
+  /** 4 MB of data that would be written 100 times. */
+  @Test
+  fun `one long appearance under 100 numbers`() {
+    val pdf = document(page = "/Annots [${(0 until 100).joinToString(" ") { "${5 + 2 * it} 0 R" }}]") { pdf ->
+      val appearance = pdf.reserve()
+      val length = 4 shl 20
+      pdf.add(appearance, "<< /BBox [0 0 10 10] /Length $length >>\nstream\n${" ".repeat(length)}\nendstream")
+      repeat(100) {
+        val annotation = pdf.reserve()
+        val alias = pdf.reserve().also { pdf.alias(it, appearance) }
+        pdf.add(annotation, "<< /Type /Annot /Subtype /Ink /Rect [0 0 10 10] /AP << /N $alias 0 R >> >>")
+      }
+    }
+    assertBounded(pdf.build("/Root 1 0 R"), readers = listOf("annotations"), failing = listOf("annotations"))
+  }
+
   /** Each number is a reference of its own to the reader, whatever it reads there. */
   @Test
   fun `one null object under 990,000 numbers`() {

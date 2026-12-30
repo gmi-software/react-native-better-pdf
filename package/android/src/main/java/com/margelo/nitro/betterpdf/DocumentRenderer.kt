@@ -55,6 +55,9 @@ internal interface DocumentRenderer : AutoCloseable {
     /** Whether `search()` can find text: the same renderers. */
     val supportsSearch: Boolean get() = takesPasswords
 
+    /** Whether the renderer draws annotations, form fields included: the same renderers. Others get an [AnnotationLayer]. */
+    val drawsAnnotations: Boolean get() = takesPasswords
+
     /** Android 12–14 with SDK extension 13; API 35+ uses `PdfRenderer` itself. */
     @get:ChecksSdkIntAtLeast(api = PRE_V_EXTENSION_VERSION, extension = Build.VERSION_CODES.S)
     private val hasPreV: Boolean get() = usesPreV(Build.VERSION.SDK_INT, sExtensionVersion)

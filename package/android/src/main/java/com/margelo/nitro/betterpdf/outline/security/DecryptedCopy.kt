@@ -15,7 +15,6 @@ import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.util.Locale
 import java.util.zip.DeflaterOutputStream
-import javax.crypto.Cipher
 
 /**
  * Writes an encrypted document without its encryption, for renderers that
@@ -28,7 +27,6 @@ import javax.crypto.Cipher
  * parser cannot read are left out, as they are of every read.
  */
 object DecryptedCopy {
-  private const val BLOCK_BYTES = 64 * 1024
   private const val OFFSET_BYTES = 8
   /** An object stream can have more than 65,536 objects. */
   private const val INDEX_BYTES = 4
@@ -47,7 +45,8 @@ object DecryptedCopy {
     isCancelled: () -> Boolean = { false },
   ) {
     val reader = PdfDocumentReader(source, crossReferences, ScanBudget(source.size), decryption)
-    val out = CountingOutputStream(BufferedOutputStream(target, BLOCK_BYTES))
+    val streams = StreamCopy(source, reader, decryption, isCancelled)
+    val out = CountingOutputStream(BufferedOutputStream(target, StreamCopy.BLOCK_BYTES))
     fun text(value: String) = out.write(value.toByteArray(Charsets.ISO_8859_1))
 
     val entries = crossReferences.entries
@@ -65,7 +64,7 @@ object DecryptedCopy {
           rows.set(row, Rows.IN_FILE, out.count, stored.header.generation)
           text("$number ${stored.header.generation} obj\n")
           when (val value = stored.value) {
-            is PdfObject.Stream -> writeStream(source, reader, decryption, stored, value, out, isCancelled)
+            is PdfObject.Stream -> streams.write(stored, value, out)
             else -> value.writeTo(out)
           }
           text("\nendobj\n")
@@ -146,90 +145,6 @@ object DecryptedCopy {
     return dictionary["Type"] != CROSS_REFERENCE && dictionary["Linearized"] == null
   }
 
-  private fun writeStream(
-    source: PdfByteSource,
-    reader: PdfDocumentReader,
-    decryption: PdfDecryption,
-    stored: StoredObject,
-    stream: PdfObject.Stream,
-    out: OutputStream,
-    isCancelled: () -> Boolean,
-  ) {
-    val method = if (stored.encrypted) decryption.streamMethod(stream.dictionary, reader::resolve) else CryptMethod.IDENTITY
-    val key = decryption.objectKey(method, stored.header.number, stored.header.generation)
-    val length = decryptedLength(source, stream, method, key)
-    val dictionary = withoutCryptFilter(stream.dictionary, reader).entries + ("Length" to PdfObject.Number(length.toDouble()))
-    PdfObject.Dictionary(dictionary).writeTo(out)
-    out.write("\nstream\n".toByteArray(Charsets.ISO_8859_1))
-    copyData(source, stream, method, key, length, out, isCancelled)
-    out.write("\nendstream".toByteArray(Charsets.ISO_8859_1))
-  }
-
-  /** The data's length once decrypted: AES's IV and padding come off; the last block tells the padding. */
-  private fun decryptedLength(source: PdfByteSource, stream: PdfObject.Stream, method: CryptMethod, key: ByteArray): Long {
-    if (method != CryptMethod.AES_128 && method != CryptMethod.AES_256) return stream.dataLength.toLong()
-    val blocks = (stream.dataLength - Aes.BLOCK).coerceAtLeast(0) / Aes.BLOCK * Aes.BLOCK
-    if (blocks == 0) return 0
-    val lastTwo = source.read(stream.dataOffset + blocks - Aes.BLOCK, 2 * Aes.BLOCK)
-    if (lastTwo.size < 2 * Aes.BLOCK) throw PdfFormatException("Stream data ends early")
-    val last = Aes.cbc(Cipher.DECRYPT_MODE, key, lastTwo.copyOf(Aes.BLOCK)).doFinal(lastTwo, Aes.BLOCK, Aes.BLOCK)
-    return (blocks - Aes.padding(last, Aes.BLOCK)).toLong()
-  }
-
-  private fun copyData(
-    source: PdfByteSource,
-    stream: PdfObject.Stream,
-    method: CryptMethod,
-    key: ByteArray,
-    length: Long,
-    out: OutputStream,
-    isCancelled: () -> Boolean,
-  ) {
-    val aes = method == CryptMethod.AES_128 || method == CryptMethod.AES_256
-    var at = stream.dataOffset
-    val end = if (aes) stream.dataOffset + Aes.BLOCK + (stream.dataLength - Aes.BLOCK).coerceAtLeast(0) / Aes.BLOCK * Aes.BLOCK else stream.dataOffset + length
-    val rc4 = if (method == CryptMethod.RC4) Rc4(key) else null
-    val cipher = if (aes && length > 0) {
-      Aes.cbc(Cipher.DECRYPT_MODE, key, source.read(at, Aes.BLOCK)).also { at += Aes.BLOCK }
-    } else {
-      null
-    }
-    var remaining = length
-    while (at < end && remaining > 0) {
-      if (isCancelled()) throw InterruptedIOException("The copy was cancelled")
-      val block = source.read(at, minOf(BLOCK_BYTES.toLong(), end - at).toInt())
-      if (block.isEmpty()) throw PdfFormatException("Stream data ends early")
-      at += block.size
-      val plain = when {
-        cipher != null -> cipher.update(block) ?: ByteArray(0)
-        rc4 != null -> block.also { rc4.process(it) }
-        else -> block
-      }
-      val count = minOf(plain.size.toLong(), remaining).toInt()
-      out.write(plain, 0, count)
-      remaining -= count
-    }
-    if (remaining > 0) throw PdfFormatException("Stream data ends early")
-  }
-
-  /** [dictionary] without a `/Crypt` filter: the copy is not encrypted. */
-  private fun withoutCryptFilter(dictionary: PdfObject.Dictionary, reader: PdfDocumentReader): PdfObject.Dictionary {
-    val filters = reader.resolve(dictionary["Filter"])
-    val entries = LinkedHashMap(dictionary.entries)
-    entries.remove("Length")
-    when {
-      filters == CRYPT -> {
-        entries.remove("Filter")
-        entries.remove("DecodeParms")
-      }
-      filters is PdfObject.Array && filters.items.firstOrNull()?.let(reader::resolve) == CRYPT -> {
-        entries["Filter"] = PdfObject.Array(filters.items.drop(1))
-        (reader.resolve(dictionary["DecodeParms"]) as? PdfObject.Array)?.let { entries["DecodeParms"] = PdfObject.Array(it.items.drop(1)) }
-      }
-    }
-    return PdfObject.Dictionary(entries)
-  }
-
   /** Written as object [number], the highest one plus one. */
   private fun writeCrossReferenceStream(rows: Rows, number: Int, trailer: Map<String, PdfObject>, out: CountingOutputStream) {
     val start = out.count
@@ -274,6 +189,5 @@ object DecryptedCopy {
   }
 
   private val CROSS_REFERENCE = PdfObject.Name("XRef")
-  private val CRYPT = PdfObject.Name("Crypt")
   private val TRAILER_KEYS = setOf("Root", "Info", "ID")
 }

@@ -128,7 +128,9 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
       master = descriptor
       this.unlocked = unlocked
       this.resolver = null
-      opened = Opened(DocumentReads(password, ::duplicateDescriptor, ::duplicateForRenderer), pageCount)
+      val context = context
+      val createLayerFile = if (DocumentRenderer.drawsAnnotations) null else ({ NamelessFile.create(context) })
+      opened = Opened(DocumentReads(password, ::duplicateDescriptor, ::duplicateForRenderer, createLayerFile), pageCount)
     }
     return PdfOpenedDocument(pageCount.toDouble(), resolved.file?.path, resolved.isStale)
   }
@@ -158,6 +160,7 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
       this.resolver = null
       this.master = null
       this.unlocked = null
+      opened?.reads?.close()
       opened = null
       pending
     }

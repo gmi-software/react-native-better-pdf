@@ -1,6 +1,7 @@
 package com.margelo.nitro.betterpdf.outline
 
 import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
+import com.margelo.nitro.betterpdf.outline.security.StreamCopy
 
 /**
  * Random access to the objects of a PDF file, objects in object streams
@@ -82,6 +83,9 @@ class PdfDocumentReader internal constructor(
     val generation = (owner and 0xffff).toInt()
     return StreamDecoder.read(source, stream, budget, decrypt = { decryption.decryptStream(method, it, number, generation) }, resolve = ::resolve)
   }
+
+  /** Copies the streams this reader returns ([readStored]) into another file. */
+  internal fun streamCopy(isCancelled: () -> Boolean) = StreamCopy(source, this, decryption, isCancelled)
 
   /** [ScanBudget.releasing]. */
   internal inline fun <T> releasing(block: () -> T): T = budget.releasing(block)

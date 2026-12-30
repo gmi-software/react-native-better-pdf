@@ -33,7 +33,7 @@ restarts (see [Errors](api.md#errors)).
 | Password-protected documents | Supported | Supported | Supported, from a [decrypted copy](limitations.md) in the app's cache |
 | Search | Supported | Supported | Unsupported: `isSupported: false` |
 | Text selection | Supported | Supported | Unsupported: long presses are ignored |
-| Forms and annotations | Supported | Forms supported; some annotation kinds are not drawn | Form values can be read, but not filled in, and neither fields nor annotations are drawn; see [below](#forms-and-annotations) |
+| Forms and annotations | Supported | Forms supported; some annotation kinds are not drawn | Drawn, but forms cannot be filled in; see [below](#forms-and-annotations) |
 | Screen readers read page text | Supported | Supported | The page label only |
 
 Details are in each feature's guide and in [Limitations](limitations.md).
@@ -41,20 +41,23 @@ Details are in each feature's guide and in [Limitations](limitations.md).
 ### Forms and annotations
 
 What is drawn, in the viewer and in page images (`renderPage`), is up to the
-platform renderer. A form field's value is drawn as an annotation (a widget),
-so where annotations are not drawn, a filled-in form looks empty. No error is
-reported.
+platform renderer on iOS and on Android 15+ (or 12–14 with SDK extension 13).
+The renderer of other Android versions draws neither annotations nor form
+fields, so since 1.4 the library draws them there, from the appearance stored
+in the file. An annotation without a stored appearance is not drawn there,
+and neither are form fields of a file that leaves drawing them to the viewer.
+No error is reported.
 
 | | iOS | Android 15+, or 12–14 with SDK extension 13 | Other Android versions |
 | --- | --- | --- | --- |
 | Reading form values (`getFormFields`) | Supported | Supported | Supported |
-| Form fields on the page, with their values and signature appearances | Drawn | Drawn | **Not drawn** |
+| Form fields on the page, with their values and signature appearances | Drawn | Drawn | Drawn from the stored appearance |
 | Filling in, by touch and with `setFormFieldValues` | Supported | Supported | Unsupported: touches do nothing, `setFormFieldValues` rejects with `not-supported` |
 | Exporting the filled-in form (`exportDocument`) | Supported | Supported | Copies the file unchanged |
-| Highlight, free text, sticky note | Drawn | Drawn | Not drawn |
-| Stamp | Drawn | Drawn from Android 17 | Not drawn |
-| Underline, strike-out | Drawn | Not drawn | Not drawn |
-| Square, circle, line, polygon, ink | Drawn | Not drawn | Not drawn |
+| Highlight, free text, sticky note | Drawn | Drawn | Drawn |
+| Stamp | Drawn | Drawn from Android 17 | Drawn |
+| Underline, strike-out | Drawn | Not drawn | Drawn |
+| Square, circle, line, polygon, ink | Drawn | Not drawn | Drawn |
 | Creating or editing annotations | Unsupported | Unsupported | Unsupported |
 
 `PdfCapabilities.get().formFilling` is `false` exactly on the devices of the

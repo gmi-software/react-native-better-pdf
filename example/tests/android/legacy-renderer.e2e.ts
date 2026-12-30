@@ -6,14 +6,17 @@
 // every other test needs the newer renderer.
 
 import { describe, expect, test } from '../support/fixtures';
+import { colourCounts } from '../support/pixels';
 import {
   button,
+  errorCode,
   expectDrawn,
   expectEvent,
   expectPage,
   LOAD_TIMEOUT,
   openEntry,
   pagePoint,
+  pdfView,
   setLayout,
   turnPage,
 } from '../support/viewer';
@@ -85,4 +88,58 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
       await expectDrawn(app, screen, 'legacy-sources-password-last');
     },
   );
+
+  test(
+    'annotations stay drawn zoomed in, and draw on a protected form',
+    { platforms: ['android'] },
+    async ({ app, device, renderer, screen }) => {
+      test.skip(renderer !== 'legacy', 'needs the legacy renderer');
+      const coloured = async (label: string) => {
+        const counts = await colourCounts(app, pdfView(screen), label);
+        return Object.values(counts).reduce((sum, count) => sum + count, 0);
+      };
+      await openEntry({ app, device, screen }, 'fixture-annotations');
+      await expectPage(screen, 1, 1, LOAD_TIMEOUT);
+      await expect
+        .poll(() => coloured('fitted'), { timeout: 15_000 })
+        .toBeGreaterThan(MIN_COLOURED);
+      const fitted = await coloured('fitted');
+      // The page's image has them too.
+      await button(screen, 'Image').tap();
+      const image = screen.getByTestId('page-image');
+      await expect
+        .poll(
+          async () => {
+            const counts = await colourCounts(
+              app,
+              image,
+              'page-image',
+              pdfView(screen),
+            );
+            return Object.entries(counts).filter(([, count]) => count === 0);
+          },
+          { timeout: 15_000 },
+        )
+        .toEqual([]);
+      await image.tap();
+      await button(screen, '2.5×').tap();
+      // Closer, what is still on screen covers more of it.
+      await expect
+        .poll(() => coloured('zoomed'), { timeout: 15_000 })
+        .toBeGreaterThan(fitted);
+      await openEntry({ app, device, screen }, 'fixture-forms-encrypted');
+      await expect(errorCode(screen)).toHaveText('password-required', {
+        timeout: LOAD_TIMEOUT,
+      });
+      await button(screen, 'Try fixture').tap();
+      await expectPage(screen, 1, 2, 15_000);
+      // The red square above the form.
+      await expect
+        .poll(() => coloured('protected-form'), { timeout: 15_000 })
+        .toBeGreaterThan(MIN_COLOURED / 10);
+    },
+  );
 });
+
+/** Coloured pixels of the `annotations` page, fitted: thousands when drawn, none otherwise. */
+const MIN_COLOURED = 1_000;

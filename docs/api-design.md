@@ -734,8 +734,8 @@ copy written to disk). The parser now decrypts, on every Android version.
 
 ## Annotations
 
-Annotations are drawn from their appearance streams where the platform
-renderer draws them (table below), always on (no
+Annotations are drawn from their appearance streams, by the platform
+renderer or, where it draws none, by the library (table below), always on (no
 `enableAnnotationRendering` switch — nothing to gain from hiding them).
 Measured with the `annotations` fixture (one annotation of each kind, with
 appearance stream and Print flag):
@@ -744,19 +744,19 @@ Android 12–14 with SDK extension 13 behaves like Android 15–16 (the same
 flags through `PdfRendererPreV`; verified by forcing that renderer on an
 API 35 emulator).
 
-| Kind | iOS | Android < 15 | Android 15–16 | Android 17+ |
+| Kind | iOS | Android < 15 without SDK extension 13 | Android 15–16, or 12–14 with SDK extension 13 | Android 17+ |
 | --- | --- | --- | --- | --- |
-| Form field (widget) | ✅ | ❌ | ✅ | ✅ |
-| Highlight | ✅ | ❌ | ✅ | ✅ |
-| FreeText | ✅ | ❌ | ✅ | ✅ |
-| Text (sticky note) | ✅ | ❌ | ✅ | ✅ |
-| Stamp | ✅ | ❌ | ❌ | ✅ |
-| Square, Circle, Line, Polygon, Ink, Underline, StrikeOut | ✅ | ❌ | ❌ | ❌ |
+| Form field (widget) | ✅ | ✅ (library) | ✅ | ✅ |
+| Highlight | ✅ | ✅ (library) | ✅ | ✅ |
+| FreeText | ✅ | ✅ (library) | ✅ | ✅ |
+| Text (sticky note) | ✅ | ✅ (library) | ✅ | ✅ |
+| Stamp | ✅ | ✅ (library) | ❌ | ✅ |
+| Square, Circle, Line, Polygon, Ink, Underline, StrikeOut | ✅ | ✅ (library) | ❌ | ❌ |
 
 - From API 35, Android's `PdfRenderer` draws form fields, and other
   annotations only when asked through `RenderParams` flags (API 35:
   highlight, text; API 37 adds stamp, free text). Before that (and on 12–14
-  without SDK extension 13) it has no such flags and draws no
+  without SDK extension 13) it has no such flags and itself draws no
   annotations, form fields included (API 24 and 34 emulators, `annotations`
   and `forms` fixtures). Print mode draws none either (tested with the Print flag set).
   The flags are passed from API 35 on (`PdfRendererPage+renderForDisplay.kt`;
@@ -764,9 +764,38 @@ API 35 emulator).
   API 37 emulator). Measured cost: none beyond noise (mean page render
   41.2 ms without vs 41.9 ms with the flags, 100-page fixture, 3 runs each).
 - API 37's annotation API (`getPageAnnotations`) covers the same three kinds,
-  so it cannot fill the gap either. The remaining kinds would need drawing
-  the appearance streams ourselves — e.g. by merging them into a rendering
-  copy of the page — which is not implemented.
+  so it cannot fill the gap either. The library's own layer (next) could
+  draw the kinds Android 15+ leaves out; it is used only where the renderer
+  draws none.
+- **The annotation layer (1.4, Android before 15 without SDK extension
+  13).** `AnnotationLayerWriter` writes a second, small PDF: a page for each
+  page with annotations, with the same box and rotation, that draws their
+  normal appearances (ISO 32000-2 §12.5.5) copied from the file with the
+  fonts and images they use. `AnnotatedRenderer` renders its page onto the
+  bitmap after the document's, with the same matrix and clip: `PdfRenderer`
+  draws onto what a bitmap already shows, transparency and blend modes
+  included (a `Multiply` highlight keeps the text under it; the same pixels
+  on API 24, 34 and 35). Hidden, no-view and pop-up annotations are left
+  out, optional content that is off stays off.
+  - *Rejected: a copy of the document with the appearances written into its
+    pages* (built first, as an incremental update). It copies the whole
+    file, needs cross-references that are intact and that the renderer reads
+    as the library does (Android 15's ignores such an update of a hybrid
+    file), cannot be appended to an encrypted file, and on Android 8 a copy
+    the renderer rejects ends every later open in the process. The layer
+    leaves the document's own rendering as it was: whatever goes wrong, the
+    pages show without annotations, as before 1.4.
+  - *Not in the way of opening:* the view writes the layer on a thread of
+    its own after `onLoad`, then renders the pages it concerns again; a page
+    image waits for it. Finding out that a document has none took 14 ms or
+    less for the large fixtures (up to 414 MB and 1,000 pages) and 4,000
+    fields on 1,000 pages 0.15–0.25 s, 0.6 MB (JVM, M-series Mac).
+  - *Bounded* like every read (`ScanBudget`), and to 64 MB of layer. It is
+    written to a file whose name is deleted at once (`NamelessFile`): from a
+    protected document it holds decrypted content.
+  - *Left out:* annotations without an appearance stream (newer renderers
+    make some up, e.g. for `/NeedAppearances` forms), and printing, which
+    gets the document's own bytes.
 - The earlier claims "annotations always render" and, until 1.3.3, "form
   fields are drawn on every version" were wrong for Android; the first
   was found while checking API parity with react-native-pdf (whose bundled

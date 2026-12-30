@@ -16,8 +16,10 @@ import com.margelo.nitro.betterpdf.outline.PdfInfoReader
 import com.margelo.nitro.betterpdf.outline.PdfLinkReader
 import com.margelo.nitro.betterpdf.outline.PdfOutlineReader
 import com.margelo.nitro.betterpdf.outline.PdfPageSizeReader
+import com.margelo.nitro.betterpdf.outline.annotation.AnnotationLayerWriter
 import com.margelo.nitro.betterpdf.outline.security.DecryptedCopy
 import com.margelo.nitro.betterpdf.outline.security.DecryptionCache
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.nio.channels.FileChannel
 import kotlin.math.max
@@ -40,17 +42,23 @@ import kotlin.math.roundToInt
  *   is closed.
  * @param duplicateForRenderer the same for renderers: the document's
  *   decrypted copy where the renderer takes no password ([UnlockedCopy]).
+ * @param createLayerFile an empty file for the document's [AnnotationLayer],
+ *   the caller's to close; null where the renderer draws annotations.
  */
 internal class DocumentReads(
   private val password: String?,
   private val duplicateDescriptor: () -> ParcelFileDescriptor,
   private val duplicateForRenderer: () -> ParcelFileDescriptor = duplicateDescriptor,
-) {
+  private val createLayerFile: (() -> ParcelFileDescriptor)? = null,
+) : AutoCloseable {
   @Volatile private var outline: List<OutlineEntry>? = null
   @Volatile private var info: PdfInfo? = null
   @Volatile private var pageSizes: List<PdfDocumentLayout.PageSize>? = null
   private val crossReferences = CrossReferenceCache()
   private val decryption = DecryptionCache(password)
+
+  /** The annotations to draw over the renderer's pages. */
+  val annotations = AnnotationLayerCache(::writeAnnotationLayer)
 
   /**
    * The document outline, parsed from the file.
@@ -75,10 +83,12 @@ internal class DocumentReads(
    */
   fun readLinks(pageCount: Int): Map<Int, List<PageLink>> = parse { document ->
     val reader = PdfLinkReader(document)
-    if (reader.pageCount != pageCount) {
-      throw PdfFormatException("The page tree has ${reader.pageCount} pages, the renderer $pageCount")
-    }
+    requirePageCount(reader.pageCount, pageCount)
     reader.read()
+  }
+
+  private fun requirePageCount(inTree: Int, inRenderer: Int) {
+    if (inTree != inRenderer) throw PdfFormatException("The page tree has $inTree pages, the renderer $inRenderer")
   }
 
   /**
@@ -125,7 +135,8 @@ internal class DocumentReads(
    */
   fun renderPageImage(page: Int, width: Int, formEdits: List<FormEdit> = emptyList()): Bitmap {
     // The renderer owns (and closes) the duplicate.
-    DocumentRenderer.open(duplicateForRenderer(), password).use { renderer ->
+    val base = DocumentRenderer.open(duplicateForRenderer(), password)
+    AnnotatedRenderer(base) { annotations.get(base.pageCount) }.use { renderer ->
       renderer.applyEdits(formEdits)
       renderer.openPage(page).use { pdfPage ->
         val height = max(1, (width.toDouble() * pdfPage.height / pdfPage.width).roundToInt())
@@ -171,6 +182,26 @@ internal class DocumentReads(
       }
     }
   }
+
+  private fun writeAnnotationLayer(pageCount: Int, isCancelled: () -> Boolean): AnnotationLayer? {
+    val createFile = createLayerFile ?: return null
+    var file: ParcelFileDescriptor? = null
+    try {
+      val pages = parse { document ->
+        val writer = AnnotationLayerWriter(document, isCancelled)
+        requirePageCount(writer.pageCount, pageCount)
+        // Not closed: that would close the file's descriptor.
+        writer.write { FileOutputStream(createFile().also { file = it }.fileDescriptor) }
+      }
+      return file?.let { AnnotationLayer(it, pages) }
+    } catch (error: Throwable) {
+      file?.closeQuietly()
+      throw error
+    }
+  }
+
+  /** Lets go of what the reads keep open; reads in progress finish. */
+  override fun close() = annotations.close()
 
   private fun <T> parse(read: (PdfDocumentReader) -> T): T =
     ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { parse(it, read) }

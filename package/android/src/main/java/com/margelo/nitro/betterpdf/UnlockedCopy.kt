@@ -5,26 +5,18 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.margelo.nitro.betterpdf.outline.EncryptedPdfException
 import com.margelo.nitro.betterpdf.outline.PdfFormatException
-import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.util.UUID
 
 /**
  * Decrypted copies of password-protected documents, for renderers that take
  * no password ([DocumentRenderer.takesPasswords]). The parser decides
  * before the renderer sees the file: a failed open can end every later one
- * ([StickyOpenFailure]). A copy is a file in
- * `cacheDir/BetterPdf/unlocked` whose name is deleted as soon as it is
- * open, before anything is written: the decrypted document never has a
- * name, and its space returns when the last descriptor closes, even after
- * a crash. One copy serves a document's renderers, page images and
- * printing; exports copy the original.
+ * ([StickyOpenFailure]). A copy is a [NamelessFile]. One serves a document's
+ * renderers, page images and printing; exports copy the original.
  */
 internal object UnlockedCopy {
-  private var isSwept = false
-
   /**
    * Writes [reads]' document decrypted with its password when its user
    * password is not empty, and returns the copy's descriptor, the caller's
@@ -39,7 +31,7 @@ internal object UnlockedCopy {
    */
   fun write(reads: DocumentReads, context: Context, isCancelled: () -> Boolean): ParcelFileDescriptor? {
     if (!needsCopy(!DetachableOpen.isNeeded(Build.VERSION.SDK_INT), reads::needsPassword)) return null
-    val copy = create(File(context.cacheDir, "BetterPdf/unlocked"))
+    val copy = NamelessFile.create(context)
     try {
       // Not closed: that would close the copy's descriptor.
       val output = FileOutputStream(copy.fileDescriptor)
@@ -75,26 +67,5 @@ internal object UnlockedCopy {
       is PdfFormatException -> PdfFailure(PdfErrorCode.INVALID_PDF, "This password-protected PDF is damaged", cause = error)
       is InterruptedIOException -> InterruptedException()
       else -> error
-    }
-
-  /** Emptied once per process, for files left by a crash between creating and deleting a name. */
-  private fun create(directory: File): ParcelFileDescriptor =
-    synchronized(this) {
-      if (!isSwept) {
-        directory.listFiles()?.forEach { it.delete() }
-        isSwept = true
-      }
-      directory.mkdirs()
-      val file = File(directory, "${UUID.randomUUID()}.pdf")
-      val copy = try {
-        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE)
-      } finally {
-        file.delete()
-      }
-      if (file.exists()) {
-        copy.closeQuietly()
-        throw IOException("The decrypted copy's name cannot be deleted")
-      }
-      copy
     }
 }
