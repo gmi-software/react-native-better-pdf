@@ -1307,3 +1307,54 @@ Since 1.3.3 the harness reads the process's own counter, keeps thread
 figures apart, stops swiping in time for the second sample and marks a
 sample it cannot trust as invalid (`benchmarks/android-metrics.mjs`, with
 tests).
+
+## 25. Several viewers: one memory budget per process (2026-12-29)
+
+Every `PdfView` had its own page cache and bitmap pool, and released them
+only when detached or when its window hid. A viewer kept mounted out of
+sight (another tab, a pager page) kept its pages, and since API 34 no
+memory-pressure signal reaches a foreground app to trim them. Now a viewer
+that is not on screen keeps no pages, only low-resolution copies of its
+visible ones, and the viewers on screen share one viewer's budget
+(ARCHITECTURE.md, "Cache strategy").
+
+`run-android-multi.mjs` (benchmarks.md, "Several viewers"), `medium`
+fixture, two instances of one API 35 emulator image (arm64, 1080×2400 at
+420 dpi, headless), release builds with byte-identical JavaScript, 3 runs
+each, the two builds reinstalled in turn. Host load average 6–10 on 15
+cores. Median (min–max); the cache columns were the same in every run.
+
+| Container | Viewers | Build | Steady PSS (MB) | Peak PSS (MB) | Cache, all (MB) | Cache, not shown (MB) | First page (ms) | Switch back (ms) |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| tabs | 1 | before | 135.8 (135.4–136.3) | 151.5 (135.8–154.1) | 37.8 | – | 171 (93–551) | – |
+| tabs | 1 | after | 135.6 (135.1–136.3) | 146.6 (144.7–150.9) | 37.8 | – | 143 (121–225) | – |
+| tabs | 3 | before | 212.8 (212–212.9) | 219.6 (219.2–219.8) | 113.3 | 75.5 | 236 (222–260) | 0 (0–0) |
+| tabs | 3 | after | **136.1** (135.8–142.7) | **152.5** (151.9–160.9) | 37.8 | **0** | 175 (160–197) | 50 (46–62) |
+| pager | 1 | before | 137.7 (136–137.8) | 146.9 (139.8–147) | 37.8 | – | 141 (117–210) | – |
+| pager | 1 | after | 137.5 (136.6–137.8) | 146.9 (136.6–147) | 37.8 | – | 118 (106–226) | – |
+| pager | 3 | before | 243.6 (243.2–244.5) | 255.4 (244.6–261.7) | 113.3 | 75.5 | 208 (184–378) | 0 (0–0) |
+| pager | 3 | after | **139.1** (138.8–139.3) | **153.2** (146.9–157.8) | 37.8 | **0** | 168 (133–188) | 50 (48–66) |
+| inset | 3 | before | 216.7 (216.1–217.3) | 222.8 (216.8–223.3) | 88.8 | 59.2 | 176 (169–228) | 0 (0–0) |
+| inset | 3 | after | **121.9** (121.7–122.1) | **136.9** (136.8–146.4) | 22.2 | **0** | 176 (140–188) | 47 (35–49) |
+| stack | 3 | before | 211.1 (211–212) | 224.8 (211.1–232.8) | 87 | – | 275 (160–440) | – |
+| stack | 3 | after | **167.3** (167.1–167.8) | **172.3** (172.1–180.5) | 52.2 | – | 181 (174–224) | – |
+
+- **Three mounted viewers, one shown**, now take about what one takes: 0.5
+  and 1.6 MB more in `tabs` and `pager`, down from 77 and 106 MB. One
+  viewer on its own is unchanged.
+- **The cost: a viewer shown again renders its page**, 47–50 ms (median)
+  after it comes back, where its page used to be ready. In `pager` and
+  `inset` it draws the low-resolution copy meanwhile: 0 blank pages on
+  return, in 3 more runs each of the final build. (Android 7 keeps no
+  copies and does draw a blank page; the e2e suite checks both.) In `tabs`
+  React Native detaches the viewer, so its 2 visible pages are blank until
+  they render, before this change as after it.
+- **A viewer never shown yet is blank when it first comes into view**: it
+  used to render out of sight, and no longer does. The scenario does not
+  time this.
+- **Three viewers on screen at once** (`stack`, each a third of the height)
+  split one viewer's default and do not grow. Each keeps at least three of
+  its pages, and here that minimum set every budget (17.4 MB each, before
+  29.0): the split itself is covered only by `MemoryBudgetsTest`.
+- First page: no difference beyond the spread of the runs.
+- An emulator; not measured on a phone.

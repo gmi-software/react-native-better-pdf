@@ -28,10 +28,10 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import androidx.core.view.ViewCompat
+import com.facebook.react.uimanager.ReactOverflowView
 import android.widget.OverScroller
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -252,13 +252,18 @@ class PdfDocumentView(context: Context) :
   private val autoScroller = AutoScroller()
   private val autoScrollFrame = Choreographer.FrameCallback(::stepAutoScroll)
   private var isShownToReader = false
-  /** Auto-scroll waits because a parent clipped the view away; a scroll, layout or transform may bring it back. */
-  private var isClippedAway = false
+  /**
+   * Whether part of the view is on screen. One that is not (an inactive tab,
+   * a pager page out of view) renders nothing, holds next to no bitmaps
+   * ([releaseWhileNotShown]) and is left out of the budget the shown viewers
+   * share ([ShownViewers]). Unchanged while the window is hidden.
+   */
+  private var isOnScreen = false
   private val visibleArea = Rect()
-  private val scrollerArea = Rect()
+  private val ancestorArea = Rect()
   // Before each draw: a transform alone moves the view without a scroll or layout callback.
-  private val clipListener = ViewTreeObserver.OnPreDrawListener {
-    onClipMaybeChanged()
+  private val onScreenCheck = ViewTreeObserver.OnPreDrawListener {
+    updateOnScreen()
     true
   }
   /** What auto-scroll renders zoom tiles for: ahead of the viewport, and the next once it gets there. */
@@ -322,14 +327,15 @@ class PdfDocumentView(context: Context) :
 
   // region Memory
 
-  val bitmapPool = BitmapPool(maxBytes = MemoryBudgets.MIN_POOL_BYTES)
+  /** Sized by each render plan ([requestRenders]); empty while the view is not shown. */
+  val bitmapPool = BitmapPool(maxBytes = 0)
   /**
    * Counts pages at 4 bytes per pixel, as the render plan does, so grey
    * pages keep the same pages in less memory. Before API 26 it counts the
    * bytes pages take: those are on the Java heap ([javaHeapCaps]).
    */
   private val cache = LruByteCache<Int, Bitmap>(
-    budgetBytes = defaultCacheBudget(),
+    budgetBytes = cacheBudget().baseBytes,
     sizeOf = { if (BITMAPS_ON_JAVA_HEAP) it.allocationByteCount.toLong() else it.width.toLong() * it.height * ARGB_BYTES_PER_PIXEL },
     onEvict = { page, bitmap ->
       keepLowResCopy(page, bitmap)
@@ -1104,7 +1110,8 @@ class PdfDocumentView(context: Context) :
       return
     }
     renderFailures.onRendered(request)
-    if (!isAttachedToWindow) {
+    // Finished after the view left the screen: the queue was dropped then.
+    if (!isAttachedToWindow || !isOnScreen) {
       bitmapPool.release(bitmap)
       return
     }
@@ -1191,8 +1198,7 @@ class PdfDocumentView(context: Context) :
     accessibilityManager.addAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.addTouchExplorationStateChangeListener(touchExplorationListener)
     context.applicationContext.registerComponentCallbacks(memoryCallbacks)
-    viewTreeObserver.addOnPreDrawListener(clipListener)
-    bitmapPool.setMaxBytes(poolBudget())
+    viewTreeObserver.addOnPreDrawListener(onScreenCheck)
     requestRenders(force = true)
     // The settle the detach dropped.
     motion.viewportChanged()
@@ -1202,7 +1208,7 @@ class PdfDocumentView(context: Context) :
     // Hidden screens (e.g. under a native stack) are detached; hold no pixels
     // while invisible. The document stays open and re-renders on attach.
     context.applicationContext.unregisterComponentCallbacks(memoryCallbacks)
-    viewTreeObserver.removeOnPreDrawListener(clipListener)
+    viewTreeObserver.removeOnPreDrawListener(onScreenCheck)
     accessibilityManager.removeAccessibilityStateChangeListener(accessibilityStateListener)
     accessibilityManager.removeTouchExplorationStateChangeListener(touchExplorationListener)
     isShownToReader = false
@@ -1212,6 +1218,11 @@ class PdfDocumentView(context: Context) :
     // Nothing animates off screen: a scroll or zoom on its way lands now.
     motion.end(atTarget = true)
     motion.touchUp()
+    // Only now: landing moves the viewport, which finds this view on screen again.
+    if (isOnScreen) {
+      isOnScreen = false
+      shownViewers.update(this, shown = false)
+    }
     removeCallbacks(settleRunnable)
     placeholderStats.onHidden(SystemClock.uptimeMillis())
     session?.submit(emptyList())
@@ -1249,9 +1260,9 @@ class PdfDocumentView(context: Context) :
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
-    cache.updateBudget(defaultCacheBudget(), visiblePages().toSet())
+    cache.updateBudget(cacheBudget().baseBytes, visiblePages().toSet())
     lowResCopies.setCap(MemoryBudgets.lowResCopies(cache.budgetBytes, BITMAPS_ON_JAVA_HEAP))
-    if (isAttachedToWindow) bitmapPool.setMaxBytes(poolBudget())
+    if (isOnScreen) bitmapPool.setMaxBytes(poolBudget())
     if (w != oldw || (layoutDependsOnHeight && h != oldh)) {
       // A fling or zoom animation would go on in the old layout's coordinates (rotation).
       motion.end(atTarget = false)
@@ -1299,7 +1310,9 @@ class PdfDocumentView(context: Context) :
       } else {
         canvas.drawRect(drawRect, placeholderPaint)
       }
-      if (bitmap != null || tile != null) placeholderStats.onPixels(page, now) else placeholderStats.onPlaceholder(page, now)
+      if (isOnScreen) {
+        if (bitmap != null || tile != null) placeholderStats.onPixels(page, now) else placeholderStats.onPlaceholder(page, now)
+      }
       passedTiles[page]?.let { drawTile(canvas, it) }
       if (tile != null) drawTile(canvas, tile)
       drawSearchMatches(canvas, layout, page)
@@ -1556,38 +1569,13 @@ class PdfDocumentView(context: Context) :
 
   private fun canAutoScroll(): Boolean {
     val layout = layout ?: return false
-    if (!(autoScrollSpeed > 0) || isPaged || !isShownToReader || isFillingForm || textSelection.selection != null) return false
-    isClippedAway = !hasVisibleArea()
-    if (isClippedAway) return false
+    if (!(autoScrollSpeed > 0) || isPaged || !isShownToReader || !isOnScreen || isFillingForm || textSelection.selection != null) return false
     val bounds = scrollBounds()
     return when {
       layout.isReversed -> offsetX > bounds.left
       isHorizontal -> offsetX < bounds.right
       else -> offsetY < bounds.bottom
     }
-  }
-
-  /**
-   * Whether any of the view shows. `getGlobalVisibleRect` clips only to
-   * parents whose own parent has `clipChildren`, which React Native turns
-   * off, so scrolling ancestors are added here.
-   */
-  private fun hasVisibleArea(): Boolean {
-    if (!getGlobalVisibleRect(visibleArea)) return false
-    var ancestor = parent
-    while (ancestor is View) {
-      val scrolls = ancestor.canScrollVertically(1) || ancestor.canScrollVertically(-1) ||
-        ancestor.canScrollHorizontally(1) || ancestor.canScrollHorizontally(-1)
-      if (scrolls && !(ancestor.getGlobalVisibleRect(scrollerArea) && visibleArea.intersect(scrollerArea))) return false
-      ancestor = ancestor.parent
-    }
-    return true
-  }
-
-  private fun onClipMaybeChanged() {
-    if (!isClippedAway || !hasVisibleArea()) return
-    isClippedAway = false
-    resumeAutoScroll()
   }
 
   /** The settle starts it. */
@@ -1758,6 +1746,8 @@ class PdfDocumentView(context: Context) :
     val layout = layout ?: return
     // Nothing renders while the app's UI is hidden; onWindowVisibilityChanged resumes.
     if (!isAttachedToWindow || windowVisibility != VISIBLE || width <= 0 || height <= 0) return
+    updateOnScreen()
+    if (!isOnScreen) return
     val visible = visiblePages()
     val center = layout.pageAt((areaStart + areaLength / 2f) / scale)
     // A single page never shows its neighbours; don't spend memory on them.
@@ -1769,11 +1759,12 @@ class PdfDocumentView(context: Context) :
     plannedGrey = plannedPages.all(pageFormats::isGrey)
     val pageBytes = if (BITMAPS_ON_JAVA_HEAP) pageFormats.cacheBytes(plannedPages, argbBytes) else argbBytes
     val constrained = SystemClock.uptimeMillis() < constrainedUntilMs
+    val budget = cacheBudget()
     val fit = PrefetchPlanner.fitToBudget(
       pageBytes = pageBytes,
       minKeep = bases.count { it.page in visible },
-      baseBudget = if (constrained) 0L else defaultCacheBudget(),
-      maxBudget = if (constrained) 0L else maxCacheBudget(),
+      baseBudget = if (constrained) 0L else budget.baseBytes,
+      maxBudget = if (constrained) 0L else budget.maxBytes,
     )
     if (fit.budgetBytes != cache.budgetBytes) {
       cache.updateBudget(fit.budgetBytes, visible.toSet())
@@ -1857,6 +1848,74 @@ class PdfDocumentView(context: Context) :
   // endregion
 
   // region Memory management
+
+  /**
+   * Not while the window is hidden: that keeps the visible pages
+   * ([releaseWhileHidden]), and the parents' visibility changes on the way
+   * out and back.
+   */
+  private fun updateOnScreen() {
+    if (!isAttachedToWindow || windowVisibility != VISIBLE) return
+    val onScreen = width > 0 && height > 0 && isShown && hasVisibleArea()
+    if (onScreen == isOnScreen) return
+    isOnScreen = onScreen
+    shownViewers.update(this, onScreen)
+    if (onScreen) {
+      bitmapPool.setMaxBytes(poolBudget())
+      requestRenders(force = true)
+      // Resumes auto-scroll too.
+      motion.viewportChanged()
+    } else {
+      releaseWhileNotShown()
+    }
+  }
+
+  /**
+   * Whether any of the view shows. `getGlobalVisibleRect` clips only to
+   * parents whose own parent has `clipChildren`, which React Native turns
+   * off (it clips while drawing), so ancestors that clip are added here.
+   */
+  private fun hasVisibleArea(): Boolean {
+    if (!getGlobalVisibleRect(visibleArea)) return false
+    var ancestor = parent
+    while (ancestor is View) {
+      if (clipsContent(ancestor) && !(ancestor.getGlobalVisibleRect(ancestorArea) && visibleArea.intersect(ancestorArea))) return false
+      ancestor = ancestor.parent
+    }
+    return true
+  }
+
+  private fun clipsContent(ancestor: View): Boolean =
+    if (ancestor is ReactOverflowView) {
+      ancestor.overflow == "hidden" || ancestor.overflow == "scroll"
+    } else {
+      ancestor.canScrollVertically(1) || ancestor.canScrollVertically(-1) ||
+        ancestor.canScrollHorizontally(1) || ancestor.canScrollHorizontally(-1)
+    }
+
+  /**
+   * Nothing renders, and only low-resolution copies of the visible pages
+   * stay, to show in place of blank ones until they render again.
+   */
+  private fun releaseWhileNotShown() {
+    placeholderStats.onHidden(SystemClock.uptimeMillis())
+    session?.submit(emptyList())
+    lastSubmitted = emptyList()
+    // Pool budget 0 first, so the evicted bitmaps are freed, not pooled.
+    bitmapPool.clear()
+    val visible = visiblePages().toSet()
+    withoutLowResCopies { cache.trimTo(0, visible) }
+    lowResCopies.removeIf { it !in visible }
+    cache.clear()
+    clearTiles()
+    updateCacheStats()
+    // A view out of sight in a pager is still drawn: its last frame would
+    // keep the pixels of the bitmaps just recycled.
+    invalidate()
+  }
+
+  /** Another viewer came on screen or left it: this one's share changed. */
+  private fun onShareChanged() = requestRenders()
 
   private fun trimToVisible() {
     constrainedUntilMs = SystemClock.uptimeMillis() + MEMORY_PRESSURE_BACKOFF_MS
@@ -1943,29 +2002,36 @@ class PdfDocumentView(context: Context) :
 
   private fun paintFor(bitmap: Bitmap): Paint = if (bitmap.isCoverage) coveragePaint else bitmapPaint
 
+  /** The viewers on screen, this one included once it is: they share the budgets below. */
+  private val sharingViewers: Int get() = shownViewers.count.coerceAtLeast(1)
+
   private fun poolBudget(): Long = javaHeapCaps()?.poolBytes ?: unboundedPoolBudget()
 
-  private fun unboundedPoolBudget(): Long = MemoryBudgets.pool(width, height, plannedBaseBytes, plannedTilesAtFit, plannedGrey)
+  private fun unboundedPoolBudget(): Long =
+    MemoryBudgets.pool(width, height, plannedBaseBytes, plannedTilesAtFit, plannedGrey, sharingViewers)
 
   /** Null from API 26, where bitmap pixels are native. */
   private fun javaHeapCaps(): MemoryBudgets.HeapCaps? =
-    if (BITMAPS_ON_JAVA_HEAP) MemoryBudgets.javaHeapCaps(Runtime.getRuntime().maxMemory(), viewportBytes(), unboundedPoolBudget(), plannedGrey) else null
+    if (BITMAPS_ON_JAVA_HEAP) {
+      MemoryBudgets.javaHeapCaps(Runtime.getRuntime().maxMemory(), viewportBytes(), unboundedPoolBudget(), plannedGrey, sharingViewers)
+    } else {
+      null
+    }
 
-  private fun maxCacheBudget(): Long = min(MAX_CACHE_BYTES, javaHeapCaps()?.cacheBytes ?: MAX_CACHE_BYTES)
+  private fun cacheBudget(): MemoryBudgets.CacheBudget = MemoryBudgets.cache(
+    maxHeapBytes = Runtime.getRuntime().maxMemory(),
+    viewportBytes = viewportBytes(),
+    viewers = sharingViewers,
+    pageBytes = plannedBaseBytes,
+    heapCacheCapBytes = javaHeapCaps()?.cacheBytes,
+    greyOnJavaHeap = BITMAPS_ON_JAVA_HEAP && plannedGrey,
+  )
 
   private fun viewportBytes(): Long = max(1, width).toLong() * max(1, height) * ARGB_BYTES_PER_PIXEL
 
   private fun updateCacheStats() {
     statResidentPages = cache.count
     statCacheBytes = cache.values.sumOf { it.allocationByteCount.toLong() }
-  }
-
-  private fun defaultCacheBudget(): Long {
-    val heapBased = Runtime.getRuntime().maxMemory() / 6
-    // Always room for the visible pages plus a little look-ahead.
-    val argb = heapBased.coerceIn(MIN_CACHE_BYTES, MAX_CACHE_BYTES).coerceAtLeast(viewportBytes() * 4)
-    val budget = if (BITMAPS_ON_JAVA_HEAP && plannedGrey) argb / ARGB_BYTES_PER_PIXEL else argb
-    return budget.coerceAtMost(maxCacheBudget())
   }
 
   // endregion
@@ -2034,12 +2100,12 @@ class PdfDocumentView(context: Context) :
     const val OUT_OF_MEMORY_RETRY_DELAY_MS = 250L
     /** Render zoom tiles once the screen shows 15% more pixels than the base layer has. */
     const val TILE_THRESHOLD = 1.15f
-    const val MIN_CACHE_BYTES = 24L * 1024 * 1024
-    const val MAX_CACHE_BYTES = 128L * 1024 * 1024
     const val ARGB_BYTES_PER_PIXEL = 4
     const val LOW_RES_DIVISOR = 4
 
     val BITMAPS_ON_JAVA_HEAP = Build.VERSION.SDK_INT < Build.VERSION_CODES.O
+
+    val shownViewers = ShownViewers<PdfDocumentView> { it.onShareChanged() }
   }
 }
 

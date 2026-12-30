@@ -71,7 +71,13 @@ For an overview of what each platform supports, see the
   - Links work on every Android version, in every form (read from the
     file, password-protected documents included).
   - `PdfRenderer` renders one page at a time per *process*, so several
-    visible viewers share one render pipeline.
+    visible viewers share one render pipeline. They also share one memory
+    budget, so each keeps fewer pages ahead than a viewer on its own.
+  - A viewer that is mounted but out of sight (a pager page, another tab)
+    keeps no rendered pages and renders its visible pages when it comes into
+    view: the first time they are blank until then, later (Android 8 and
+    newer, in a container that keeps the viewer attached) a low-resolution
+    picture shows.
   - Page sizes are discovered as pages are first rendered (reading them up
     front costs memory equal to the file size in `PdfRenderer`). Documents
     with mixed page sizes may re-anchor slightly the first time a page far

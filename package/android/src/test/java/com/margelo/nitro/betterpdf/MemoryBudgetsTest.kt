@@ -104,6 +104,69 @@ class MemoryBudgetsTest {
     assertEquals(0L, MemoryBudgets.lowResCopies(MB * 40, bitmapsOnJavaHeap = true))
   }
 
+  // Viewers shown at once share one viewer's budget; viewers that are not shown hold none.
+
+  @Test
+  fun `one viewer keeps the budget it had on its own`() {
+    val budget = MemoryBudgets.cache(maxHeapBytes = MB * 512, viewportBytes = bytes(1080, 1800), viewers = 1)
+    assertEquals(MB * 512 / 6, budget.baseBytes)
+    assertEquals(MemoryBudgets.MAX_CACHE_BYTES, budget.maxBytes)
+  }
+
+  @Test
+  fun `three viewers' caches together stay within one viewer's default`() {
+    val one = MemoryBudgets.cache(maxHeapBytes = MB * 512, viewportBytes = bytes(1080, 600), viewers = 1)
+    val each = MemoryBudgets.cache(maxHeapBytes = MB * 512, viewportBytes = bytes(1080, 600), viewers = 3)
+    assertTrue(3 * each.maxBytes <= one.baseBytes)
+    assertEquals(each.baseBytes, each.maxBytes)
+  }
+
+  @Test
+  fun `a viewer's share always holds its visible pages and some look-ahead`() {
+    val budget = MemoryBudgets.cache(maxHeapBytes = MB * 512, viewportBytes = bytes(1080, 1800), viewers = 8)
+    assertEquals(4 * bytes(1080, 1800), budget.baseBytes)
+    assertTrue(budget.maxBytes >= budget.baseBytes)
+  }
+
+  @Test
+  fun `a short viewer sharing the budget keeps a page either side of the visible one`() {
+    // A third of the bench viewer; its base pages are capped at two of its viewports.
+    val page = 2 * bytes(1080, 600)
+    val budget = MemoryBudgets.cache(maxHeapBytes = MB * 192, viewportBytes = bytes(1080, 600), viewers = 3, pageBytes = page)
+    assertTrue(budget.maxBytes >= 3 * page)
+    val alone = MemoryBudgets.cache(maxHeapBytes = MB * 192, viewportBytes = bytes(1080, 600), viewers = 1, pageBytes = page)
+    assertEquals(MemoryBudgets.cache(maxHeapBytes = MB * 192, viewportBytes = bytes(1080, 600), viewers = 1), alone)
+  }
+
+  @Test
+  fun `grey pages on the Java heap take a quarter of the budget`() {
+    val colour = MemoryBudgets.cache(maxHeapBytes = MB * 192, viewportBytes = bytes(1080, 1800), viewers = 1)
+    val grey = MemoryBudgets.cache(maxHeapBytes = MB * 192, viewportBytes = bytes(1080, 1800), viewers = 1, greyOnJavaHeap = true)
+    assertEquals(colour.baseBytes / 4, grey.baseBytes)
+  }
+
+  @Test
+  fun `the Java heap cap bounds the cache whatever the look-ahead needs`() {
+    val caps = MemoryBudgets.javaHeapCaps(maxHeapBytes = MB * 48, viewportBytes = bytes(1080, 1800), poolBytes = MemoryBudgets.MIN_POOL_BYTES)
+    val budget = MemoryBudgets.cache(maxHeapBytes = MB * 48, viewportBytes = bytes(1080, 1800), viewers = 1, heapCacheCapBytes = caps.cacheBytes)
+    assertEquals(caps.cacheBytes, budget.maxBytes)
+    assertTrue(budget.baseBytes <= caps.cacheBytes)
+  }
+
+  @Test
+  fun `three viewers on a Java heap stay within a third of it together`() {
+    val viewport = bytes(1080, 600)
+    val pool = MemoryBudgets.pool(1080, 600, bytes(1080, 1398), tilesAtFit = false, viewers = 3)
+    val caps = MemoryBudgets.javaHeapCaps(maxHeapBytes = MB * 192, viewportBytes = viewport, poolBytes = pool, viewers = 3)
+    assertTrue(3 * (caps.cacheBytes + caps.poolBytes + viewport) <= MB * 192 / 3)
+  }
+
+  @Test
+  fun `viewers shown at once share the pool's minimum, not what each one reuses`() {
+    assertEquals(MemoryBudgets.MIN_POOL_BYTES / 4, MemoryBudgets.pool(400, 300, bytes(400, 518), tilesAtFit = false, viewers = 4))
+    assertEquals(bytes(1080, 2400), MemoryBudgets.pool(1080, 2400, bytes(1080, 1398), tilesAtFit = false, viewers = 3))
+  }
+
   private fun bytes(width: Int, height: Int): Long = width.toLong() * height * 4
 
   private companion object {
