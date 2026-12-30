@@ -27,8 +27,9 @@ const { filePath } = await pdf.current!.exportDocument(); // share or upload it
   over the form field (kept above the keyboard) and a list to pick
   choices from. `enableFormFilling={false}` leaves them as they are.
 - Android fills forms in with the platform renderer's newer API (Android
-  15+, or 12–14 with SDK extension 13). Elsewhere fields show the
-  file's values, which `getFormFields` reads, but cannot be edited:
+  15+, or 12–14 with SDK extension 13). Elsewhere fields are
+  drawn from the appearance stored in the file and cannot be edited (one
+  without it stays blank, though `getFormFields` still returns its value):
   `setFormFieldValues` rejects with `not-supported` and `exportDocument`
   copies the file. Check `PdfCapabilities.get().formFilling`
   (1.3.2+) before showing a form; see

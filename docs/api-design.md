@@ -744,7 +744,7 @@ Android 12–14 with SDK extension 13 behaves like Android 15–16 (the same
 flags through `PdfRendererPreV`; verified by forcing that renderer on an
 API 35 emulator).
 
-| Kind | iOS | Android < 15 | Android 15–16 | Android 17+ |
+| Kind | iOS | Android < 15 without SDK extension 13 | Android 15–16, or 12–14 with SDK extension 13 | Android 17+ |
 | --- | --- | --- | --- | --- |
 | Form field (widget) | ✅ | ✅ (library) | ✅ | ✅ |
 | Highlight | ✅ | ✅ (library) | ✅ | ✅ |

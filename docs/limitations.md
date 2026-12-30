@@ -16,7 +16,8 @@ For an overview of what each platform supports, see the
   owner password, see [Forms](guides/forms.md); seconds for long
   documents, in the background) and keeps one selected option per list box.
   Android: filling in needs Android 15+, or 12–14 with SDK extension 13
-  (elsewhere fields show the file's values, which `getFormFields` reads,
+  (elsewhere fields are drawn from the appearance stored in the file, blank
+  without one, `getFormFields` still reads their values,
   `setFormFieldValues` rejects and `exportDocument` copies the file); a choice's custom text cannot be typed by touch; a radio group
   that cannot be turned off cannot be cleared; screen readers do not reach form fields.
 - **Several sources** are shown for reading only: no form filling,

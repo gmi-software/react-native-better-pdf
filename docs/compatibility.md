@@ -51,7 +51,7 @@ No error is reported.
 | | iOS | Android 15+, or 12–14 with SDK extension 13 | Other Android versions |
 | --- | --- | --- | --- |
 | Reading form values (`getFormFields`) | Supported | Supported | Supported |
-| Form fields on the page, with their values and signature appearances | Drawn | Drawn | Drawn |
+| Form fields on the page, with their values and signature appearances | Drawn | Drawn | Drawn from the stored appearance |
 | Filling in, by touch and with `setFormFieldValues` | Supported | Supported | Unsupported: touches do nothing, `setFormFieldValues` rejects with `not-supported` |
 | Exporting the filled-in form (`exportDocument`) | Supported | Supported | Copies the file unchanged |
 | Highlight, free text, sticky note | Drawn | Drawn | Drawn |
