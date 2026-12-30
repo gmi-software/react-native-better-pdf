@@ -312,7 +312,11 @@ function HookCard() {
 function HookDocument() {
   const [name, setName] = useState<FixtureName>('metadata-encrypted');
   const [password, setPassword] = useState<string>();
-  const [title, setTitle] = useState('-');
+  const [read, setRead] = useState<{
+    document?: PdfDocument;
+    title: string;
+    count: number;
+  }>({ title: '-', count: 0 });
   const { status, document, error, reload } = usePdfDocument(
     { uri: `${FIXTURE_SERVER}/${name}.pdf` },
     { password },
@@ -321,19 +325,21 @@ function HookDocument() {
   useEffect(() => {
     if (document === undefined) return;
     let isCurrent = true;
+    const show = (title: string) => {
+      if (isCurrent)
+        setRead(({ count }) => ({ document, title, count: count + 1 }));
+    };
     document.getMetadata().then(
-      (metadata) => {
-        if (isCurrent) setTitle(metadata.title ?? 'none');
-      },
-      (reason) => {
-        if (isCurrent) setTitle(describeError(reason));
-      },
+      (metadata) => show(metadata.title ?? 'none'),
+      (reason) => show(describeError(reason)),
     );
     return () => {
       isCurrent = false;
     };
   }, [document]);
 
+  const title =
+    document !== undefined && read.document === document ? read.title : '-';
   const result =
     document !== undefined
       ? `${document.pageCount} pages`
@@ -346,7 +352,7 @@ function HookDocument() {
       <Button title="Other file" onPress={() => setName('page-boxes')} />
       <Button title="Reload hook" onPress={reload} />
       <Text testID="doc-hook" style={styles.line}>
-        {`hook: ${status} ${result}, title ${title}`}
+        {`hook: ${status} ${result}, title ${title}, read ${read.count}`}
       </Text>
     </>
   );

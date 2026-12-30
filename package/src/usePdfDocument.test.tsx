@@ -259,6 +259,24 @@ describe('usePdfDocument', () => {
     expect(state().status).toBe('loading');
   });
 
+  test('reload from a child’s layout effect opens the source of that render', async () => {
+    function Child({ uri, reload }: { uri: string; reload: () => void }) {
+      useLayoutEffect(() => {
+        if (uri === 'b') reload();
+      }, [uri, reload]);
+      return null;
+    }
+    function Parent({ uri }: { uri: string }) {
+      const { reload } = usePdfDocument({ uri, cacheKey: 'document' });
+      return <Child uri={uri} reload={reload} />;
+    }
+    const renderer = render(<Parent uri="a" />);
+    await lastOpen().finish();
+    update(renderer, <Parent uri="b" />);
+    expect(opens).toHaveLength(2);
+    expect(lastOpen().source).toEqual({ uri: 'b', cacheKey: 'document' });
+  });
+
   test('base64 sources are compared by their text', async () => {
     const renderer = render(<Probe source={{ base64: 'QQ==' }} />);
     await lastOpen().finish();

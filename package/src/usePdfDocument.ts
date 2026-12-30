@@ -1,7 +1,7 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -101,7 +101,8 @@ export function usePdfDocument(
   if (!isSameDocument || isRetry) setRequest(next);
 
   const latest = useRef({ next, onProgress });
-  useLayoutEffect(() => {
+  // Before every layout effect, also a child's, which may call `reload`.
+  useInsertionEffect(() => {
     latest.current = { next, onProgress };
   });
 
