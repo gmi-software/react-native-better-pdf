@@ -86,8 +86,8 @@ For an overview of what each platform supports, see the
   - Documents are parsed in-process; the platform recommends an isolated
     process for untrusted input, which this library does not provide.
   - A page that cannot be rendered, or running out of memory while
-    rendering, is reported through `onError` after `onLoad` (with
-    `error.page`), and the document stays open (see
+    rendering, is reported through `onPageError` (1.4+), or `onError` without it, after
+    `onLoad` (with `error.page`), and the document stays open (see
     [Errors](api.md#errors)). iOS reports load failures only.
 - **iOS**: PDFKit does not expose cache statistics; `getStats()` reports
   `-1` for them.

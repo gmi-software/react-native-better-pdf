@@ -29,6 +29,14 @@ export function Viewer() {
         source={{ uri: 'https://example.com/b.pdf' }}
         onError={logError}
       />
+      <PdfView
+        source={{ uri: 'https://example.com/c.pdf' }}
+        onError={setError}
+        onPageError={({ code, page }) => {
+          const failed: 'page-render-failed' | 'out-of-memory' = code;
+          console.log(failed, page.toFixed());
+        }}
+      />
     </>
   );
 }

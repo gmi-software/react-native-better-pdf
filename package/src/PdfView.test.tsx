@@ -152,7 +152,7 @@ const { PdfPageOverlay } = await import('./PdfPageOverlay');
 const { PdfMethodError } = await import('./PdfMethodError');
 const { resetIgnoredKeyWarnings } = await import('./source');
 import type { PdfViewRef } from './PdfView';
-import type { PdfError } from './types/PdfError';
+import type { PdfError, PdfPageError } from './types/PdfError';
 import type { PdfViewStats } from './types/PdfViewStats';
 
 // ---------------------------------------------------------------------------
@@ -658,6 +658,7 @@ describe('PdfView', () => {
       'onLoad',
       'onLoadProgress',
       'onError',
+      'onPageError',
       'onPageChange',
       'onLinkPress',
       'onPageTap',
@@ -1512,6 +1513,69 @@ describe('PdfView', () => {
   });
 });
 
+describe('PdfView onPageError', () => {
+  const globals = globalThis as { __DEV__?: boolean };
+  const loadError: PdfError = { code: 'invalid-pdf', message: 'Not a PDF' };
+  const pageError: PdfError = {
+    code: 'page-render-failed',
+    message: 'Rendering page 2 failed',
+    page: 2,
+  };
+  const emitError = (error: PdfError) =>
+    (lastHost().onError as { f: (error: PdfError) => void }).f(error);
+
+  afterEach(() => {
+    delete globals.__DEV__;
+  });
+
+  test('receives page failures instead of onError', () => {
+    const errors: PdfError[] = [];
+    const pageErrors: PdfPageError[] = [];
+    render(
+      <PdfView
+        source={{ uri: 'x' }}
+        onError={(error) => errors.push(error)}
+        onPageError={(error) => pageErrors.push(error)}
+      />,
+    );
+    emitError(loadError);
+    emitError(pageError);
+    expect(errors).toEqual([loadError]);
+    expect(pageErrors).toEqual([pageError as PdfPageError]);
+  });
+
+  test('alone subscribes to native errors, and stays off the box', () => {
+    render(<PdfView source={{ uri: 'x' }} onPageError={() => {}} />);
+    expect(lastHost().onError).toBeDefined();
+    expect(boxRenders.at(-1)).not.toHaveProperty('onPageError');
+  });
+
+  test('alone still warns in development about load failures only', () => {
+    globals.__DEV__ = true;
+    const warn = console.warn;
+    const warnings: string[] = [];
+    console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
+    try {
+      const pageErrors: PdfPageError[] = [];
+      render(
+        <PdfView
+          source={{ uri: 'x' }}
+          onPageError={(error) => pageErrors.push(error)}
+        />,
+      );
+      emitError(pageError);
+      expect(warnings).toEqual([]);
+      emitError(loadError);
+      expect(warnings).toEqual([
+        '[react-native-better-pdf] invalid-pdf. Pass onError to handle load failures; error.message says why.',
+      ]);
+      expect(pageErrors).toHaveLength(1);
+    } finally {
+      console.warn = warn;
+    }
+  });
+});
+
 describe('PdfView without onError', () => {
   const globals = globalThis as { __DEV__?: boolean };
   const warn = console.warn;
@@ -1571,7 +1635,7 @@ describe('PdfView without onError', () => {
       page: 4,
     });
     expect(warnings).toEqual([
-      '[react-native-better-pdf] page-render-failed. Pass onError to handle page failures; error.message says why.',
+      '[react-native-better-pdf] page-render-failed. Pass onPageError or onError to handle page failures; error.message says why.',
     ]);
   });
 

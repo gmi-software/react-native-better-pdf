@@ -26,7 +26,7 @@ export declare function pdfLoadEvent(
   },
 ): PdfLoadEvent;
 
-/** An `onError` argument for a page; `message` is filled in. */
+/** An `onPageError` or `onError` argument for a page; `message` is filled in. */
 export declare function pdfError(
   error: Omit<PdfPageError, 'message'> & { message?: string },
 ): PdfPageError;
