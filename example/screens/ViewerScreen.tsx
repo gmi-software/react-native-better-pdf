@@ -674,15 +674,14 @@ export function ViewerScreen({
               );
             }}
             onError={(pdfError) => {
-              if (pdfError.page != null) {
-                setLastEvent(
-                  `error: ${pdfError.code} on page ${pdfError.page + 1}`,
-                );
-              } else {
-                logEvent('error');
-                setState({ kind: 'failed', source, error: pdfError });
-              }
+              logEvent('error');
+              setState({ kind: 'failed', source, error: pdfError });
             }}
+            onPageError={(pdfError) =>
+              setLastEvent(
+                `error: ${pdfError.code} on page ${pdfError.page + 1}`,
+              )
+            }
           >
             {entry.overlays === true && (
               <DemoOverlays

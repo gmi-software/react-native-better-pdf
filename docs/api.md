@@ -50,7 +50,8 @@ same as leaving it out, and `onError`'s argument can be stored or handled as a
 | `onLoad` | `({ pageCount, firstPageWidth, firstPageHeight, filePath?, isStale, sources }) => void` | | first page's size in PDF points, as displayed (crop box, rotation applied); `filePath`: the local file being displayed (downloaded copy, local file or extracted asset; not for `{ base64 }`, `content://` or several sources); `isStale`: an outdated stored copy shown because the server could not be reached (see [Offline reading and caching](guides/offline-and-caching.md)); `sources`: each source's `{ pageCount, firstPage, filePath?, isStale }` |
 | `onLoadProgress` | `({ loadedBytes, totalBytes? }) => void` | | remote downloads (not when a stored copy is used) and, on Android, `content://` documents that are copied (see [Sources and loading](guides/sources-and-loading.md#content-uris-on-android)); at most every 100 ms plus once on completion |
 | `onPageChange` | `({ page, pageCount }) => void` | | zero-based; once for the first page shown, after `onLoad` (also after a `source` change), then on every change. On iOS a view that has no width at load can report page 0 first, then `initialPage` once laid out |
-| `onError` | `(error: PdfLoadError \| PdfPageError) => void` | | without `error.page`: the load failed and nothing is shown; with `error.page` (Android only): a page could not be rendered after `onLoad`, and the document stays open; see [Errors](#errors) |
+| `onError` | `(error: PdfLoadError \| PdfPageError) => void` | | without `error.page`: the load failed and nothing is shown; with `error.page` (Android only, without `onPageError`): a page could not be rendered after `onLoad`, and the document stays open; see [Errors](#errors) |
+| `onPageError` | `(error: PdfPageError) => void` | | (1.4+, Android only) a page could not be rendered after `onLoad`, and the document stays open; with it, `onError` reports load failures only |
 | `onLinkPress` | `({ url }) => void` | | tap on a URL link; the viewer never opens URLs itself |
 | `onPageTap` | `({ page, x, y }) => void` | | tap on a page outside links; zero-based page, `x`/`y` in PDF points from the top-left of the page as displayed (crop box, rotation applied) |
 | `onScaleChange` | `({ scale }) => void` | | once per settled zoom change (pinch/double-tap end, `zoomTo`); relative to the fitted page |
@@ -209,9 +210,10 @@ path is still visible. Load failures carry
 source; unset when the set failed as a whole, as when Android runs out of
 memory laying out many sources' pages).
 
-On Android, `onError` also comes after `onLoad` when a page cannot be
-rendered: `page-render-failed`, or `out-of-memory` while rendering, both
-with `error.page` and without `error.sourceIndex`. The document stays
+On Android, a page that cannot be rendered is reported after `onLoad`, to
+`onPageError` (1.4+) or, without it, to `onError`: `page-render-failed`, or
+`out-of-memory` while rendering, both with `error.page` and without
+`error.sourceIndex`. The document stays
 open and the other pages keep working (on Android 8.0 and 8.1, not after
 another document could not be opened; see above):
 
@@ -220,11 +222,12 @@ another document could not be opened; see above):
 - `out-of-memory`: the viewer frees memory and tries the page again later.
   Reported once per document.
 
-`onError` receives a `PdfLoadError` or a `PdfPageError`, and
+`onPageError` receives a `PdfPageError`. `onError` receives a `PdfLoadError`
+or, without `onPageError`, a `PdfPageError`, and
 `error.page !== undefined` tells them apart (it narrows the type to
 `PdfPageError`). iOS reports load failures only (PDFKit draws the pages).
 
-Without `onError`, development builds warn about failures with
+Without a handler for them, development builds warn about failures with
 `console.warn`, once per source and code; release builds print nothing.
 The warning names the code but leaves out the message, which can quote the
 source URL, header names and their tokens.
@@ -300,7 +303,7 @@ is the platform's text (on Android with the stack trace), for logging.
 | `PdfSource` / `PdfUriSource` / `PdfFileSource` / `PdfBase64Source` | Where a document comes from: a URI (with cache options for downloads), a file path, a base64 string or a bundled asset; all but the asset can carry their own `password` |
 | `PdfLoadedSource` | One source as `onLoad` reports it: `{ pageCount, firstPage, filePath?, isStale }` |
 | `PdfError` / `PdfErrorCode` | Errors and their stable codes |
-| `PdfLoadError` / `PdfPageError` | `onError`'s argument: a load failure, or a page that could not be rendered after `onLoad` (Android, with `page`) |
+| `PdfLoadError` / `PdfPageError` | `onError`'s and `onPageError`'s argument: a load failure, or a page that could not be rendered after `onLoad` (Android, with `page`) |
 | `PdfOpenErrorCode` / `PdfDownloadErrorCode` | The codes `PdfDocument.open` and `PdfCache.download` can reject with, see [their errors](#pdfdocumentopen-and-pdfcachedownload-errors) |
 | `PdfMethodErrorCode` | The stable codes of `PdfMethodError`, see [Method errors](#method-errors) |
 | `PdfViewport` | A reading position: `{ page, x, y, scale }` |
