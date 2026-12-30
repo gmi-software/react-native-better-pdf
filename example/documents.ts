@@ -344,8 +344,9 @@ export const DOCUMENTS: DocumentEntry[] = [
   {
     id: 'base64-encrypted',
     title: 'Base64 encrypted',
-    subtitle: '{ base64 } of encrypted, password "secret"',
+    subtitle: '{ base64 } of encrypted, password "secret"; Swap: outline',
     resolve: () => base64Fixture('encrypted'),
+    alternate: () => base64Fixture('outline'),
   },
   {
     id: 'password-events',

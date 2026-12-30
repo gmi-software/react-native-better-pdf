@@ -23,6 +23,10 @@ import java.util.concurrent.atomic.AtomicReference
  * no retained memory) because it does not touch pages; so at most
  * [MAX_OPEN_RENDERERS] sources keep one open.
  *
+ * Where the renderer takes no password, a password-protected source is
+ * rendered from a decrypted copy, made once before its renderer first
+ * opens ([UnlockedCopy]).
+ *
  * Threads: the worker resolves, opens and closes; reads and writes take
  * duplicates of the descriptors from any thread, the search from the main
  * thread.
@@ -32,6 +36,8 @@ internal class DocumentSources(
   context: Context,
   private val openSource: PdfSourceResolver.(NativePdfSource, (Long, Long?, Boolean) -> Unit) -> ResolvedSource,
   private val openRenderer: (ParcelFileDescriptor, String?) -> DocumentRenderer,
+  /** Writes a source's decrypted copy, when it needs one ([UnlockedCopy.write]). */
+  private val unlock: (DocumentReads, isCancelled: () -> Boolean) -> ParcelFileDescriptor?,
   /** The form as filled in so far, applied to every renderer opened. */
   private val formEdits: () -> List<FormEdit>,
   private val rendererRecycles: AtomicLong,
@@ -41,6 +47,8 @@ internal class DocumentSources(
     val resolver = PdfSourceResolver(appContext)
     /** Under [lock]: reads duplicate it on other threads. */
     var master: ParcelFileDescriptor? = null
+    /** The decrypted copy renderers open instead of [master], when there is one. Under [lock]. */
+    var unlocked: ParcelFileDescriptor? = null
     var renderer: DocumentRenderer? = null
     var pagesOpenedByRenderer = 0
     var resolvedSource: ResolvedSource? = null
@@ -51,8 +59,20 @@ internal class DocumentSources(
     /** Set once the file's links are read: the renderer's are not read then. */
     @Volatile var hasFileLinks = false
 
-    /** Outline, page sizes and page images, each on its own duplicate of the descriptor. */
-    val reads = DocumentReads(source.password) { duplicate(this) }
+    /**
+     * Outline, page sizes and page images, each on its own duplicate of the
+     * descriptor. Replaced with the file when it is downloaded again: it
+     * caches what it read.
+     */
+    @Volatile var reads = newReads()
+      private set
+
+    private fun newReads() = DocumentReads(source.password, { duplicateOriginal(this) }, { duplicate(this) })
+
+    /** Forgets what [reads] read: the file is about to be downloaded again. */
+    fun renewReads() {
+      reads = newReads()
+    }
 
     fun resolved(file: ResolvedSource) {
       resolvedSource = file
@@ -62,6 +82,7 @@ internal class DocumentSources(
 
   private val appContext = context.applicationContext
   private val lock = Any()
+  @Volatile private var cancelled = false
   val segments = sources.mapIndexed { index, source -> Segment(index, source) }
 
   /** The source whose file is the whole document; null with several. */
@@ -110,14 +131,34 @@ internal class DocumentSources(
       progress.report(segment.index, loadedBytes, totalBytes, isComplete)
     }.also(segment::resolved)
 
-  /** Opens every source's renderer, which stays open: its page count and the size of its first page. Worker thread. */
+  /**
+   * Opens every source's renderer, which stays open: its page count and the
+   * size of its first page. Worker thread. Where the renderer takes no
+   * password, a source that needs a decrypted copy gets it first.
+   */
   fun openFirstPages(progress: SourcesProgress): List<Pair<Int, PdfDocumentLayout.PageSize>> = segments.map { segment ->
     segment.attributed {
       checkNotNull(segment.resolvedSource).readOrRefetch(reopen = { mode ->
         closeRenderer(segment)
         close(segment)
+        segment.renewReads()
         resolve(segment, progress, segment.source.refetching(mode))
-      }) { openFirstPage(segment) }
+      }) {
+        unlockCopy(segment)
+        openFirstPage(segment)
+      }
+    }
+  }
+
+  private fun unlockCopy(segment: Segment) {
+    if (DocumentRenderer.takesPasswords) return
+    val copy = unlock(segment.reads) { cancelled } ?: return
+    synchronized(lock) {
+      if (segment.master == null) {
+        copy.closeQuietly()
+        throw InterruptedException()
+      }
+      segment.unlocked = copy
     }
   }
 
@@ -156,7 +197,7 @@ internal class DocumentSources(
     try {
       closeRenderer(segment)
       while (openRenderers.size >= MAX_OPEN_RENDERERS) closeRenderer(openRenderers.first())
-      val descriptor = synchronized(lock) { segment.master } ?: throw IllegalStateException("Document closed")
+      val descriptor = synchronized(lock) { segment.unlocked ?: segment.master } ?: throw IllegalStateException("Document closed")
       return openRenderer(descriptor.dup(), segment.password).also {
         segment.renderer = it
         segment.pagesOpenedByRenderer = 0
@@ -180,11 +221,16 @@ internal class DocumentSources(
   }
 
   /**
-   * A duplicate of [segment]'s open descriptor, ours to close. Taken under
-   * the lock so the worker cannot close (and the OS reuse) the descriptor
-   * number in between.
+   * A duplicate of the descriptor [segment]'s renderers open — its
+   * decrypted copy, if it has one — ours to close. Taken under the lock so
+   * the worker cannot close (and the OS reuse) the descriptor number in
+   * between.
    */
   fun duplicate(segment: Segment): ParcelFileDescriptor =
+    synchronized(lock) { (segment.unlocked ?: segment.master)?.dup() } ?: throw PdfMethodException.closed()
+
+  /** Like [duplicate], of the file as opened, never the decrypted copy. */
+  fun duplicateOriginal(segment: Segment): ParcelFileDescriptor =
     synchronized(lock) { segment.master?.dup() } ?: throw PdfMethodException.closed()
 
   /** A duplicate of every source's descriptor, for a search; null unless all could be taken. Main thread: never throws. */
@@ -193,7 +239,7 @@ internal class DocumentSources(
     try {
       synchronized(lock) {
         for (segment in segments) {
-          val descriptor = segment.master?.dup() ?: break
+          val descriptor = (segment.unlocked ?: segment.master)?.dup() ?: break
           taken.add(PdfSearchTask.Source(descriptor, segment.password))
         }
       }
@@ -204,8 +250,11 @@ internal class DocumentSources(
     return null
   }
 
-  /** Stops resolving the sources: downloads in progress end. */
-  fun cancel() = segments.forEach { it.resolver.cancel() }
+  /** Stops resolving the sources: downloads and decrypted copies in progress end. */
+  fun cancel() {
+    cancelled = true
+    segments.forEach { it.resolver.cancel() }
+  }
 
   /** Closes every renderer and descriptor. Worker thread. */
   fun closeAll() = segments.forEach { segment ->
@@ -216,6 +265,8 @@ internal class DocumentSources(
   private fun close(segment: Segment) = synchronized(lock) {
     segment.master?.closeQuietly()
     segment.master = null
+    segment.unlocked?.closeQuietly()
+    segment.unlocked = null
   }
 
   /** [block]'s failure as one of this source's: what cannot be opened is named by its index. */

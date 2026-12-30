@@ -248,12 +248,9 @@ test('a stored copy that needs a password is kept', async ({
   screen,
 }) => {
   await tapInView(device, screen, 'Open Locked');
-  // Android 12–14 without SDK extension 13 cannot open it at all.
-  await expect(
-    screen
-      .getByText('password-required')
-      .or(screen.getByText('unsupported-pdf')),
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(screen.getByText('password-required')).toBeVisible({
+    timeout: 15_000,
+  });
   await backToList(screen);
   await screen.scrollUntilVisible(status(screen, 'locked'));
   await expect(status(screen, 'locked')).toHaveText(SAVED_SESSION);

@@ -1,5 +1,7 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
+
 /**
  * Random access to the objects of a PDF file, objects in object streams
  * included, through its [crossReferences] (read from the file unless
@@ -9,18 +11,27 @@ package com.margelo.nitro.betterpdf.outline
  * [resolve] returns counts as held by the caller until the [releasing]
  * block around the call ends.
  *
- * Encrypted documents are rejected: their strings (outline titles) would
- * need the security handler.
+ * An encrypted document is read through its [PdfDecryption]: the strings
+ * of objects in the file and the data of their streams are decrypted as
+ * they are read. Without one, it is opened without a password, which
+ * documents protected by an owner password only allow.
+ *
+ * @throws EncryptedPdfException when the document is encrypted, and needs
+ *   a password or a security handler not implemented here.
  */
 class PdfDocumentReader internal constructor(
   private val source: PdfByteSource,
   crossReferences: PdfCrossReferences,
   private val budget: ScanBudget,
+  decryption: PdfDecryption?,
+  /** Reads the encryption dictionary, before there is a [PdfDecryption]: nothing is decrypted. */
+  forEncryption: Boolean = false,
 ) {
   constructor(
     source: PdfByteSource,
     crossReferences: PdfCrossReferences = PdfCrossReferences.read(source),
-  ) : this(source, crossReferences, ScanBudget(source.size))
+    decryption: PdfDecryption? = null,
+  ) : this(source, crossReferences, ScanBudget(source.size), decryption)
 
   val trailer: PdfObject.Dictionary = crossReferences.trailer
   private val xref: XrefTable = crossReferences.entries
@@ -36,11 +47,14 @@ class PdfDocumentReader internal constructor(
   /** Reads cut short by the nesting limit, or by a reference back to an object being read. */
   private var truncatedReads = 0
 
-  init {
-    if (trailer["Encrypt"] != null && trailer["Encrypt"] != PdfObject.Null) {
-      throw EncryptedPdfException()
-    }
+  private val decryption: PdfDecryption? = when {
+    forEncryption -> null
+    decryption != null -> decryption
+    else -> PdfDecryption.open(source, crossReferences, password = null)
   }
+
+  /** The object number and generation of each stream read from the file, by where its data is: its key. */
+  private val streamOwners = HashMap<Long, Long>()
 
   /** Follows references (bounded) and returns the direct object; null when missing. */
   fun resolve(value: PdfObject?): PdfObject? {
@@ -53,13 +67,20 @@ class PdfDocumentReader internal constructor(
   }
 
   /**
-   * Decoded data of [stream].
+   * Decoded data of [stream], an object this reader returned; decrypted
+   * when the document is encrypted.
    *
    * @throws PdfFormatException when it cannot be decoded, or this read's
    *   budget for streams is spent.
    */
   fun streamData(stream: PdfObject.Stream): ByteArray {
-    return StreamDecoder.read(source, stream, budget, ::resolve)
+    val decryption = decryption
+    val owner = streamOwners[stream.dataOffset]
+    if (decryption == null || owner == null) return StreamDecoder.read(source, stream, budget, resolve = ::resolve)
+    val method = decryption.streamMethod(stream.dictionary, ::resolve)
+    val number = (owner shr 16).toInt()
+    val generation = (owner and 0xffff).toInt()
+    return StreamDecoder.read(source, stream, budget, decrypt = { decryption.decryptStream(method, it, number, generation) }, resolve = ::resolve)
   }
 
   /** [ScanBudget.releasing]. */
@@ -129,11 +150,80 @@ class PdfDocumentReader internal constructor(
     }
   }
 
-  private fun readInFile(offset: Long): PdfObject? {
-    val parser = PdfParser(source, offset, budget)
-    parser.readIndirectHeader() ?: return null
-    return parser.readIndirectBody(::lengthOf)
+  private fun readInFile(offset: Long): PdfObject? = readStoredAt(offset)?.value
+
+  /**
+   * Object [number] as the file stores it, for a copy of the file: the
+   * numbers of its header and its value, strings decrypted; null when it is
+   * not in the file itself (in an object stream, missing) or cannot be read.
+   */
+  internal fun readStored(number: Int): StoredObject? {
+    val offset = (xref[number] as? XrefEntry.InFile)?.offset ?: return null
+    return try {
+      readStoredAt(offset)
+    } catch (error: ScanBudget.Exceeded) {
+      throw error
+    } catch (error: PdfFormatException) {
+      null
+    }
   }
+
+  private fun readStoredAt(offset: Long): StoredObject? {
+    val parser = PdfParser(source, offset, budget)
+    val header = parser.readIndirectHeader() ?: return null
+    val value = parser.readIndirectBody(::lengthOf)
+    val decryption = decryption ?: return StoredObject(header, value, encrypted = false)
+    // The header's numbers made the key, whatever the cross-references say.
+    if (header.number == decryption.encryptionObject || isCrossReferenceStream(value)) return StoredObject(header, value, encrypted = false)
+    if (value is PdfObject.Stream && streamOwners.put(value.dataOffset, (header.number.toLong() shl 16) or (header.generation.toLong() and 0xffff)) == null) {
+      budget.keep(STREAM_OWNER_BYTES)
+    }
+    if (!decryption.encryptsStrings) return StoredObject(header, value, encrypted = true)
+    return StoredObject(header, decrypted(value, header, decryption), encrypted = true)
+  }
+
+  /** [value] with its strings decrypted; the same object when it has none. */
+  private fun decrypted(value: PdfObject, owner: PdfObject.Reference, decryption: PdfDecryption): PdfObject = when (value) {
+    is PdfObject.Str -> {
+      budget.spend(value.bytes.size.toLong())
+      PdfObject.Str(decryption.decryptString(value.bytes, owner.number, owner.generation)).also { budget.hold(it.heldBytes()) }
+    }
+    is PdfObject.Array -> {
+      val items = value.items.map { decrypted(it, owner, decryption) }
+      if (items.indices.all { items[it] === value.items[it] }) {
+        value
+      } else {
+        budget.hold(HeldBytes.ARRAY + HeldBytes.ITEM.toLong() * items.size)
+        PdfObject.Array(items)
+      }
+    }
+    is PdfObject.Dictionary -> {
+      // Signatures sign the file's bytes: their /Contents is not encrypted.
+      // Their /Type is optional.
+      val signature = value["Type"] == SIGNATURE || value["Type"] == TIMESTAMP || value["ByteRange"] != null
+      var changed = false
+      val entries = value.entries.mapValuesTo(LinkedHashMap(value.entries.size)) { (key, item) ->
+        val decrypted = if (signature && key == "Contents") item else decrypted(item, owner, decryption)
+        if (decrypted !== item) changed = true
+        decrypted
+      }
+      if (!changed) {
+        value
+      } else {
+        budget.hold(HeldBytes.DICTIONARY + HeldBytes.ENTRY.toLong() * entries.size)
+        PdfObject.Dictionary(entries)
+      }
+    }
+    is PdfObject.Stream -> {
+      val dictionary = decrypted(value.dictionary, owner, decryption) as PdfObject.Dictionary
+      if (dictionary === value.dictionary) value else value.copy(dictionary = dictionary)
+    }
+    else -> value
+  }
+
+  /** Cross-reference streams are not encrypted (§7.6.2). */
+  private fun isCrossReferenceStream(value: PdfObject?): Boolean =
+    value is PdfObject.Stream && value.dictionary["Type"] == CROSS_REFERENCE
 
   private fun lengthOf(value: PdfObject): Int? = (resolve(value) as? PdfObject.Number)?.intValue
 
@@ -210,18 +300,27 @@ class PdfDocumentReader internal constructor(
     return ObjectStreamIndex(data, first, offsets)
   }
 
-  private companion object {
-    const val MAX_REFERENCE_HOPS = 16
-    const val MAX_NESTED_READS = 32
-    const val MAX_CACHED_BYTES = 4L shl 20
-    const val MAX_CACHED_OBJECT_BYTES = MAX_CACHED_BYTES / 2
+  internal companion object {
+    /** A reader of the encryption dictionary: the cross-references' objects, nothing decrypted. */
+    fun encryptionReader(source: PdfByteSource, crossReferences: PdfCrossReferences) =
+      PdfDocumentReader(source, crossReferences, ScanBudget(source.size), decryption = null, forEncryption = true)
+
+    private val SIGNATURE = PdfObject.Name("Sig")
+    private val TIMESTAMP = PdfObject.Name("DocTimeStamp")
+    private val CROSS_REFERENCE = PdfObject.Name("XRef")
+    /** What [streamOwners] takes for a stream. */
+    private const val STREAM_OWNER_BYTES = 64L
+    private const val MAX_REFERENCE_HOPS = 16
+    private const val MAX_NESTED_READS = 32
+    private const val MAX_CACHED_BYTES = 4L shl 20
+    private const val MAX_CACHED_OBJECT_BYTES = MAX_CACHED_BYTES / 2
     /** What the cache takes for an object besides the object: a null takes nothing itself. */
-    const val CACHED_ENTRY_BYTES = 96L
+    private const val CACHED_ENTRY_BYTES = 96L
     /** A unit of work for as many bytes of an object taken from the cache: a fifth or less of what parsing them took. */
-    const val CACHED_BYTES_PER_UNIT = 8
-    const val MAX_KEPT_STREAM_BYTES = 16L shl 20
+    private const val CACHED_BYTES_PER_UNIT = 8
+    private const val MAX_KEPT_STREAM_BYTES = 16L shl 20
     /** What remembering that an object stream cannot be read takes ([ScanBudget.keep]). */
-    const val INVALID_STREAM_BYTES = 64L
+    private const val INVALID_STREAM_BYTES = 64L
   }
 }
 

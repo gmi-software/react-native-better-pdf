@@ -115,9 +115,11 @@ package/
     HybridBetterPdfDocument.kt     BetterPdfDocument: the FD and one worker thread, no open renderer
     DocumentReads.kt               outline, metadata, page sizes, page images on duplicated FDs
                                    (view session and document)
+    UnlockedCopy.kt                a protected document's decrypted copy, for renderers that take no password
     PageImageRequest.kt            renderPage validation and file write (view and document)
     PdfMethodException.kt          a method's rejection as `[code] message`
     outline/                       bounded PDF parser: outline, page tree, /Info (PdfDate)
+      security/                    standard security handler: decrypts password-protected documents
   android/src/main/cpp/
     cpp-adapter.cpp                JNI_OnLoad: Nitro's natives, then NativeBase64Document's and NativePageCoverage's
     Base64Document.{hpp,cpp}       pure: base64 decoding by the library's rules (same as iOS)
@@ -145,7 +147,7 @@ the render thread, once per render (see "Cache strategy").
 | `getStats`                                  | JS thread, lock-protected snapshot   | JS thread, `@Volatile` / atomic counters         |
 | `getOutline` (first call; then cached)      | main → `com.betterpdf.read` queue, separate `PDFDocument` | main, after earlier form work → the document's `BetterPdf-read` thread (in call order with page images and page sizes, exits when idle), duplicated FD (`outline/` reader) |
 | `renderPage`                                | main → `com.betterpdf.read` queue: separate `PDFDocument`, `UIGraphicsImageRenderer`, file write | main, after earlier form work → the document's `BetterPdf-read` thread (in call order): separate renderer on a duplicated FD (closed after the page), PNG/JPEG encode, file write |
-| `getPageSizes` (first call; then cached)    | main → `com.betterpdf.read` queue, separate `PDFDocument` | main, after earlier form work → `BetterPdf-read` thread, duplicated FD: page tree (`outline/` reader); encrypted: a separate renderer opening each page |
+| `getPageSizes` (first call; then cached)    | main → `com.betterpdf.read` queue, separate `PDFDocument` | main, after earlier form work → `BetterPdf-read` thread, duplicated FD: page tree (`outline/` reader, which decrypts); a tree it cannot read: a separate renderer opening each page |
 | `exportDocument`                            | main → `com.betterpdf.write` queue: separate `PDFDocument` (nothing filled in: a file copy), file write | main, after earlier form work → the document's `BetterPdf-write` thread: separate renderer on a duplicated FD (no form support: a file copy), file write |
 | `getFormFields`                             | main: the changed fields' values → `com.betterpdf.read` queue: separate `PDFDocument` filled in with them, every widget page read | main → the document's `BetterPdf-render` thread (form work in call order) |
 | `setFormFieldValues`, the reader's form edits | main: PDFKit's widgets of the fields' pages only (field → pages index from the page dictionaries) | main → `BetterPdf-render` thread (form work in call order); results on main |
@@ -228,8 +230,9 @@ viewport change (main)
   direction is discarded.
 - **Links**: read from the file once it opens, by the Kotlin parser on a
   thread of its own (`PdfLinkReader`: every Android version, every link
-  form), and kept per page on the UI thread. Where the parser cannot read
-  the file (encrypted, or a page tree the renderer disagrees with), each
+  form, password-protected documents decrypted), and kept per page on the
+  UI thread. Where the parser cannot read the file (encrypted with
+  certificates, or a page tree the renderer disagrees with), each
   page's links come from the renderer instead, read on the render thread
   while the page is open for its first render (`DocumentPage.readLinks`,
   API 35+ or `PdfRendererPreV`). A confirmed single tap is mapped to page
@@ -542,9 +545,11 @@ fetch(source) ──► stored copy fresh for source.maxAgeMs? ──yes──�
   `PdfView`s render one page at a time between them, and a closing
   document's in-flight render can delay the next document's first page by
   one render.
-- **Passwords on Android need API 35+, or API 31–34 with SDK extension 13**
-  (`LoadParams` with `PdfRenderer` or `PdfRendererPreV`, chosen by
-  `DocumentRenderer.open`). Other devices report `unsupported-pdf`.
+- **Android's renderer takes a password only on API 35+, or API 31–34 with
+  SDK extension 13** (`LoadParams` with `PdfRenderer` or `PdfRendererPreV`,
+  chosen by `DocumentRenderer.open`). Elsewhere the library checks the
+  password itself and renders from a decrypted copy in a cache file without
+  a name (`UnlockedCopy`, `outline/security/DecryptedCopy`).
 - **Android page positions are estimates until visited** in documents whose
   pages differ in size (see "Page sizes" above).
 - **Untrusted documents** are parsed in-process by the platform renderers.

@@ -3,9 +3,10 @@ import type { PdfViewProps, PdfViewRef } from '../PdfView';
 
 /**
  * The features this device supports, as returned by
- * {@linkcode PdfCapabilities.get}. All `true` on iOS. On Android all four
- * come from the platform renderer: `true` on Android 15+ and on Android
- * 12–14 with SDK extension 13, `false` on other versions.
+ * {@linkcode PdfCapabilities.get}. All `true` on iOS. On Android
+ * `passwords` is `true` and the others come from the platform renderer:
+ * `true` on Android 15+ and on Android 12–14 with SDK extension 13, `false`
+ * on other versions.
  *
  * Viewing, links, the outline, page images and printing work on every
  * device and are not listed. Which annotations are drawn, and whether
@@ -35,10 +36,8 @@ export interface PdfDeviceCapabilities {
    */
   formFilling: boolean;
   /**
-   * Password-protected documents can be opened. When `false`, they fail
-   * with `unsupported-pdf` (never `password-required`), in `PdfView` and
-   * `PdfDocument.open` alike, so asking for a password does not help.
-   * Documents without protection open as usual.
+   * Password-protected documents can be opened, in `PdfView` and
+   * `PdfDocument.open` alike: `true` on every supported device.
    */
   passwords: boolean;
 }

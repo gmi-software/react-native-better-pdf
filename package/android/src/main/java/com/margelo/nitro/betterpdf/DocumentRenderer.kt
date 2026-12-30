@@ -20,8 +20,8 @@ internal interface DocumentRenderer : AutoCloseable {
   /**
    * Writes the document to [destination] without its password protection,
    * e.g. for the print spooler, which opens documents without a password.
-   * Only renderers that can open password-protected documents can (see
-   * [supportsPasswords]). Does not close [destination].
+   * Only renderers that take a password can (see [takesPasswords]). Does
+   * not close [destination].
    */
   fun writeUnprotected(destination: ParcelFileDescriptor)
 
@@ -39,17 +39,21 @@ internal interface DocumentRenderer : AutoCloseable {
   fun writeProtected(destination: ParcelFileDescriptor)
 
   companion object {
-    /** Whether this device can open password-protected documents. */
-    val supportsPasswords: Boolean get() = hasNewerRendererApi(Build.VERSION.SDK_INT, sExtensionVersion)
+    /**
+     * Whether this device's renderer takes a password: Android 15+, or
+     * 12–14 with SDK extension 13. Others open a password-protected
+     * document from a decrypted copy ([UnlockedCopy]).
+     */
+    val takesPasswords: Boolean get() = hasNewerRendererApi(Build.VERSION.SDK_INT, sExtensionVersion)
 
-    /** Whether this device can fill forms in and write documents: the same renderers. */
-    val supportsForms: Boolean get() = supportsPasswords
+    /** Whether this device can fill forms in and write documents: the renderers that take passwords. */
+    val supportsForms: Boolean get() = takesPasswords
 
     /** Whether a long press can select text: the same renderers. */
-    val supportsTextSelection: Boolean get() = supportsPasswords
+    val supportsTextSelection: Boolean get() = takesPasswords
 
     /** Whether `search()` can find text: the same renderers. */
-    val supportsSearch: Boolean get() = supportsPasswords
+    val supportsSearch: Boolean get() = takesPasswords
 
     /** Android 12–14 with SDK extension 13; API 35+ uses `PdfRenderer` itself. */
     @get:ChecksSdkIntAtLeast(api = PRE_V_EXTENSION_VERSION, extension = Build.VERSION_CODES.S)
@@ -87,7 +91,9 @@ internal interface DocumentRenderer : AutoCloseable {
     /**
      * Opens a document as the view and `PdfDocument` report it: like [open],
      * but failures are [PdfFailure]s with the codes apps match on, and
-     * [descriptor] is closed on failure.
+     * [descriptor] is closed on failure. A renderer that takes no password
+     * gets a password-protected document only when the parser could not
+     * decide it needs one ([UnlockedCopy.write]): it is unsupported then.
      */
     fun openOrFail(descriptor: ParcelFileDescriptor, password: String?): DocumentRenderer {
       try {
@@ -95,12 +101,8 @@ internal interface DocumentRenderer : AutoCloseable {
       } catch (error: SecurityException) {
         descriptor.closeQuietly()
         throw when {
-          !supportsPasswords ->
-            PdfFailure(
-              PdfErrorCode.UNSUPPORTED_PDF,
-              "Password-protected PDFs require Android 15, or Android 12–14 with the updated PDF module (SDK extension 13)",
-              cause = error,
-            )
+          !takesPasswords ->
+            PdfFailure(PdfErrorCode.UNSUPPORTED_PDF, "This password-protected PDF cannot be opened on this device", cause = error)
           password.isNullOrEmpty() ->
             PdfFailure(PdfErrorCode.PASSWORD_REQUIRED, "This PDF is password protected", cause = error)
           else ->

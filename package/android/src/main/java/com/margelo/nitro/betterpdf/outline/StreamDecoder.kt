@@ -16,20 +16,26 @@ object StreamDecoder {
   private const val MAX_JOINED_BYTES = 4 * 1024 * 1024
 
   /**
-   * Reads [stream]'s data from [source] and decodes it; it and what it
-   * decodes to are charged to [budget], as it decodes, and held
-   * ([ScanBudget.hold]).
+   * Reads [stream]'s data from [source], decrypts it with [decrypt] when
+   * the document is encrypted, and decodes it; it and what it decodes to
+   * are charged to [budget], as it decodes, and held ([ScanBudget.hold]).
    */
   internal fun read(
     source: PdfByteSource,
     stream: PdfObject.Stream,
     budget: ScanBudget,
+    decrypt: ((ByteArray) -> ByteArray)? = null,
     resolve: (PdfObject?) -> PdfObject?,
   ): ByteArray {
     if (stream.dataLength > MAX_DECODED_BYTES) throw PdfFormatException("Stream longer than $MAX_DECODED_BYTES bytes")
     // Before it is read: resolving the filters can read other streams meanwhile.
     budget.hold(stream.dataLength)
-    return decode(stream.dictionary, source.read(stream.dataOffset, stream.dataLength), budget, resolve)
+    val data = source.read(stream.dataOffset, stream.dataLength)
+    if (decrypt == null) return decode(stream.dictionary, data, budget, resolve)
+    budget.spendOnStream(data.size)
+    val decrypted = decrypt(data)
+    if (decrypted !== data) budget.hold(decrypted.size)
+    return decode(stream.dictionary, decrypted, budget, resolve)
   }
 
   private fun decode(
@@ -54,6 +60,8 @@ object StreamDecoder {
     filters.forEachIndexed { index, filter ->
       bytes = when (filter) {
         "FlateDecode", "Fl" -> unpredict(inflate(bytes, budget), parameters.getOrNull(index), budget, resolve)
+        // Decrypted before decoding (§7.4.10).
+        "Crypt" -> bytes
         else -> throw PdfFormatException("Unsupported filter /$filter")
       }
     }

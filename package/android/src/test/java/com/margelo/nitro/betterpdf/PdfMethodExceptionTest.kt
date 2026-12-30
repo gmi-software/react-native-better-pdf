@@ -41,7 +41,7 @@ class PdfMethodExceptionTest {
     assertEquals(Code.OUT_OF_MEMORY, OutOfMemoryError().toMethodException().code)
     assertEquals("[io-error] Could not write x", IOException("Could not write x").toMethodException().message)
     assertEquals(Code.INVALID_PDF, PdfFormatException("No trailer").toMethodException().code)
-    assertEquals(Code.NOT_SUPPORTED, EncryptedPdfException().toMethodException().code)
+    assertEquals(Code.NOT_SUPPORTED, EncryptedPdfException.Unsupported("certificates").toMethodException().code)
     val unknown = IllegalStateException("boom").toMethodException()
     assertEquals("[unknown] boom", unknown.message)
     assertEquals(Code.UNKNOWN, NullPointerException().toMethodException().code)

@@ -74,7 +74,7 @@ Callbacks take one event object, and `page` counts from 0. [Migrating from react
 | New Architecture / Fabric ([#878](https://github.com/wonday/react-native-pdf/issues/878) and others) | Built for Fabric on Nitro Views |
 | `react-native-blob-util` crashes and setup ([#796](https://github.com/wonday/react-native-pdf/issues/796) and others) | Not used: downloads are native |
 | Android "Already closed" crashes ([#830](https://github.com/wonday/react-native-pdf/issues/830) and others) | Closing a document while it renders, searches or exports is handled and stress-tested |
-| Link taps on Android ([#983](https://github.com/wonday/react-native-pdf/issues/983) and others) | Every link form on every Android version (password-protected documents: see [Limitations](docs/limitations.md)) |
+| Link taps on Android ([#983](https://github.com/wonday/react-native-pdf/issues/983) and others) | Every link form on every Android version |
 | Search ([#555](https://github.com/wonday/react-native-pdf/issues/555) and others) | Built in, with highlights (Android: see the [capability matrix](docs/compatibility.md#capability-matrix)) |
 | Viewport events, restoring the position ([#492](https://github.com/wonday/react-native-pdf/issues/492) and others) | `onViewportChange`, `initialViewport`, `goToViewport`, `getViewport` |
 | Filling in and saving forms ([#748](https://github.com/wonday/react-native-pdf/issues/748) and others) | Fill, read and export (Android: see the [capability matrix](docs/compatibility.md#capability-matrix)) |
@@ -83,7 +83,7 @@ Callbacks take one event object, and `page` counts from 0. [Migrating from react
 The full list, with reaction counts, is in [Community requests](docs/community-requests.md).
 
 > [!CAUTION]
-> Search, text selection, password-protected documents and filling in forms need Android 15, or Android 12–14 with SDK extension 13 (the PDF module updated through Google Play system updates). On other Android versions a password-protected document fails with `unsupported-pdf`, search reports `isSupported: false`, long presses select nothing, and annotations and form fields are not drawn: a filled-in form looks empty, though `getFormFields()` still reads its values. `PdfCapabilities.get()` (1.3.2+) tells you which apply before you show any UI. See the [capability matrix](docs/compatibility.md#capability-matrix).
+> Search, text selection and filling in forms need Android 15, or Android 12–14 with SDK extension 13 (the PDF module updated through Google Play system updates). On other Android versions search reports `isSupported: false`, long presses select nothing, and annotations and form fields are not drawn: a filled-in form looks empty, though `getFormFields()` still reads its values. `PdfCapabilities.get()` (1.3.2+) tells you which apply before you show any UI. See the [capability matrix](docs/compatibility.md#capability-matrix).
 
 ## Installation
 

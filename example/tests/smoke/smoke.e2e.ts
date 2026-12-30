@@ -1,7 +1,7 @@
 // The smoke suite: does the example open, move and release documents on this
 // device? A few minutes, on both Android renderers: API 35 (the default) and
-// API 34 (`E2E_ANDROID_RENDERER=legacy`), where passwords, search and forms
-// must say they are unsupported. Run with `bun run e2e:android-smoke`; the
+// API 34 (`E2E_ANDROID_RENDERER=legacy`), where search and forms must say
+// they are unsupported. Run with `bun run e2e:android-smoke`; the
 // default suite covers the same ground in depth and leaves this one out.
 
 import type { Screen } from 'e2e';
@@ -67,19 +67,8 @@ describe('smoke', { tags: ['smoke'] }, () => {
     if (renderer !== 'legacy') await expectPage(screen, 7, 12);
   });
 
-  test('a protected document unlocks, or says it is unsupported', async ({
-    app,
-    device,
-    renderer,
-    screen,
-  }) => {
+  test('a protected document unlocks', async ({ app, device, screen }) => {
     await openEntry({ app, device, screen }, 'fixture-encrypted');
-    if (renderer === 'legacy') {
-      await expect(errorCode(screen)).toHaveText('unsupported-pdf', {
-        timeout: LOAD_TIMEOUT,
-      });
-      return;
-    }
     await expect(errorCode(screen)).toHaveText('password-required', {
       timeout: LOAD_TIMEOUT,
     });

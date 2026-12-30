@@ -129,7 +129,7 @@ export interface PdfViewMethods extends HybridViewMethods {
   /**
    * The document outline, flattened depth-first. Parsed off the main thread
    * on first call and cached. Rejects before a document has loaded, and on
-   * Android for encrypted documents.
+   * Android for documents encrypted with certificates.
    */
   getOutline(): Promise<PdfOutlineEntry[]>;
   /**

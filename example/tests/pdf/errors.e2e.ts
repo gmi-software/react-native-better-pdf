@@ -122,42 +122,91 @@ describe('an unreachable server', () => {
 });
 
 for (const entry of ['fixture-encrypted', 'base64-encrypted']) {
-  test(`${entry}: password-required, invalid-password, then unlocked`, async ({
-    app,
-    device,
-    screen,
-  }) => {
-    await openEntry({ app, device, screen }, entry);
-    await expect(errorCode(screen)).toHaveText('password-required', {
-      timeout: LOAD_TIMEOUT,
-    });
+  test(
+    `${entry}: password-required, invalid-password, then unlocked`,
+    { tags: ['any-renderer'] },
+    async ({ app, device, screen }) => {
+      await openEntry({ app, device, screen }, entry);
+      await expect(errorCode(screen)).toHaveText('password-required', {
+        timeout: LOAD_TIMEOUT,
+      });
+      await button(screen, 'Try wrong').tap();
+      await expect(errorCode(screen)).toHaveText('invalid-password', {
+        timeout: 15_000,
+      });
+      await button(screen, 'Try fixture').tap();
+      await expectPage(screen, 1, 2, 15_000);
+      await expectDrawn(app, screen, `${entry}-unlocked`);
+    },
+  );
+}
+
+test(
+  'every new password loads again: onLoadStart, then onLoad or onError',
+  { tags: ['any-renderer'] },
+  async ({ app, device, screen }) => {
+    await openEntry({ app, device, screen }, 'password-events');
+    // "Try wrong" and "Try fixture" clear the list of load events.
+    const order = screen.getByTestId('event-order');
+    await expect(order).toHaveText('start, error', { timeout: LOAD_TIMEOUT });
+    await expect(errorCode(screen)).toHaveText('password-required');
     await button(screen, 'Try wrong').tap();
     await expect(errorCode(screen)).toHaveText('invalid-password', {
       timeout: 15_000,
     });
+    await expect(order).toHaveText('start, error');
     await button(screen, 'Try fixture').tap();
     await expectPage(screen, 1, 2, 15_000);
-    await expectDrawn(app, screen, `${entry}-unlocked`);
-  });
-}
+    await expect(order).toHaveText('start, load, p1 s1');
+    await expect(screen.getByTestId('load-count')).toHaveText('loads: 1');
+  },
+);
 
-test('every new password loads again: onLoadStart, then onLoad or onError', async ({
-  device,
-  screen,
-  app,
-}) => {
-  await openEntry({ app, device, screen }, 'password-events');
-  // "Try wrong" and "Try fixture" clear the list of load events.
-  const order = screen.getByTestId('event-order');
-  await expect(order).toHaveText('start, error', { timeout: LOAD_TIMEOUT });
-  await expect(errorCode(screen)).toHaveText('password-required');
-  await button(screen, 'Try wrong').tap();
-  await expect(errorCode(screen)).toHaveText('invalid-password', {
-    timeout: 15_000,
-  });
-  await expect(order).toHaveText('start, error');
-  await button(screen, 'Try fixture').tap();
-  await expectPage(screen, 1, 2, 15_000);
-  await expect(order).toHaveText('start, load, p1 s1');
-  await expect(screen.getByTestId('load-count')).toHaveText('loads: 1');
-});
+test(
+  'a protected document that stays locked breaks no document after it',
+  { tags: ['any-renderer'] },
+  async ({ app, device, screen }) => {
+    await openEntry({ app, device, screen }, 'fixture-aes-encrypted');
+    await expect(errorCode(screen)).toHaveText('password-required', {
+      timeout: LOAD_TIMEOUT,
+    });
+    const pid = appPid(device);
+    await button(screen, 'Try wrong').tap();
+    await expect(errorCode(screen)).toHaveText('invalid-password', {
+      timeout: 15_000,
+    });
+    await backToList(screen);
+    await openFromList(screen, 'bundled');
+    await expectPage(screen, 1, 3);
+    await backToList(screen);
+    await openFromList(screen, 'fixture-aes-encrypted');
+    await expect(errorCode(screen)).toHaveText('password-required', {
+      timeout: 15_000,
+    });
+    await button(screen, 'Try fixture').tap();
+    await expectPage(screen, 1, 2, 15_000);
+    await expectDrawn(app, screen, 'unlocked-after-failures');
+    expect(appPid(device)).toBe(pid);
+  },
+);
+
+test(
+  'an unlocked document is replaced by another, and back',
+  { tags: ['any-renderer'] },
+  async ({ app, device, screen }) => {
+    await openEntry({ app, device, screen }, 'base64-encrypted');
+    await expect(errorCode(screen)).toHaveText('password-required', {
+      timeout: LOAD_TIMEOUT,
+    });
+    const pid = appPid(device);
+    await button(screen, 'Try fixture').tap();
+    await expectPage(screen, 1, 2, 15_000);
+    await button(screen, 'Swap').tap();
+    await expectPage(screen, 1, 12, 15_000);
+    // The password stays: the document opens at once.
+    await button(screen, 'Swap').tap();
+    await expectPage(screen, 1, 2, 15_000);
+    await expectDrawn(app, screen, 'swapped-back');
+    expect(appPid(device)).toBe(pid);
+  },
+);

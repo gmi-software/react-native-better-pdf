@@ -17,10 +17,12 @@ import java.util.concurrent.TimeUnit
  * Android implementation of `BetterPdfDocument`: a document opened without
  * a view.
  *
- * Holds only the file descriptor between calls; each read opens what it
- * needs on a duplicate and closes it ([DocumentReads]), so PDFium keeps
- * nothing. Calls run one at a time, in order, on the document's own thread,
- * which exits while idle. Methods arrive on the JS thread and return at once.
+ * Holds only the file descriptor between calls (and, where the renderer
+ * takes no password, a password-protected document's decrypted copy:
+ * [UnlockedCopy]); each read opens what it needs on a duplicate and closes
+ * it ([DocumentReads]), so PDFium keeps nothing. Calls run one at a time,
+ * in order, on the document's own thread, which exits while idle. Methods
+ * arrive on the JS thread and return at once.
  */
 @Keep
 @DoNotStrip
@@ -39,6 +41,7 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
   @Volatile private var closed = false
   private var resolver: PdfSourceResolver? = null
   private var master: ParcelFileDescriptor? = null
+  private var unlocked: ParcelFileDescriptor? = null
   private var opened: Opened? = null
 
   /** Nominal: Nitro reads it when the object reaches JS, before `open()`. */
@@ -94,29 +97,38 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
       }
     }
     var resolved = resolver.open(source, report)
+    var unlocked: ParcelFileDescriptor? = null
     val pageCount = try {
       resolved.readOrRefetch(reopen = { mode ->
         resolved.descriptor.closeQuietly()
         resolver.open(source.refetching(mode), report).also { resolved = it }
       }) { file ->
+        unlocked?.closeQuietly()
+        unlocked = null
+        if (!DocumentRenderer.takesPasswords) {
+          unlocked = UnlockedCopy.write(DocumentReads(password, { file.descriptor.dup() }), context) { closed }
+        }
         // Checks the password and counts pages; nothing stays open.
-        val count = DocumentRenderer.openOrFail(file.descriptor.dup(), password).use { it.pageCount }
+        val count = DocumentRenderer.openOrFail((unlocked ?: file.descriptor).dup(), password).use { it.pageCount }
         if (count <= 0) throw PdfFailure(PdfErrorCode.INVALID_PDF, "The PDF has no pages")
         count
       }
     } catch (error: Throwable) {
       resolved.descriptor.closeQuietly()
+      unlocked?.closeQuietly()
       throw error
     }
     val descriptor = resolved.descriptor
     synchronized(lock) {
       if (closed) {
         descriptor.closeQuietly()
+        unlocked?.closeQuietly()
         throw InterruptedException()
       }
       master = descriptor
+      this.unlocked = unlocked
       this.resolver = null
-      opened = Opened(DocumentReads(password, ::duplicateDescriptor), pageCount)
+      opened = Opened(DocumentReads(password, ::duplicateDescriptor, ::duplicateForRenderer), pageCount)
     }
     return PdfOpenedDocument(pageCount.toDouble(), resolved.file?.path, resolved.isStale)
   }
@@ -139,17 +151,18 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
   }
 
   override fun close() {
-    val (resolver, master) = synchronized(lock) {
+    val (resolver, descriptors) = synchronized(lock) {
       if (closed) return
       closed = true
-      val pending = resolver to master
+      val pending = resolver to listOfNotNull(master, unlocked)
       this.resolver = null
       this.master = null
+      this.unlocked = null
       opened = null
       pending
     }
     resolver?.cancel()
-    master?.closeQuietly()
+    descriptors.forEach { it.closeQuietly() }
     // Queued calls still run and reject; reads in progress keep their own
     // duplicate of the descriptor and finish.
     worker.shutdown()
@@ -185,6 +198,10 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
   /** A duplicate of the open document's descriptor, the caller's to close. */
   private fun duplicateDescriptor(): ParcelFileDescriptor =
     synchronized(lock) { master?.dup() } ?: throw notOpen()
+
+  /** Like [duplicateDescriptor], of the decrypted copy when there is one. */
+  private fun duplicateForRenderer(): ParcelFileDescriptor =
+    synchronized(lock) { (unlocked ?: master)?.dup() } ?: throw notOpen()
 
   private fun notOpen() =
     if (closed) {

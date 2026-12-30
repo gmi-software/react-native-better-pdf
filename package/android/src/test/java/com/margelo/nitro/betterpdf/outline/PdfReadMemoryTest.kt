@@ -1,5 +1,6 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.TestEncryption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -73,6 +74,35 @@ class PdfReadMemoryTest {
     pdf.add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>")
     pdf.add(4, "(" + "a".repeat(1_000_000) + ")")
     assertBounded(pdf.build("/Root 1 0 R"), failing = listOf("forms"))
+  }
+
+  /**
+   * Decrypted strings are copies, held besides what was parsed. Protected
+   * by an owner password only: read without one, as every reader is here.
+   */
+  @Test
+  fun `2,000 form fields with one long encrypted value`() {
+    val security = TestEncryption(userPassword = "", ownerPassword = "owner")
+    val pdf = TestPdfWriter()
+    repeat(5) { pdf.reserve() }
+    val fields = List(2_000) { pdf.reserve().also { number -> pdf.add(number, "<< /T ${security.string(number, 0, "f$number")} /FT /Tx /V 4 0 R >>") } }
+    pdf.add(1, "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${fields.joinToString(" ") { "$it 0 R" }}] >> >>")
+    pdf.add(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+    pdf.add(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>")
+    pdf.add(4, security.string(4, 0, "a".repeat(1_000_000)))
+    pdf.add(5, security.dictionary)
+    assertBounded(pdf.build("/Root 1 0 R /Encrypt 5 0 R ${security.trailerId}"), failing = listOf("forms"))
+  }
+
+  @Test
+  fun `one encrypted link with a long address, listed 2,000 times`() {
+    val security = TestEncryption(userPassword = "", ownerPassword = "owner")
+    val pdf = document(page = "/Annots [${"4 0 R ".repeat(2_000)}]") {
+      val address = security.string(4, 0, "a".repeat(1_000_000))
+      it.add(it.reserve(), "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /URI /URI $address >> >>")
+      it.add(it.reserve(), security.dictionary)
+    }
+    assertBounded(pdf.build("/Root 1 0 R /Encrypt 5 0 R ${security.trailerId}"), failing = listOf("links"))
   }
 
   /** The page tree's nodes, an outline destination and a form field make every reader walk it. */

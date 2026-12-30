@@ -1,7 +1,10 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.DecryptedCopy
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 /** How a read ended. */
@@ -73,9 +76,20 @@ internal fun runInHeapOf(megabytes: Int, vararg arguments: String): List<String>
   }
 }
 
-/** The JVM [runInHeapOf] starts: `read <file> <reader>…` prints how each read ended; `fuzz` runs [readManyReferences]. */
+/**
+ * The JVM [runInHeapOf] starts: `read <file> <reader>…` prints how each
+ * read ended; `fuzz` runs [readManyReferences]; `copy <file> <password>
+ * <target>` writes a decrypted copy and prints `copied`.
+ */
 fun main(arguments: Array<String>) {
   when (arguments[0]) {
+    "copy" -> FileInputStream(arguments[1]).channel.use { channel ->
+      val source = FileChannelByteSource(channel)
+      val crossReferences = PdfCrossReferences.read(source)
+      val decryption = checkNotNull(PdfDecryption.open(source, crossReferences, arguments[2]))
+      FileOutputStream(arguments[3]).use { DecryptedCopy.write(source, crossReferences, decryption, it) }
+      println("copied")
+    }
     "read" -> FileInputStream(arguments[1]).channel.use { channel ->
       for (name in arguments.drop(2)) {
         val read = READERS.getValue(name)

@@ -181,8 +181,8 @@ export interface PdfViewRef {
   /**
    * The document's table of contents (outline / bookmarks), or `[]` when it
    * has none. Read off the main thread on first call, then cached. Rejects
-   * before {@linkcode PdfViewProps.onLoad} and, on Android, for encrypted
-   * documents (their titles are encrypted).
+   * before {@linkcode PdfViewProps.onLoad} and, on Android, for documents
+   * encrypted with certificates.
    */
   getOutline(): Promise<PdfOutlineItem[]>;
   /**
@@ -543,10 +543,6 @@ export interface PdfViewProps extends ViewProps {
    * The user tapped a link to a URL. Links to other pages of the document
    * are followed natively and not reported here. The viewer never opens URLs
    * itself — without this handler, URL links do nothing.
-   *
-   * Android: links in password-protected documents need Android 15+, or
-   * Android 12–14 with SDK extension 13; other devices report taps on them
-   * through {@linkcode PdfViewProps.onPageTap} instead.
    */
   onLinkPress?: ((event: PdfLinkPressEvent) => void) | undefined;
   /**

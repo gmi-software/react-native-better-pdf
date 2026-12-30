@@ -43,6 +43,7 @@ Results of the last runs: [Validation](#validation).
 | Truncated file, garbage xref | `invalid-pdf` or recovered, no crash | ✅ | ✅ |
 | Documents after one that failed | They open, in the same process; on Android 8 `unsupported-pdf` until a restart | ✅ | ✅ from Android 9; run by hand on API 24 and 26, which is where it can fail |
 | Password-protected (file and base64) | `password-required` → `invalid-password` → unlocked, drawn | ✅ | ✅ |
+| A protected document left locked, then others; one replaced while unlocked | They open, in the same process | ✅ | ✅ |
 | Every new password loads again | `start, error` per wrong password, then `start, load, p1 s1` | ✅ | ✅ |
 | The drawn-page check on an error screen | must fail (guards `expectDrawn`) | ✅ | ✅ |
 
@@ -126,7 +127,7 @@ Each error test returns to the list: the app stays responsive.
 | --- | --- | --- |
 | `PdfDocument`: metadata, sizes, outline, cover, thumbnails, calls after `close()` | ✅ | ✅ |
 | `PdfDocument` downloaded, from base64, from a content pipe | ✅ (no pipe) | ✅ |
-| `PdfDocument` encrypted: errors, then open; metadata | ✅ | ✅ (`not-supported` metadata, documented) |
+| `PdfDocument` encrypted: errors, then open; metadata | ✅ | ✅ |
 | `PdfCache`: persistent vs session copies across a restart, 304 revalidation, stale offline, download never falls back, removal, cancel, clear | ✅ | ✅ |
 | Retry with `reload()` after `network-error`, once back online | ✅ | ✅ |
 | An unopenable copy is never served again (view, document, stored, offline); a copy needing a password stays | ✅ | ✅ |
@@ -141,7 +142,7 @@ Each error test returns to the list: the app stays responsive.
 | API level | How it is covered |
 | --- | --- |
 | 35+ | The default suite (`bun run e2e:android`); run on API 37 locally, API 35 in CI |
-| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): passwords and search unsupported with the reason, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, capabilities all false, `content://`, documents after one that failed) |
+| 31–34 without SDK extension 13 | `android/legacy-renderer` (`bun run e2e:android-legacy`): search unsupported, base64, several sources from each file's own links; plus the `any-renderer` tests (links, link destinations, passwords, printing a protected document, capabilities, `content://`, documents after one that failed) |
 | 34 and 35, `smoke` (`bun run e2e:android-smoke`) | Open, scroll, zoom, search, password, form, replace, close and reopen; where the legacy renderer cannot, that it says so |
 | 24–30 | Not run by the suite or CI; the library's API 24 renderer lock has its own checks. |
 

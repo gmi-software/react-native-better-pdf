@@ -5,9 +5,9 @@ import type { PdfErrorCode } from './types/PdfErrorCode';
  * Why `PdfDocument.open()` failed. Match on {@linkcode PdfOpenError.code},
  * the same codes `PdfView` reports in `onError`: e.g. `'password-required'`
  * and `'invalid-password'` (ask for a password and open again),
- * `'unsupported-pdf'` (an encrypted document this Android version cannot
- * open; on Android 8, also any document after a damaged or protected one,
- * until the app restarts), `'file-not-found'`, `'network-error'` or `'http-error'` (see
+ * `'unsupported-pdf'` (encrypted with certificates, on Android; on Android 8,
+ * also any document after a damaged one, until the app restarts),
+ * `'file-not-found'`, `'network-error'` or `'http-error'` (see
  * {@linkcode PdfOpenError.httpStatus}).
  *
  * A cancelled open rejects with an `AbortError` instead.

@@ -1,5 +1,7 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
+
 /**
  * Where each object of a PDF file is, and the file's trailer: read from its
  * cross-reference tables and streams (with `/Prev` chains and hybrid
@@ -11,7 +13,20 @@ package com.margelo.nitro.betterpdf.outline
 class PdfCrossReferences internal constructor(
   internal val entries: XrefTable,
   val trailer: PdfObject.Dictionary,
+  /** Object streams of an encrypted file found by a rebuild, whose objects are not in [entries] yet. */
+  private var encryptedObjectStreams: List<Int> = emptyList(),
 ) {
+  /**
+   * Lists the objects in object streams a rebuild could not read: call once
+   * there is a [decryption], before reading the document with it.
+   */
+  @Synchronized
+  internal fun listEncryptedObjectStreams(source: PdfByteSource, decryption: PdfDecryption) {
+    if (encryptedObjectStreams.isEmpty()) return
+    CrossReferenceReader(source).listObjectStreams(encryptedObjectStreams, this, decryption)
+    encryptedObjectStreams = emptyList()
+  }
+
   companion object {
     /**
      * Reads [source]'s cross-reference data, or rebuilds it.
@@ -19,6 +34,13 @@ class PdfCrossReferences internal constructor(
      * @throws PdfFormatException when neither finds the document catalog.
      */
     fun read(source: PdfByteSource): PdfCrossReferences = CrossReferenceReader(source).read()
+
+    /**
+     * Whether [source]'s newest trailer says it is not encrypted, without
+     * reading the cross-references before it: false when it is, and when
+     * the trailer is not where a well-formed file has it.
+     */
+    internal fun isPlainAtFirstSight(source: PdfByteSource): Boolean = CrossReferenceReader(source).isPlainAtFirstSight()
   }
 }
 
@@ -39,24 +61,60 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     return crossReferences
   }
 
+  fun isPlainAtFirstSight(): Boolean =
+    try {
+      val trailer = findStartXref()?.let(::newestTrailer)
+      trailer?.get("Root") != null && !isEncrypted(trailer)
+    } catch (_: PdfFormatException) {
+      false
+    }
+
+  /** The trailer of the section at [offset], skipping a table's entries by their fixed length. */
+  private fun newestTrailer(offset: Long): PdfObject.Dictionary? {
+    val parser = parser(offset)
+    if (!parser.matchKeyword("xref")) {
+      parser.readIndirectHeader() ?: return null
+      return (parser.readObject() as? PdfObject.Dictionary)?.takeIf { it["Type"] == PdfObject.Name("XRef") }
+    }
+    while (!parser.matchKeyword("trailer")) {
+      parser.readToken()?.toIntOrNull() ?: return null
+      val count = parser.readToken()?.toIntOrNull()?.takeIf { it in 0..MAX_XREF_ENTRIES } ?: return null
+      parser.skipWhitespaceAndComments()
+      parser.position += count.toLong() * XREF_ENTRY_BYTES
+    }
+    return parser.readObject() as? PdfObject.Dictionary
+  }
+
   private fun parser(position: Long) = PdfParser(source, position, budget)
 
   /**
    * Whether [crossReferences] lead to the catalog their trailer names: a
    * table can be readable and still lose or misplace the catalog's entry.
-   * An encrypted document is not checked; its readers reject it anyway.
+   * In an encrypted document they must also lead to the encryption
+   * dictionary, and a catalog in an object stream, which cannot be read
+   * before there is a key, counts as found with its stream.
    */
   private fun leadToCatalog(crossReferences: PdfCrossReferences): Boolean {
     val trailer = crossReferences.trailer
     val root = trailer["Root"] ?: return false
-    if (trailer["Encrypt"] != null && trailer["Encrypt"] != PdfObject.Null) return true
-    val catalog = reader(crossReferences.entries).resolve(root) as? PdfObject.Dictionary ?: return false
+    val reader = reader(crossReferences.entries)
+    if (isEncrypted(trailer)) {
+      if (reader.resolve(trailer["Encrypt"]) !is PdfObject.Dictionary) return false
+      val entry = (root as? PdfObject.Reference)?.let { crossReferences.entries[it.number] }
+      if (entry is XrefEntry.Compressed) {
+        val stream = reader.resolve(PdfObject.Reference(entry.streamNumber, 0)) as? PdfObject.Stream ?: return false
+        return stream.dictionary["Type"] == PdfObject.Name("ObjStm")
+      }
+    }
+    val catalog = reader.resolve(root) as? PdfObject.Dictionary ?: return false
     return catalog["Type"] == PdfObject.Name("Catalog") || catalog["Pages"] != null
   }
 
+  private fun isEncrypted(trailer: PdfObject.Dictionary): Boolean = trailer["Encrypt"] != null && trailer["Encrypt"] != PdfObject.Null
+
   /** A reader of [entries], before a trailer is chosen. */
   private fun reader(entries: XrefTable) =
-    PdfDocumentReader(source, PdfCrossReferences(entries, PdfObject.Dictionary(emptyMap())), budget)
+    PdfDocumentReader(source, PdfCrossReferences(entries, PdfObject.Dictionary(emptyMap())), budget, decryption = null)
 
   private fun readCrossReferences(): PdfCrossReferences {
     val entries = XrefTable()
@@ -175,7 +233,8 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     val newest = listOfNotNull(trailer, found.newestXrefStream).maxByOrNull { (offset) -> offset }?.second
     val root = newest?.get("Root") ?: found.catalog ?: findCompressedCatalog(entries)
       ?: throw PdfFormatException("No document catalog")
-    return PdfCrossReferences(entries, newest ?: PdfObject.Dictionary(mapOf("Root" to root)))
+    val rebuilt = newest ?: PdfObject.Dictionary(mapOf("Root" to root))
+    return PdfCrossReferences(entries, rebuilt, if (isEncrypted(rebuilt)) found.objectStreams else emptyList())
   }
 
   /**
@@ -287,8 +346,12 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
       null
     }
 
-  /** The newest catalog in the file, and the newest cross-reference stream's dictionary naming one, with its offset. */
-  private class FoundObjects(val catalog: PdfObject.Reference?, val newestXrefStream: Pair<Long, PdfObject.Dictionary>?)
+  /** The newest catalog in the file, the newest cross-reference stream's dictionary naming one, with its offset, and the object streams' numbers. */
+  private class FoundObjects(
+    val catalog: PdfObject.Reference?,
+    val newestXrefStream: Pair<Long, PdfObject.Dictionary>?,
+    val objectStreams: List<Int>,
+  )
 
   /**
    * Reads every object found once: for the newest catalog (used when no
@@ -301,6 +364,7 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     var catalog: PdfObject.Reference? = null
     var catalogOffset = -1L
     var newestXrefStream: Pair<Long, PdfObject.Dictionary>? = null
+    val objectStreams = ArrayList<Int>()
     for (number in entries.sortedNumbers()) {
       val offset = (entries[number] as? XrefEntry.InFile)?.offset ?: continue
       budget.releasing {
@@ -322,12 +386,15 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
             budget.keep(dictionary.heldBytes())
             newestXrefStream = offset to dictionary
           }
-          PdfObject.Name("ObjStm") -> indexObjectStream(number, parser, dictionary, entries)
+          PdfObject.Name("ObjStm") -> {
+            objectStreams += number
+            indexObjectStream(number, parser, dictionary, entries)
+          }
           else -> Unit
         }
       }
     }
-    return FoundObjects(catalog, newestXrefStream)
+    return FoundObjects(catalog, newestXrefStream, objectStreams)
   }
 
   /**
@@ -363,8 +430,7 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     dictionary: PdfObject.Dictionary,
     entries: XrefTable,
   ) {
-    val count = (dictionary["N"] as? PdfObject.Number)?.intValue ?: return
-    if (count !in 0..ObjectStreamIndex.MAX_OBJECTS) return
+    if (objectCount(dictionary) == null) return
     val data = try {
       // The length cannot be resolved before the cross-references exist.
       val stream = parser.readStream(dictionary) { (it as? PdfObject.Number)?.intValue } ?: return
@@ -374,6 +440,36 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     } catch (error: PdfFormatException) {
       return
     }
+    listObjects(number, dictionary, data, entries)
+  }
+
+  /** Lists in [crossReferences] the objects of the object streams [numbers], read with [decryption]. */
+  fun listObjectStreams(numbers: List<Int>, crossReferences: PdfCrossReferences, decryption: PdfDecryption) {
+    val reader = PdfDocumentReader(source, crossReferences, budget, decryption)
+    // An object is listed once: from the newest stream that has it.
+    for (number in numbers.sortedByDescending { (crossReferences.entries[it] as? XrefEntry.InFile)?.offset }) {
+      budget.releasing {
+        val stream = reader.resolve(PdfObject.Reference(number, 0)) as? PdfObject.Stream ?: return@releasing
+        if (objectCount(stream.dictionary) == null) return@releasing
+        val data = try {
+          reader.streamData(stream)
+        } catch (error: ScanBudget.Exceeded) {
+          throw error
+        } catch (error: PdfFormatException) {
+          return@releasing
+        }
+        listObjects(number, stream.dictionary, data, crossReferences.entries)
+      }
+    }
+  }
+
+  /** How many objects an object stream has; null when it is not a valid one. */
+  private fun objectCount(dictionary: PdfObject.Dictionary): Int? =
+    (dictionary["N"] as? PdfObject.Number)?.intValue?.takeIf { it in 0..ObjectStreamIndex.MAX_OBJECTS }
+
+  /** Lists the objects of object stream [number], from its [dictionary] and decoded [data]. */
+  private fun listObjects(number: Int, dictionary: PdfObject.Dictionary, data: ByteArray, entries: XrefTable) {
+    val count = objectCount(dictionary) ?: return
     budget.extend(data.size)
     val header = PdfParser(ByteArraySource(data), 0, budget)
     for (index in 0 until count) {
@@ -396,6 +492,7 @@ private class CrossReferenceReader(private val source: PdfByteSource) {
     const val TAIL_BYTES = 64 * 1024
     const val MAX_XREF_SECTIONS = 64
     const val MAX_XREF_ENTRIES = 10_000_000
+    const val XREF_ENTRY_BYTES = 20
     const val MAX_REBUILD_BYTES = 64L * 1024 * 1024
     const val MAX_TRAILER_BYTES = 2L * 1024 * 1024
     const val SCAN_WINDOW_BYTES = 64 * 1024

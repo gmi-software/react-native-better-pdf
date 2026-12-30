@@ -108,8 +108,8 @@ export class PdfDocument {
 
   /**
    * The document's title, author, dates and other information. Read on
-   * first call, then cached. Rejects on Android for encrypted documents
-   * (their metadata is encrypted), and after {@linkcode close}.
+   * first call, then cached. Rejects on Android for documents encrypted
+   * with certificates, and after {@linkcode close}.
    */
   getMetadata(): Promise<PdfDocumentMetadata> {
     return this.call((native) => native.getMetadata());
@@ -126,8 +126,8 @@ export class PdfDocument {
 
   /**
    * The table of contents, or `[]` when there is none; see
-   * `PdfViewRef.getOutline`. Cached. Rejects on Android for encrypted
-   * documents, and after {@linkcode close}.
+   * `PdfViewRef.getOutline`. Cached. Rejects on Android for documents
+   * encrypted with certificates, and after {@linkcode close}.
    */
   getOutline(): Promise<PdfOutlineItem[]> {
     return this.call(async (native) =>

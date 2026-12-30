@@ -158,9 +158,9 @@ const { search, formFilling } = PdfCapabilities.get();
 {search && <SearchButton />}
 ```
 
-iOS reports all four `true`. On Android they are `true` on Android 15+ and
-on Android 12–14 with SDK extension 13, `false` elsewhere (see
-[Compatibility](compatibility.md#capability-matrix)). Viewing, links, the
+iOS reports all four `true`. On Android `passwords` is `true` and the others
+are `true` on Android 15+ and on Android 12–14 with SDK extension 13, `false`
+elsewhere (see [Compatibility](compatibility.md#capability-matrix)). Viewing, links, the
 outline, page images and printing work everywhere and are not listed;
 which annotations are drawn and whether screen readers read page text
 also differ by Android version (see
@@ -172,7 +172,7 @@ table).
 | `search` | `search()` finds nothing and `onSearchChange` reports `isSupported: false` |
 | `textSelection` | Long presses are ignored, even with `enableTextSelection`; `onTextSelectionChange` never fires |
 | `formFilling` | Fields are not drawn on the page (a filled-in form looks empty) and cannot be edited; `onFormChange` never fires; `setFormFieldValues` rejects with `not-supported`; `exportDocument` copies the file unchanged; `getFormFields` still works |
-| `passwords` | Password-protected documents fail with `unsupported-pdf`, never `password-required`, in `PdfView` and `PdfDocument.open` alike |
+| `passwords` | Never on 1.4+: every supported device opens password-protected documents |
 
 `formFilling: true` is about the device: a document without a form, or a
 view showing several sources, still has nothing to fill in.
@@ -186,10 +186,11 @@ view showing several sources, still has nothing to fill in.
 `invalid-password` · `unsupported-pdf` · `page-render-failed` (`error.page`) ·
 `out-of-memory` (`error.page` while rendering)
 
-`unsupported-pdf` is a password-protected document on an Android device that
-can't open one. On Android 8.0 and 8.1 it is also every document after one
-that could not be opened (damaged, or password-protected), until the app
-restarts. A file that is not a PDF at all does not cause this.
+`unsupported-pdf` is a document encrypted in a way this device cannot
+decrypt, such as with certificates instead of a password. On Android 8.0 and
+8.1 it is also every document after a damaged one that could not be opened,
+until the app restarts. A file that is not a PDF at all does not cause this,
+and neither does a missing or wrong password (1.4+).
 `error.message` says which, for logging; on those versions, don't tell
 readers that the document has a password. One that is already open keeps
 the pages it has drawn; others fail with `page-render-failed`, and
@@ -278,7 +279,7 @@ reject with a `PdfMethodError`. Its `code`
 | `not-loaded` | Before `onLoad`, also while a new `source` loads; before the view mounts |
 | `closed` | `PdfDocument` after `close()`; the view closed or its `source` changed while the call waited for its turn (a call already running finishes) |
 | `invalid-argument` | `PdfCache`: an invalid source. `renderPage`: a page outside the document, a `width` outside 1–4096 px, an image over 4096 × 4096 px. `setFormFieldValues`: an unknown field, a value its type does not take, text over its maximum length, an option it does not have. `exportDocument`: a `filePath` that is a directory, the displayed file or in the download cache |
-| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline and metadata of encrypted documents on Android, and the form of one that opens without a password |
+| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline, metadata and form of documents encrypted with certificates on Android |
 | `not-permitted` | The document does not permit printing (iOS); a read-only form field |
 | `busy` | A print dialog of the view is open; on Android, the app is not in the foreground |
 | `io-error` | A file could not be read or written: a copy of the document, an export, a page image. On iOS, the exported or printed file is known to miss a change to a form field (since 1.3.3; before, it was written); see [Forms](guides/forms.md). The print job failed |

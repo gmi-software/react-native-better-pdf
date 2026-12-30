@@ -1,5 +1,6 @@
 package com.margelo.nitro.betterpdf.outline
 
+import com.margelo.nitro.betterpdf.outline.security.PdfDecryption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -87,9 +88,13 @@ class PdfOutlineReaderTest {
   fun `a document without an outline has no entries`() = assertTrue(read("sample.pdf").isEmpty())
 
   @Test
-  fun `encrypted documents are rejected`() {
+  fun `encrypted documents need their password`() {
     val bytes = javaClass.getResourceAsStream("/outline/encrypted.pdf")!!.use { it.readBytes() }
-    assertThrows(PdfFormatException::class.java) { PdfDocumentReader(ByteArraySource(bytes)) }
+    assertThrows(EncryptedPdfException.PasswordRequired::class.java) { PdfDocumentReader(ByteArraySource(bytes)) }
+    val source = ByteArraySource(bytes)
+    val crossReferences = PdfCrossReferences.read(source)
+    val decryption = PdfDecryption.open(source, crossReferences, "secret")
+    assertTrue(PdfOutlineReader(PdfDocumentReader(source, crossReferences, decryption)).read().isEmpty())
   }
 
   @Test

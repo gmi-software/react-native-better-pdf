@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.os.Trace
 import com.margelo.nitro.betterpdf.PdfMethodException.Code
 import com.margelo.nitro.betterpdf.outline.FormFieldEntry
-import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.channels.Channels
@@ -53,6 +52,7 @@ class PdfDocumentSession internal constructor(
   private val mainThread: Executor = Handler(Looper.getMainLooper()).let { handler -> Executor { handler.post(it) } },
   openSource: PdfSourceResolver.(NativePdfSource, (Long, Long?, Boolean) -> Unit) -> ResolvedSource = PdfSourceResolver::open,
   openRenderer: (ParcelFileDescriptor, String?) -> DocumentRenderer = DocumentRenderer::openOrFail,
+  unlock: (DocumentReads, () -> Boolean) -> ParcelFileDescriptor? = { reads, isCancelled -> UnlockedCopy.write(reads, context, isCancelled) },
 ) {
   interface Listener {
     /**
@@ -101,7 +101,6 @@ class PdfDocumentSession internal constructor(
    */
   class OpenedSource(val pageCount: Int, val firstPage: Int, val filePath: String?, val isStale: Boolean)
 
-  private val cacheDirectory: File = context.applicationContext.cacheDir
   private val queue = RenderQueue<DocumentWork>()
   private val closed: Boolean get() = queue.isClosed
 
@@ -116,7 +115,7 @@ class PdfDocumentSession internal constructor(
       return if (count == 0L) -1.0 else renderNanos.get() / count / 1_000_000.0
     }
 
-  private val sources = DocumentSources(nativeSources, context, openSource, openRenderer, { form.edits }, rendererRecycles)
+  private val sources = DocumentSources(nativeSources, context, openSource, openRenderer, unlock, { form.edits }, rendererRecycles)
 
   /** Several sources: a document for reading, whose form cannot be filled in, printed or exported. */
   val isSet: Boolean get() = sources.single == null
@@ -212,8 +211,8 @@ class PdfDocumentSession internal constructor(
    * or, when it was opened with a password, a copy without the protection
    * written by a separate renderer (the print spooler opens documents
    * without a password). The copy goes straight to [destination], never to
-   * disk. Devices that cannot open protected documents opened this one
-   * without the password, so the file as it is prints. Positional reads
+   * disk. Where the renderer takes no password, the decrypted copy the
+   * document is rendered from prints ([UnlockedCopy]). Positional reads
    * leave the shared file offset alone. Blocking: call off the main
    * thread. Does not close [destination]. A document of one source only.
    */
@@ -221,14 +220,14 @@ class PdfDocumentSession internal constructor(
     val segment = onlySource()
     val edits = formEdits
     // A filled-in form prints as shown: the edits applied to a new renderer.
-    if ((!segment.password.isNullOrEmpty() || edits.isNotEmpty()) && DocumentRenderer.supportsPasswords) {
+    if ((!segment.password.isNullOrEmpty() || edits.isNotEmpty()) && DocumentRenderer.takesPasswords) {
       DocumentRenderer.open(sources.duplicate(segment), segment.password).use {
         it.applyEdits(edits)
         it.writeUnprotected(destination)
       }
       return
     }
-    copyFile(segment, destination)
+    copyFile(sources.duplicate(segment), destination)
   }
 
   /**
@@ -241,10 +240,10 @@ class PdfDocumentSession internal constructor(
   fun writeDocument(destination: ParcelFileDescriptor) {
     val segment = onlySource()
     if (!DocumentRenderer.supportsForms) {
-      copyFile(segment, destination)
+      copyFile(sources.duplicateOriginal(segment), destination)
       return
     }
-    DocumentRenderer.open(sources.duplicate(segment), segment.password).use {
+    DocumentRenderer.open(sources.duplicateOriginal(segment), segment.password).use {
       it.applyEdits(formEdits)
       it.writeProtected(destination)
     }
@@ -253,9 +252,9 @@ class PdfDocumentSession internal constructor(
   /** The view rejects writes of several sources before they get here. */
   private fun onlySource(): DocumentSources.Segment = checkNotNull(sources.single) { "A document of several sources has no one file" }
 
-  /** The file as it is, by positional reads (the shared file offset stays). */
-  private fun copyFile(segment: DocumentSources.Segment, destination: ParcelFileDescriptor) {
-    ParcelFileDescriptor.AutoCloseInputStream(sources.duplicate(segment)).channel.use { source ->
+  /** [file] as it is, by positional reads (the shared file offset stays); closes [file]. */
+  private fun copyFile(file: ParcelFileDescriptor, destination: ParcelFileDescriptor) {
+    ParcelFileDescriptor.AutoCloseInputStream(file).channel.use { source ->
       val target = Channels.newChannel(FileOutputStream(destination.fileDescriptor))
       val size = source.size()
       var position = 0L
@@ -307,7 +306,7 @@ class PdfDocumentSession internal constructor(
   private var lastNewPageHadColour = false
   /** The renderer can show and edit a form here (decided at open; one source only). */
   private var canFillForm = false
-  private val form = DocumentForm { onlySource().reads.readFormFields(cacheDirectory) }
+  private val form = DocumentForm { onlySource().reads.readFormFields() }
 
   private fun run() {
     try {

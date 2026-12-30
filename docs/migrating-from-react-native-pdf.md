@@ -119,7 +119,7 @@ users see.
 | `scale` | `initialScale` + `ref.zoomTo(scale)` | Relative to the fitted page; applied once on load, like `initialPage`. |
 | `minScale`, `maxScale` | `minScale`, `maxScale` | Relative to the fitted page; `maxScale` default differs (3 → 4). |
 | `spacing` | `pageSpacing` | Default 10 → 8. |
-| `password` | `password` | Android: Android 15+, or Android 12–14 with SDK extension 13 (updated system PDF module); other devices report `unsupported-pdf`. react-native-pdf's bundled PDFium supported every version. |
+| `password` | `password` | Same on both platforms, on every supported Android version (1.4+). |
 | `showsVerticalScrollIndicator`, `showsHorizontalScrollIndicator` | same | Same names and defaults; react-native-pdf applied them on iOS only, now both platforms do. |
 | `horizontal`, `enablePaging` | same | Same names and defaults. Paging swipes along the layout axis (vertical unless `horizontal`) on both platforms. |
 | `singlePage` | `singlePage` | Shows `initialPage` (react-native-pdf: `page`); touches are ignored as before. Default fit is the whole page. |
@@ -225,8 +225,8 @@ onError={(error) => {
 | Not a PDF, corrupt | `invalid-pdf` |
 | Encrypted, no password given | `password-required` |
 | Wrong password | `invalid-password` |
-| Encrypted PDF on Android without password support (< 15, except 12–14 with SDK extension 13) | `unsupported-pdf` |
-| Any PDF on Android 8.0 or 8.1 after a damaged or encrypted one, until the app restarts | `unsupported-pdf` |
+| Encrypted with certificates instead of a password, on Android | `unsupported-pdf` |
+| Any PDF on Android 8.0 or 8.1 after a damaged one that could not be opened, until the app restarts | `unsupported-pdf` |
 | A page could not be rendered (`error.page`) | `page-render-failed` |
 | Out of memory | `out-of-memory` |
 
@@ -369,8 +369,8 @@ type PdfOutlineItem = { title: string; page?: number; children: PdfOutlineItem[]
 ```
 
 `page` is `undefined` for entries that only group others or link
-elsewhere. `getOutline()` rejects on Android for encrypted documents (their
-titles are encrypted), so handle the rejection. When `source` changes,
+elsewhere. `getOutline()` can reject (a damaged file, or one encrypted with
+certificates on Android), so handle the rejection. When `source` changes,
 give the component that holds `toc` a `key`, as in
 [Download progress](#download-progress): a load that fails keeps no old
 outline, and a late result for the previous document is dropped.
@@ -487,9 +487,7 @@ natively, with progress, caching and offline reading. See
 
 | Feature | Status |
 | --- | --- |
-| Passwords on Android 7–11, and 12–14 without SDK extension 13 | Not possible with the platform renderer |
 | Windows | Not planned |
-| Links in password-protected documents on Android < 15 (except 12–14 with SDK extension 13), and their internal links other than GoTo actions with XYZ destinations | Platform limitation — see [Limitations](limitations.md) (links in other documents work on every version) |
 | Text selection on Android < 15 (except 12–14 with SDK extension 13); selections across pages on Android | Platform limitation below 15; cross-page selection not yet — see [Limitations](limitations.md) |
 
 If one of these blocks your migration, please open an issue describing the use
