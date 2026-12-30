@@ -72,6 +72,8 @@ import type { PdfPrintResult } from './types/PdfPrintResult';
 import type { PdfRenderPageOptions } from './types/PdfRenderPageOptions';
 import type { PdfScaleChangeEvent } from './types/PdfScaleChangeEvent';
 import type { PdfSearchChangeEvent } from './types/PdfSearchChangeEvent';
+import type { PdfSearchResult } from './types/PdfSearchResult';
+import type { PdfSearchResultsOptions } from './types/PdfSearchResultsOptions';
 import type { PdfSpreadMode } from './types/PdfSpreadMode';
 import type { PdfTextSelectionChangeEvent } from './types/PdfTextSelectionChangeEvent';
 import type { PdfViewport } from './types/PdfViewport';
@@ -274,6 +276,27 @@ export interface PdfViewRef {
   searchNext(): void;
   /** Makes the previous match current (wrapping to the last) and scrolls it into view. */
   searchPrevious(): void;
+  /**
+   * The search's matches in document order, e.g. for a list of results: the
+   * page of each and where it is on it. `[]` without a search. While pages
+   * are still searched it holds the matches found so far, and earlier pages
+   * may come last, so a result's index is final once
+   * {@linkcode PdfViewProps.onSearchChange} reports `isComplete`. A short
+   * query can match many thousands of times: pass `limit` for what the list
+   * shows. Rejects before {@linkcode PdfViewProps.onLoad}, for an `offset`
+   * or `limit` that is not a whole number from 0 (`'invalid-argument'`), and
+   * where search is unsupported (`'not-supported'`).
+   */
+  getSearchResults(
+    options?: PdfSearchResultsOptions,
+  ): Promise<PdfSearchResult[]>;
+  /**
+   * Makes the result at `index` of `getSearchResults()` current, as
+   * `searchNext()` does, and scrolls it into view;
+   * {@linkcode PdfViewProps.onSearchChange} reports it as `currentMatch`.
+   * Ignored without such a result.
+   */
+  goToSearchResult(index: number): void;
   /** Ends the search and removes its highlights. */
   clearSearch(): void;
   /**
@@ -963,6 +986,23 @@ export function PdfView({
       },
       searchPrevious() {
         nativeRef.current?.searchPrevious();
+      },
+      getSearchResults(options) {
+        return withNativeView(nativeRef, (native) => {
+          const { offset = 0, limit = Number.MAX_SAFE_INTEGER } = options ?? {};
+          for (const [name, value] of Object.entries({ offset, limit })) {
+            if (Number.isSafeInteger(value) && value >= 0) continue;
+            throw new PdfMethodError(
+              'invalid-argument',
+              `${name} must be a whole number from 0; got ${value}`,
+            );
+          }
+          return native.getSearchResults(offset, limit);
+        });
+      },
+      goToSearchResult(index) {
+        if (!Number.isSafeInteger(index) || index < 0) return;
+        nativeRef.current?.goToSearchResult(index);
       },
       clearSearch() {
         nativeRef.current?.clearSearch();

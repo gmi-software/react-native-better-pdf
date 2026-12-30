@@ -62,7 +62,7 @@ package/
   ios/
     HybridBetterPdfView.swift      PDFView host, scale mapping, events, lifecycle
     PdfContainerView.swift         taps, links, text selection settle / disable
-    PdfSearchController.swift      PDFKit async find, highlights, next/previous
+    PdfSearchController.swift      PDFKit async find, highlights, next/previous, results
     SettleDebouncer.swift          "viewport stopped moving" for scale and viewport events
     AutoScroller.swift             how far auto-scroll moves in a frame (same rules as Android's)
     FrameTicker.swift              a display link that ends with its owner
@@ -97,9 +97,9 @@ package/
     LongPressRearm.kt              pure: when a drag after a long press re-arms the gesture detector
     TextSelectionController.kt     long press, handles, highlight, floating Copy / Select all toolbar
     PageTextSelection.kt           pure: selection ends, handle anchors, drags
-    SearchController.kt            search(), next/previous, onSearchChange throttling
+    SearchController.kt            search(), next/previous, results, onSearchChange throttling
     PdfSearchTask.kt               search thread with its own renderer (duplicated FD)
-    SearchResults.kt               pure: matches by page, current match, wrapping
+    SearchResults.kt               pure: matches by page, current match, wrapping, slices
     DocumentViewport.kt            pure: settled position (page point, zoom, visible pages, end)
     PdfDocumentLayout.kt           pure: page geometry, O(log n) lookups
     PrefetchPlanner.kt             pure: render priority order
@@ -172,6 +172,7 @@ the render thread, once per render (see "Cache strategy").
 | Text selection                              | PDFKit (main); settle reported on main | query: render thread (urgent queue slot); UI: main |
 | Viewport events (`onViewportChange`)        | settle detected on main (scroll-offset KVO + 100 ms debounce) | settle detected on main (same settle as tiles and zoom) |
 | Search                                      | PDFKit async find (background); matches and highlights on main | `BetterPdf-search` thread with its own renderer; results on main |
+| `getSearchResults`                          | main | matches picked on main, converted for JS on a thread of their own |
 | Event callbacks                             | invoked on main; Nitro hops to JS    | invoked on main; Nitro hops to JS                |
 
 Rule: nothing ever blocks the main thread on document I/O or rendering, and

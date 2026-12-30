@@ -37,6 +37,10 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
       await expect(status).toHaveText('n/a');
       await input.pressSequentially('b');
       await expect(status).toHaveText('n/a');
+      await button(screen, 'List').tap();
+      await expect(screen.getByTestId('search-results')).toHaveText(
+        /^results: not-supported: Search requires Android 15/,
+      );
       await button(screen, 'Find').tap();
       await button(screen, 'Text').tap();
       await expectEvent(

@@ -34,7 +34,53 @@ const label = search?.isSupported === false
   `isSupported: false`. To hide search UI before any search, check
   `PdfCapabilities.get().search` (1.3.2+); see
   [Device capabilities](../api.md#device-capabilities).
+- `getSearchResults()` (1.4+) lists the matches; see
+  [A list of results](#a-list-of-results).
 - A page's whole text, e.g. for a snippet around a match, comes from
   `getPageText(page)` (1.4+); see
   [Page text](page-images-and-documents.md#page-text). It works on the same
   devices as search.
+
+## A list of results
+
+(1.4+)
+
+```tsx
+const [results, setResults] = useState<PdfSearchResult[]>([]);
+const listed = useRef<string | null>(null);
+
+const onSearchChange = async (event: PdfSearchChangeEvent) => {
+  setSearch(event);
+  if (!event.isSupported) return;
+  // Once per search: searchNext() and goToSearchResult() send events too.
+  const query = event.isComplete ? event.query : null;
+  if (query === listed.current) return;
+  listed.current = query;
+  if (query === null) return;
+  setResults((await pdf.current?.getSearchResults({ limit: 200 })) ?? []);
+};
+
+<PdfView ref={pdf} source={source} onSearchChange={onSearchChange} />;
+
+{results.map((result, index) => (
+  <Pressable key={index} onPress={() => pdf.current?.goToSearchResult(index)}>
+    <Text>Page {result.page + 1}</Text>
+  </Pressable>
+))}
+```
+
+- `getSearchResults({ offset, limit })` returns matches in document order:
+  each one's zero-based `page` and `rects`, where it is on the page, in PDF
+  points from the page's top-left corner like `onPageTap`'s. A match that
+  runs over several lines can have a rectangle for each.
+- `goToSearchResult(index)` makes a result current and scrolls it into
+  view, as `searchNext()` does. `index` counts all matches, so add the
+  `offset` you asked with; `event.currentMatch` is the same index, for
+  marking the current row.
+- **Wait for `isComplete`.** While pages are searched the list holds the
+  matches found so far. On Android the search starts at the reader's page,
+  so earlier pages come last and move the indexes.
+- **Pass a `limit`.** A one-letter query matches many thousands of times in
+  a long document; `event.matchCount` tells how many there are in all.
+- Without a search, or after `clearSearch()`, the list is empty. Where
+  search is not supported the call rejects with `not-supported`.

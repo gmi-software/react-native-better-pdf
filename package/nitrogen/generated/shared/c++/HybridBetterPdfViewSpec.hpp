@@ -69,6 +69,8 @@ namespace margelo::nitro::betterpdf { struct NativePdfFormField; }
 namespace margelo::nitro::betterpdf { struct NativePdfFormValue; }
 // Forward declaration of `PdfExportResult` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfExportResult; }
+// Forward declaration of `PdfSearchResult` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfSearchResult; }
 
 #include "NativePdfSource.hpp"
 #include <vector>
@@ -103,6 +105,7 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "NativePdfFormField.hpp"
 #include "NativePdfFormValue.hpp"
 #include "PdfExportResult.hpp"
+#include "PdfSearchResult.hpp"
 
 namespace margelo::nitro::betterpdf {
 
@@ -226,6 +229,8 @@ namespace margelo::nitro::betterpdf {
       virtual void search(const std::string& query) = 0;
       virtual void searchNext() = 0;
       virtual void searchPrevious() = 0;
+      virtual void goToSearchResult(double index) = 0;
+      virtual std::shared_ptr<Promise<std::vector<PdfSearchResult>>> getSearchResults(double offset, double limit) = 0;
       virtual void clearSearch() = 0;
       virtual void reload() = 0;
 

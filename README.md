@@ -125,7 +125,7 @@ export function Reader() {
 | [Navigation and reading position](docs/guides/navigation.md) | Links and page taps; saving and restoring where the reader left off |
 | [Offline reading and caching](docs/guides/offline-and-caching.md) | Cache modes, revalidation with `ETag` / `Last-Modified`, offline fallback, `PdfCache` |
 | [Layout and appearance](docs/guides/layout-and-appearance.md) | Facing pages, translucent bars, dark pages |
-| [Search](docs/guides/search.md) | Native full-text search with highlights |
+| [Search](docs/guides/search.md) | Native full-text search with highlights and a list of results |
 | [Forms](docs/guides/forms.md) | Filling in, reading and exporting form fields |
 | [Page overlays](docs/guides/page-overlays.md) | React views attached to points of a page, moved natively while it scrolls and zooms |
 | [Page images, page text and documents without a view](docs/guides/page-images-and-documents.md) | Page images, page text, covers and metadata with `PdfDocument` and `usePdfDocument` |

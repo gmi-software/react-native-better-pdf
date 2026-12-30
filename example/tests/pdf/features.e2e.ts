@@ -64,6 +64,38 @@ test('search finds matches, steps and wraps through them, and reports none', asy
   await expect(status).toHaveText('0 / 0', { timeout: 15_000 });
 });
 
+test("getSearchResults lists the matches; goToSearchResult moves to one's page", async ({
+  app,
+  device,
+  screen,
+}) => {
+  await openEntry({ app, device, screen }, 'fixture-outline');
+  await expectPage(screen, 1, 12, LOAD_TIMEOUT);
+  await button(screen, 'Find').tap();
+  const status = screen.getByTestId('search-status');
+  const summary = screen.getByTestId('search-results');
+  await button(screen, 'List').tap();
+  await expect(summary).toHaveText(/^0 results/);
+  await search(device, screen, 'Page 1');
+  await expect(status).toHaveText('1 / 4', { timeout: 15_000 });
+  await button(screen, 'List').tap();
+  await expect(summary).toHaveText(/^4 results/);
+  // The rest of the row is off a phone's screen.
+  for (const [index, page] of [1, 10].entries()) {
+    await expect(
+      screen.getByRole(
+        'button',
+        new RegExp(`^${index + 1}: p${page} \\d+,\\d+$`),
+      ),
+    ).toHaveCount(1);
+  }
+  await screen.getByRole('button', /^2: p10 /).tap();
+  await expect(status).toHaveText('2 / 4');
+  await expectPage(screen, 10, 12);
+  await button(screen, 'Next').tap();
+  await expect(status).toHaveText('3 / 4');
+});
+
 test("getPageText reads the shown page's text", async ({
   app,
   device,

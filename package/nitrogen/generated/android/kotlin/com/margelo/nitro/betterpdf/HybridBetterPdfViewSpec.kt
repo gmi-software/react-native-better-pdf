@@ -419,6 +419,14 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   
   @DoNotStrip
   @Keep
+  abstract fun goToSearchResult(index: Double): Unit
+  
+  @DoNotStrip
+  @Keep
+  abstract fun getSearchResults(offset: Double, limit: Double): Promise<Array<PdfSearchResult>>
+  
+  @DoNotStrip
+  @Keep
   abstract fun clearSearch(): Unit
   
   @DoNotStrip

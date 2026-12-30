@@ -75,6 +75,8 @@ const pdfViewRef = {
   search: jest.fn(),
   searchNext: jest.fn(),
   searchPrevious: jest.fn(),
+  getSearchResults: jest.fn(async () => []),
+  goToSearchResult: jest.fn(),
   clearSearch: jest.fn(),
   reload: jest.fn(),
 };

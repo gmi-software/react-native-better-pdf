@@ -66,6 +66,8 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   func search(query: String) throws -> Void
   func searchNext() throws -> Void
   func searchPrevious() throws -> Void
+  func goToSearchResult(index: Double) throws -> Void
+  func getSearchResults(offset: Double, limit: Double) throws -> Promise<[PdfSearchResult]>
   func clearSearch() throws -> Void
   func reload() throws -> Void
 }

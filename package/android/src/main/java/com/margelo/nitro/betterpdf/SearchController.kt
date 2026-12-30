@@ -80,6 +80,12 @@ internal class SearchController(
 
   fun previous() = show(results?.previous())
 
+  /** Shows the match at [index] of [results]; nothing without one. */
+  fun goTo(index: Int) = show(results?.select(index))
+
+  /** The matches so far of the search running or shown; empty without one. */
+  fun results(offset: Int, limit: Int): List<SearchMatch> = results?.slice(offset, limit).orEmpty()
+
   fun clear() {
     cancelTask()
     val hadSearch = results != null
