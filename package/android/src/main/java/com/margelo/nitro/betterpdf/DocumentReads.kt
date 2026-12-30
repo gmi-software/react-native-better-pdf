@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 
 /**
  * Reads of an open document besides displaying it — outline, metadata,
- * page sizes, page images — shared by the view's [PdfDocumentSession] and
+ * page sizes, page images, page text — shared by the view's [PdfDocumentSession] and
  * `PdfDocument`. Each read works on its own duplicate of the document's
  * descriptor ([duplicateDescriptor]), with positional reads or a renderer
  * that is closed afterwards, so it never blocks rendering and PDFium keeps
@@ -50,6 +50,7 @@ internal class DocumentReads(
   private val duplicateDescriptor: () -> ParcelFileDescriptor,
   private val duplicateForRenderer: () -> ParcelFileDescriptor = duplicateDescriptor,
   private val createLayerFile: (() -> ParcelFileDescriptor)? = null,
+  private val openRenderer: (ParcelFileDescriptor, String?) -> DocumentRenderer = DocumentRenderer::open,
 ) : AutoCloseable {
   @Volatile private var outline: List<OutlineEntry>? = null
   @Volatile private var info: PdfInfo? = null
@@ -202,6 +203,18 @@ internal class DocumentReads(
 
   /** Lets go of what the reads keep open; reads in progress finish. */
   override fun close() = annotations.close()
+
+  /**
+   * [page]'s text in reading order (see [joinPageText]), with a renderer of
+   * its own like [renderPageImage]: on the render thread it would wait
+   * behind the visible pages' renders, and be dropped with them on a scroll.
+   *
+   * @throws PdfMethodException (`not-supported`) where the renderer exposes
+   *   no text.
+   */
+  fun readPageText(page: Int): String =
+    openRenderer(duplicateForRenderer(), password).use { renderer -> renderer.openPage(page).use { it.readText() } }
+      ?: throw pageTextNotSupported()
 
   private fun <T> parse(read: (PdfDocumentReader) -> T): T =
     ParcelFileDescriptor.AutoCloseInputStream(duplicateDescriptor()).channel.use { parse(it, read) }

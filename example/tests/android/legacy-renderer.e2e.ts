@@ -42,6 +42,11 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
         /^results: not-supported: Search requires Android 15/,
       );
       await button(screen, 'Find').tap();
+      await button(screen, 'Text').tap();
+      await expectEvent(
+        screen,
+        /^text: not-supported: Page text requires Android 15/,
+      );
       await button(screen, 'Last').tap();
       await expectPage(screen, 3, 3);
     },

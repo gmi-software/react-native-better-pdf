@@ -387,6 +387,10 @@ abstract class HybridBetterPdfViewSpec: HybridView() {
   
   @DoNotStrip
   @Keep
+  abstract fun getPageText(page: Double): Promise<String>
+  
+  @DoNotStrip
+  @Keep
   abstract fun print(jobName: String): Promise<PdfPrintResult>
   
   @DoNotStrip

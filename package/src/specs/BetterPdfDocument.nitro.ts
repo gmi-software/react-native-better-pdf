@@ -41,6 +41,8 @@ export interface BetterPdfDocument extends HybridObject<{
     page: number,
     options: PdfRenderPageOptions,
   ): Promise<PdfPageImage>;
+  /** Zero-based `page`'s text, like the view's. */
+  getPageText(page: number): Promise<string>;
   /**
    * Cancels an open in progress and releases the document; calls already
    * running finish, later ones reject. Idempotent.

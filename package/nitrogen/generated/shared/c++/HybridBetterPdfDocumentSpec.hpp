@@ -80,6 +80,7 @@ namespace margelo::nitro::betterpdf {
       virtual std::shared_ptr<Promise<std::vector<PdfPageSize>>> getPageSizes() = 0;
       virtual std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> getOutline() = 0;
       virtual std::shared_ptr<Promise<PdfPageImage>> renderPage(double page, const PdfRenderPageOptions& options) = 0;
+      virtual std::shared_ptr<Promise<std::string>> getPageText(double page) = 0;
       virtual void close() = 0;
 
     protected:

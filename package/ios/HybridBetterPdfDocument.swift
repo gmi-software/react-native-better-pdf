@@ -127,6 +127,24 @@ final class HybridBetterPdfDocument: HybridBetterPdfDocumentSpec {
     return read { document in try request.render(pageInFile: request.page, from: document) }
   }
 
+  func getPageText(page: Double) throws -> Promise<String> {
+    guard let pageCount = lock.withLock({ loaded?.document.pageCount }) else {
+      return Promise.rejected(withError: notOpen())
+    }
+    let index: Int
+    do {
+      index = try requirePage(page, pageCount: pageCount)
+    } catch {
+      return Promise.rejected(withError: error.asMethodFailure)
+    }
+    return read { document in
+      guard let pdfPage = document.page(at: index) else {
+        throw PdfMethodFailure(.invalidPdf, "Page \(index) could not be read")
+      }
+      return pdfPage.text
+    }
+  }
+
   func close() throws {
     release()
   }

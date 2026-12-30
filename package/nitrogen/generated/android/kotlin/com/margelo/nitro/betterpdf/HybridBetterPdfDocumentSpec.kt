@@ -57,6 +57,10 @@ abstract class HybridBetterPdfDocumentSpec: HybridObject() {
   
   @DoNotStrip
   @Keep
+  abstract fun getPageText(page: Double): Promise<String>
+  
+  @DoNotStrip
+  @Keep
   abstract fun close(): Unit
 
   // Default implementation of `HybridObject.toString()`

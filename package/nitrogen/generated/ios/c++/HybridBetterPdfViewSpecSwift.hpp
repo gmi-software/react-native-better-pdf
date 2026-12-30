@@ -505,6 +505,14 @@ namespace margelo::nitro::betterpdf {
       auto __value = std::move(__result.value());
       return __value;
     }
+    inline std::shared_ptr<Promise<std::string>> getPageText(double page) override {
+      auto __result = _swiftPart.getPageText(std::forward<decltype(page)>(page));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
     inline std::shared_ptr<Promise<PdfPrintResult>> print(const std::string& jobName) override {
       auto __result = _swiftPart.print(jobName);
       if (__result.hasError()) [[unlikely]] {

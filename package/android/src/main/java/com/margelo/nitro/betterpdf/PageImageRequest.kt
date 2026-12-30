@@ -34,15 +34,13 @@ internal class PageImageRequest private constructor(
      *   width outside 1–4096 pixels (rejected rather than clamped).
      */
     fun of(page: Double, pageCount: Int, options: PdfRenderPageOptions): PageImageRequest {
-      requireArgument(page.isFinite() && page == Math.floor(page) && page >= 0 && page < pageCount) {
-        "Page $page is outside the document (0–${pageCount - 1})"
-      }
+      val index = requirePage(page, pageCount)
       val width = options.width
       requireArgument(width.isFinite() && width >= 1 && width <= MAX_WIDTH) {
         "width must be 1–${MAX_WIDTH.toInt()} pixels, got $width"
       }
       return PageImageRequest(
-        page = page.toInt(),
+        page = index,
         width = Math.round(width).toInt(),
         format = options.format ?: PdfImageFormat.PNG,
         quality = options.quality?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: DEFAULT_JPEG_QUALITY,

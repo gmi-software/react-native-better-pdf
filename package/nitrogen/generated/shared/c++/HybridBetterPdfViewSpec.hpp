@@ -221,6 +221,7 @@ namespace margelo::nitro::betterpdf {
       virtual std::shared_ptr<Promise<std::vector<PdfOutlineEntry>>> getOutline() = 0;
       virtual std::shared_ptr<Promise<std::vector<PdfPageSize>>> getPageSizes() = 0;
       virtual std::shared_ptr<Promise<PdfPageImage>> renderPage(double page, const PdfRenderPageOptions& options) = 0;
+      virtual std::shared_ptr<Promise<std::string>> getPageText(double page) = 0;
       virtual std::shared_ptr<Promise<PdfPrintResult>> print(const std::string& jobName) = 0;
       virtual std::shared_ptr<Promise<std::vector<NativePdfFormField>>> getFormFields() = 0;
       virtual std::shared_ptr<Promise<void>> setFormFieldValues(const std::vector<NativePdfFormValue>& values) = 0;

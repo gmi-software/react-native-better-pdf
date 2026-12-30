@@ -96,6 +96,29 @@ test("getSearchResults lists the matches; goToSearchResult moves to one's page",
   await expect(status).toHaveText('3 / 4');
 });
 
+test("getPageText reads the shown page's text", async ({
+  app,
+  device,
+  screen,
+}) => {
+  await openEntry({ app, device, screen }, 'bundled');
+  await expectPage(screen, 1, 3, LOAD_TIMEOUT);
+  await button(screen, 'Text').tap();
+  // The same text, but PDFKit leaves out the ends of two lines that run off
+  // the page.
+  const isIos = device.unstable_raw.platform === 'ios';
+  await expectEvent(
+    screen,
+    isIos
+      ? 'text p1: 6020 chars, d281c252 "Page 1\\nreprehenderit lor"'
+      : 'text p1: 6034 chars, c3f94bba "Page 1\\nreprehenderit lor"',
+  );
+  await button(screen, 'Last').tap();
+  await expectPage(screen, 3, 3);
+  await button(screen, 'Text').tap();
+  await expectEvent(screen, /^text p3: 60\d\d chars, [\da-f]{8} "Page 3\\n/);
+});
+
 test('a search on a long document, cleared and retyped, leaves the reader where they are', async ({
   app,
   device,

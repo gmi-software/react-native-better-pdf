@@ -208,6 +208,17 @@ export interface PdfViewRef {
     options: PdfRenderPageOptions,
   ): Promise<PdfPageImage>;
   /**
+   * Zero-based `page`'s text in reading order — e.g. for text-to-speech,
+   * indexing or copying a page — with line ends as `\n` and surrounding
+   * blank space trimmed; `''` for a page without text (a scan). With
+   * several sources the page counts across the document. Read off the main
+   * thread, one page per call. Rejects before
+   * {@linkcode PdfViewProps.onLoad}, for a page that is not a whole page of
+   * the document (`'invalid-argument'`), and where search is unsupported
+   * (`'not-supported'`: Android below 15 without SDK extension 13).
+   */
+  getPageText(page: number): Promise<string>;
+  /**
    * Opens the system print dialog for the loaded document and resolves when
    * it closes, with whether the user printed (or saved as PDF). Prints the
    * document as loaded: unlocked when it was opened with a
@@ -934,6 +945,9 @@ export function PdfView({
         return withNativeView(nativeRef, (native) =>
           native.renderPage(page, options),
         );
+      },
+      getPageText(page) {
+        return withNativeView(nativeRef, (native) => native.getPageText(page));
       },
       print(options) {
         return withNativeView(nativeRef, (native) => {

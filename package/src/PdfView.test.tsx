@@ -90,6 +90,10 @@ const nativeInstance = {
       width: options.width,
       height: 2 * options.width,
     }),
+  getPageText: (page: number) => {
+    nativeCalls.push(`getPageText(${page})`);
+    return Promise.resolve(`Text of page ${page}`);
+  },
   print: (jobName: string) => {
     nativeCalls.push(`print(${jobName})`);
     return Promise.resolve({ isSubmitted: true });
@@ -1062,6 +1066,21 @@ describe('PdfView', () => {
     });
   });
 
+  test('getPageText rejects before mount and forwards after', async () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    await expect(ref.current!.getPageText(0)).rejects.toMatchObject({
+      code: 'not-loaded',
+    });
+    const hybridRef = lastHost().hybridRef as {
+      f: (instance: typeof nativeInstance) => void;
+    };
+    hybridRef.f(nativeInstance);
+    nativeCalls.length = 0;
+    expect(await ref.current!.getPageText(2)).toBe('Text of page 2');
+    expect(nativeCalls).toEqual(['getPageText(2)']);
+  });
+
   test('getSearchResults forwards its range and rejects one that is not whole numbers', async () => {
     const ref = createRef<PdfViewRef>();
     render(<PdfView ref={ref} source={{ uri: 'x' }} />);
@@ -1531,6 +1550,7 @@ describe('PdfView', () => {
           view.getPageSizes(),
           view.getViewport(),
           view.renderPage(0, { width: 100 }),
+          view.getPageText(0),
           view.getSearchResults(),
           view.print(),
           view.getFormFields(),
@@ -1551,6 +1571,7 @@ describe('PdfView', () => {
       getPageSizes: reject,
       getViewport: reject,
       renderPage: reject,
+      getPageText: reject,
       getSearchResults: reject,
       print: reject,
       getFormFields: reject,
@@ -1568,6 +1589,21 @@ describe('PdfView', () => {
     await expect(
       view.setFormFieldValues({ age: 42 } as unknown as Record<string, string>),
     ).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  test('getPageText maps a native page rejection', async () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    const raw = '[invalid-argument] Page 1.5 is outside the document (0–2)';
+    (lastHost().hybridRef as { f: (instance: object) => void }).f({
+      ...nativeInstance,
+      getPageText: () => Promise.reject(new Error(raw)),
+    });
+    await expect(ref.current!.getPageText(1.5)).rejects.toMatchObject({
+      name: 'PdfMethodError',
+      code: 'invalid-argument',
+      message: 'Page 1.5 is outside the document (0–2)',
+    });
   });
 });
 

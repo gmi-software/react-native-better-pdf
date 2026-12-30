@@ -36,6 +36,10 @@ const label = search?.isSupported === false
   [Device capabilities](../api.md#device-capabilities).
 - `getSearchResults()` (1.4+) lists the matches; see
   [A list of results](#a-list-of-results).
+- A page's whole text, e.g. for a snippet around a match, comes from
+  `getPageText(page)` (1.4+); see
+  [Page text](page-images-and-documents.md#page-text). It works on the same
+  devices as search.
 
 ## A list of results
 
