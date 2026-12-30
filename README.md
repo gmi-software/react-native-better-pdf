@@ -128,7 +128,7 @@ export function Reader() {
 | [Search](docs/guides/search.md) | Native full-text search with highlights |
 | [Forms](docs/guides/forms.md) | Filling in, reading and exporting form fields |
 | [Page overlays](docs/guides/page-overlays.md) | React views attached to points of a page, moved natively while it scrolls and zooms |
-| [Page images and documents without a view](docs/guides/page-images-and-documents.md) | Page images, covers and metadata with `PdfDocument` |
+| [Page images, page text and documents without a view](docs/guides/page-images-and-documents.md) | Page images, page text, covers and metadata with `PdfDocument` |
 | [Printing](docs/guides/printing.md) | The system print dialog |
 | [Accessibility](docs/guides/accessibility.md) | VoiceOver and TalkBack read each page's text (on Android below 15 without SDK extension 13, its label only) |
 | [Testing with Jest](docs/guides/testing.md) | The Jest mock, load and error events, ref methods |

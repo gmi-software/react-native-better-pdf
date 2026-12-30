@@ -58,6 +58,7 @@ public protocol HybridBetterPdfViewSpec_protocol: HybridObject, HybridView {
   func getOutline() throws -> Promise<[PdfOutlineEntry]>
   func getPageSizes() throws -> Promise<[PdfPageSize]>
   func renderPage(page: Double, options: PdfRenderPageOptions) throws -> Promise<PdfPageImage>
+  func getPageText(page: Double) throws -> Promise<String>
   func print(jobName: String) throws -> Promise<PdfPrintResult>
   func getFormFields() throws -> Promise<[NativePdfFormField]>
   func setFormFieldValues(values: [NativePdfFormValue]) throws -> Promise<Void>

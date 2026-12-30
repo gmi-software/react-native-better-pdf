@@ -1424,6 +1424,62 @@ Requested in react-native-pdf as thumbnail export (#998, #43, #457, #811).
   a plain and a rotated page, PNG and JPEG, and the encrypted copy; the
   screenshots were checked for orientation and content against the viewer.
 
+## Page text
+
+(1.4+)
+
+```ts
+// ref and PdfDocument
+getPageText(page: number): Promise<string>;
+```
+
+Both platforms already read page text for screen readers, but apps had no
+path to it: text-to-speech, indexing, copying a page and search snippets
+need it.
+
+- **One page per call.** No whole-document method: a long document's text
+  is megabytes, moved at once through the JS heap. A caller that wants it
+  all reads page by page, and the calls queue like page images.
+- **Text as the platform returns it**, with `\r\n` / `\r` line ends as
+  `\n` (as for selections and the screen-reader text) and blank space
+  trimmed around the text and at the end of lines, where Android leaves a
+  space for each wrapped line; `''` for a page without text. Nothing else is
+  post-processed: how runs are joined (spaces between words placed apart,
+  column order) is each engine's (PDFKit's `PDFPage.string`, the platform
+  renderer's `getTextContents`), and complex layouts can differ. So can
+  text past the page's edge: PDFKit leaves it out, Android does not
+  (measured on `sample.pdf`, whose longest lines run off the page).
+- **Where search works, and nowhere else.** Android reads text with the
+  renderer API search uses (Android 15+, or 12–14 with SDK extension 13);
+  elsewhere it rejects with `not-supported` before any work is queued. No
+  new capability key: an app that knows whether search works knows this.
+- **Validated like `renderPage`.** A page that is not a whole page of the
+  document is `invalid-argument`, not rounded or clamped (one shared check
+  per platform); the order of checks is `not-loaded` / `closed`, then
+  `not-supported`, then `invalid-argument`, identical on both platforms
+  and in `PdfDocument`. With several sources the page counts across the
+  document and is located in its source's file.
+- **Android: a renderer of its own, not the render thread.** The
+  screen-reader path reads text on the document's render thread as
+  `PageTextQuery` work, which is dropped with the renders when the reader
+  scrolls. A promise must settle, so `getPageText` runs on the read thread
+  like `renderPage`: a short-lived renderer on a duplicate of the file
+  descriptor opens the page and is closed (renderer calls are serialised
+  process-wide, see "Page images"). It does not wait behind the visible
+  pages' renders, and it waits for earlier form work like the other reads.
+- **iOS:** `PDFPage.string` of a separate `PDFDocument` on the read queue
+  (the view's own is PDFKit's, on the main thread); `PdfDocument` reads its
+  own document on its queue.
+- **Permissions are not checked.** PDFKit's `PDFPage.string` returns the
+  text of a document whose permissions forbid copying (measured on macOS
+  PDFKit with `/P -20` and on iOS 26.5: `allowsCopying` false, full text
+  returned), and so does Android's renderer (measured on API 35).
+  `onTextSelectionChange` hands apps the same text, on both platforms.
+- **Tests:** bun tests for forwarding and error mapping; JVM tests for the
+  page check, `not-supported` and the renderer being closed. `features.e2e.ts`
+  and `document.e2e.ts` compare the sample's text (length and hash);
+  `legacy-renderer.e2e.ts` checks the rejection on API 34.
+
 ## Caching and offline
 
 ```ts
@@ -2155,6 +2211,7 @@ document.getMetadata(): Promise<PdfDocumentMetadata>;
 document.getPageSizes(): Promise<PdfPageSize[]>;
 document.getOutline(): Promise<PdfOutlineItem[]>;
 document.renderPage(page, { width, format?, quality? }): Promise<PdfPageImage>;
+document.getPageText(page): Promise<string>; // 1.4+, see "Page text"
 document.close();
 interface PdfDocumentMetadata {
   title?: string; author?: string; subject?: string; keywords?: string;
@@ -2206,8 +2263,8 @@ showing the viewer.
   for these reads because its document belongs to `PDFView` on the main
   thread.)
 - **Not included:** showing a `PdfDocument` in a `PdfView` (the view opens
-  its own; PDFKit documents cannot be shared across threads), printing,
-  search and text extraction without a view.
+  its own; PDFKit documents cannot be shared across threads), printing and
+  search without a view.
 - **Measured** (`probe-document-timing`, example's Docs tab, local files,
   3 runs after a warm-up; JS-side times, reads awaited one after another):
 

@@ -194,6 +194,12 @@ class PdfDocumentSession internal constructor(
     return request.render(sources.segments[at.source].reads, context, at.page, formEdits)
   }
 
+  /** [page]'s text with its source's reads. Blocking: call off the main thread. */
+  fun readPageText(page: Int): String {
+    val at = openedPages().locate(page)
+    return sources.segments[at.source].reads.readPageText(at.page)
+  }
+
   private val readWorker = SerialWorker("BetterPdf-read")
   private val writeWorker = SerialWorker("BetterPdf-write")
 

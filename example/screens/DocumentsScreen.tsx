@@ -15,6 +15,7 @@ import {
   type PdfSource,
 } from 'react-native-better-pdf';
 import { describeError } from '../describeError';
+import { describePageText } from '../pageText';
 import {
   contentFixture,
   ensureFixture,
@@ -219,6 +220,14 @@ export function DocumentsScreen() {
     });
   };
 
+  const readText = async () => {
+    const opened = document.current;
+    if (opened == null) return;
+    showResult('text', await timed(() => opened.getPageText(0)), (text) =>
+      describePageText(0, text),
+    );
+  };
+
   const close = async () => {
     const opened = document.current;
     if (opened == null) return;
@@ -268,10 +277,11 @@ export function DocumentsScreen() {
       {shown != null && (
         <View style={styles.actions}>
           <Button title="Thumbnails" onPress={renderThumbnails} />
+          <Button title="Text" onPress={readText} />
           <Button title="Close" onPress={close} />
         </View>
       )}
-      {['thumbnails', 'closed'].map((key) => (
+      {['thumbnails', 'text', 'closed'].map((key) => (
         <Lines key={key} id={key} text={lines[key]} />
       ))}
       <View style={styles.thumbnails}>

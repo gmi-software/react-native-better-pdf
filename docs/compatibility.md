@@ -32,6 +32,7 @@ restarts (see [Errors](api.md#errors)).
 | Links and page taps | Supported | Supported | Supported |
 | Password-protected documents | Supported | Supported | Supported, from a [decrypted copy](limitations.md) in the app's cache |
 | Search | Supported | Supported | Unsupported: `isSupported: false` |
+| Page text (`getPageText`, 1.4+) | Supported | Supported | Unsupported: rejects with `not-supported` |
 | Text selection | Supported | Supported | Unsupported: long presses are ignored |
 | Forms and annotations | Supported | Forms supported; some annotation kinds are not drawn | Drawn, but forms cannot be filled in; see [below](#forms-and-annotations) |
 | Screen readers read page text | Supported | Supported | The page label only |

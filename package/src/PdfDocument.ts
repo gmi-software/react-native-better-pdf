@@ -17,7 +17,7 @@ import type { PdfRenderPageOptions } from './types/PdfRenderPageOptions';
 
 /**
  * A PDF opened without a view: its page count, metadata, page sizes and
- * outline, and page images — e.g. for a document list with covers, or
+ * outline, page images and page text — e.g. for a document list with covers, or
  * thumbnails. Opens sources like `PdfView` (downloads, cache options,
  * passwords) and reads them with the same code as the view's ref.
  *
@@ -146,6 +146,17 @@ export class PdfDocument {
     options: PdfRenderPageOptions,
   ): Promise<PdfPageImage> {
     return this.call((native) => native.renderPage(page, options));
+  }
+
+  /**
+   * Zero-based `page`'s text in reading order, `''` for a page without
+   * text; see `PdfViewRef.getPageText`. Calls run one after another.
+   * Rejects for a page outside the document, where search is unsupported
+   * (Android below 15 without SDK extension 13), and after
+   * {@linkcode close}.
+   */
+  getPageText(page: number): Promise<string> {
+    return this.call((native) => native.getPageText(page));
   }
 
   /**

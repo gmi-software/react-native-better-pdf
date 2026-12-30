@@ -1,4 +1,4 @@
-# Page images and documents without a view
+# Page images, page text and documents without a view
 
 ## Page images
 
@@ -57,13 +57,44 @@ function Thumbnail({ pdf, page }: { pdf: RefObject<PdfViewRef | null>; page: num
   and delete the files when the strip closes: the example does this in
   [ThumbnailStrip.tsx](../../example/screens/ThumbnailStrip.tsx) and
   [PageImages.ts](../../example/screens/PageImages.ts).
-- For a document no viewer shows, call `renderPage` on a `PdfDocument` (next
-  section).
+- For a document no viewer shows, call `renderPage` on a `PdfDocument`
+  (below).
 
 Don't mount one `singlePage` `PdfView` per thumbnail. Each opens the
 document again, and on iOS 26 and later several viewers that show
 their pages at the same time can block threads for good ([#78](https://github.com/gmi-software/react-native-better-pdf/issues/78),
 see [Limitations](../limitations.md)). `singlePage` is for a single preview.
+
+## Page text
+
+(1.4+)
+
+```ts
+const text = await pdf.current!.getPageText(page); // zero-based; '' for a scan
+```
+
+- A page's text in reading order — for text-to-speech, indexing, copying a
+  page or search snippets. Line ends are `\n`, and blank space
+  around the text and at the end of lines is trimmed; nothing else is
+  changed, so text can differ slightly between the platforms. A page without text (a scanned image)
+  gives `''`.
+- One page per call; there is no whole-document method, which would move
+  megabytes at once. To read every page, call it page by page: calls run
+  one after another, together with `renderPage`.
+- With several sources the page counts across the document, as everywhere
+  else.
+- Read off the main thread from a separate renderer (Android) or a
+  separate `PDFDocument` (iOS), so the view keeps scrolling.
+- It works where search works: Android 15+, or Android 12–14 with SDK
+  extension 13; elsewhere it rejects with `not-supported` (the same devices
+  where `onSearchChange` reports `isSupported: false`). It rejects with
+  `invalid-argument` for a page that is not a whole page of the document.
+- Each platform's text engine decides how runs are joined (spaces between
+  words set apart, the order of columns), so the text of a complex layout
+  can differ between iOS and Android beyond line ends.
+- The library does not check a document's permissions (for example "no
+  copying") before returning its text.
+- `PdfDocument` has the same method.
 
 ## Documents without a view
 
@@ -82,6 +113,7 @@ try {
     const cover = await document.renderPage(0, { width: 300 });
     const sizes = await document.getPageSizes(); // as in the view's ref
     const toc = await document.getOutline();     // as in the view's ref
+    const text = await document.getPageText(0);  // as in the view's ref
   } finally {
     document.close();
   }
@@ -100,8 +132,8 @@ try {
   `author`, `subject`, `keywords`, `creator`, `producer`, and `createdAtMs`
   / `modifiedAtMs` (milliseconds since the epoch; `new Date(createdAtMs)`).
   Missing or empty entries are `undefined`.
-- `getPageSizes`, `getOutline` and `renderPage` work like the view's ref
-  methods. Calls run one after another, so requesting twenty thumbnails at
+- `getPageSizes`, `getOutline`, `renderPage` and `getPageText` work like
+  the view's ref methods. Calls run one after another, so requesting twenty thumbnails at
   once renders them one at a time.
 - **Call `close()`** when done: an open document keeps its file open until
   then (or until the JS garbage collector releases it, which can take

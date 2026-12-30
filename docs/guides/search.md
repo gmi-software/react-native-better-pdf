@@ -34,3 +34,7 @@ const label = search?.isSupported === false
   `isSupported: false`. To hide search UI before any search, check
   `PdfCapabilities.get().search` (1.3.2+); see
   [Device capabilities](../api.md#device-capabilities).
+- A page's whole text, e.g. for a snippet around a match, comes from
+  `getPageText(page)` (1.4+); see
+  [Page text](page-images-and-documents.md#page-text). It works on the same
+  devices as search.

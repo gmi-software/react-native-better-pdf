@@ -152,6 +152,17 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
     return read { request.render(it.reads, context, request.page) }
   }
 
+  override fun getPageText(page: Double): Promise<String> {
+    val pageCount = synchronized(lock) { opened?.pageCount } ?: return Promise.rejected(notOpen())
+    if (!DocumentRenderer.supportsSearch) return Promise.rejected(pageTextNotSupported())
+    val index = try {
+      requirePage(page, pageCount)
+    } catch (error: PdfMethodException) {
+      return Promise.rejected(error)
+    }
+    return read { it.reads.readPageText(index) }
+  }
+
   override fun close() {
     val (resolver, descriptors) = synchronized(lock) {
       if (closed) return

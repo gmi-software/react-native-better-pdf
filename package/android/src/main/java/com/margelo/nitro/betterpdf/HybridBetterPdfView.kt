@@ -475,6 +475,18 @@ class HybridBetterPdfView(
     return afterFormSettles(session, session::read, commitTyping = true) { session.renderPageImage(request, context) }
   }
 
+  override fun getPageText(page: Double): Promise<String> {
+    val document = loaded ?: return Promise.rejected(PdfMethodException.notLoaded())
+    if (!DocumentRenderer.supportsSearch) return Promise.rejected(pageTextNotSupported())
+    val index = try {
+      requirePage(page, document.pageCount)
+    } catch (error: PdfMethodException) {
+      return Promise.rejected(error)
+    }
+    val session = document.session
+    return afterFormSettles(session, session::read, commitTyping = false) { session.readPageText(index) }
+  }
+
   override fun print(jobName: String): Promise<PdfPrintResult> = withOneSource("Printing") { document ->
     val promise = Promise<PdfPrintResult>()
     mainHandler.post {

@@ -78,6 +78,8 @@ package/
     HybridBetterPdfCache.swift     BetterPdfCache: PdfCache's native side
     HybridBetterPdfDocument.swift  BetterPdfDocument: a PDFDocument confined to one serial queue
     PageImageRequest.swift         renderPage validation, render and file write (view and document)
+    PageArgument.swift             page argument check shared by renderPage and getPageText
+    PDFPage+text.swift             getPageText: PDFPage.string, line ends and blank space normalised
     PDFDocument+metadata.swift     information dictionary from CGPDFDocument, PdfDate
   android/src/main/java/com/margelo/nitro/betterpdf/
     HybridBetterPdfView.kt         props/methods/events, session lifecycle
@@ -113,11 +115,12 @@ package/
     SharedDownload.kt              one HttpURLConnection request per copy, conditional with a copy
     HybridBetterPdfCache.kt        BetterPdfCache: PdfCache's native side
     HybridBetterPdfDocument.kt     BetterPdfDocument: the FD and one worker thread, no open renderer
-    DocumentReads.kt               outline, metadata, page sizes, page images on duplicated FDs
+    DocumentReads.kt               outline, metadata, page sizes, page images, page text on duplicated FDs
                                    (view session and document)
     UnlockedCopy.kt                a protected document's decrypted copy, for renderers that take no password
     AnnotationLayer.kt             annotations as a PDF drawn over the pages (AnnotatedRenderer), for renderers that draw none
     PageImageRequest.kt            renderPage validation and file write (view and document)
+    PageArgument.kt                page argument check shared by renderPage and getPageText
     PdfMethodException.kt          a method's rejection as `[code] message`
     outline/                       bounded PDF parser: outline, page tree, /Info (PdfDate)
       security/                    standard security handler: decrypts password-protected documents
@@ -148,6 +151,7 @@ the render thread, once per render (see "Cache strategy").
 | `getStats`                                  | JS thread, lock-protected snapshot   | JS thread, `@Volatile` / atomic counters         |
 | `getOutline` (first call; then cached)      | main → `com.betterpdf.read` queue, separate `PDFDocument` | main, after earlier form work → the document's `BetterPdf-read` thread (in call order with page images and page sizes, exits when idle), duplicated FD (`outline/` reader) |
 | `renderPage`                                | main → `com.betterpdf.read` queue: separate `PDFDocument`, `UIGraphicsImageRenderer`, file write | main, after earlier form work → the document's `BetterPdf-read` thread (in call order): separate renderer on a duplicated FD (closed after the page), PNG/JPEG encode, file write |
+| `getPageText`                               | main → `com.betterpdf.read` queue, separate `PDFDocument`, `PDFPage.string` | main, after earlier form work → `BetterPdf-read` thread (in call order): separate renderer on a duplicated FD (closed after the page), `getTextContents` |
 | `getPageSizes` (first call; then cached)    | main → `com.betterpdf.read` queue, separate `PDFDocument` | main, after earlier form work → `BetterPdf-read` thread, duplicated FD: page tree (`outline/` reader, which decrypts); a tree it cannot read: a separate renderer opening each page |
 | `exportDocument`                            | main → `com.betterpdf.write` queue: separate `PDFDocument` (nothing filled in: a file copy), file write | main, after earlier form work → the document's `BetterPdf-write` thread: separate renderer on a duplicated FD (no form support: a file copy), file write |
 | `getFormFields`                             | main: the changed fields' values → `com.betterpdf.read` queue: separate `PDFDocument` filled in with them, every widget page read | main → the document's `BetterPdf-render` thread (form work in call order) |

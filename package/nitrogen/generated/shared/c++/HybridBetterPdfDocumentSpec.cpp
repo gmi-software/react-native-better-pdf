@@ -19,6 +19,7 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridMethod("getPageSizes", &HybridBetterPdfDocumentSpec::getPageSizes);
       prototype.registerHybridMethod("getOutline", &HybridBetterPdfDocumentSpec::getOutline);
       prototype.registerHybridMethod("renderPage", &HybridBetterPdfDocumentSpec::renderPage);
+      prototype.registerHybridMethod("getPageText", &HybridBetterPdfDocumentSpec::getPageText);
       prototype.registerHybridMethod("close", &HybridBetterPdfDocumentSpec::close);
     });
   }

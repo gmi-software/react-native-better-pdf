@@ -67,6 +67,10 @@ function createNativeDocument() {
         height: options.width,
       });
     },
+    getPageText: (page: number) => {
+      state.calls.push(`getPageText(${page})`);
+      return read(`Text of page ${page}`);
+    },
     close: () => {
       state.closeCount += 1;
     },
@@ -349,10 +353,12 @@ describe('PdfDocument reads', () => {
       width: 300,
       height: 300,
     });
+    expect(await document.getPageText(1)).toBe('Text of page 1');
     expect(lastNative().calls).toEqual([
       'getMetadata',
       'getPageSizes',
       'renderPage(1, 300)',
+      'getPageText(1)',
     ]);
   });
 
@@ -366,6 +372,7 @@ describe('PdfDocument reads', () => {
       () => document.getPageSizes(),
       () => document.getOutline(),
       () => document.renderPage(0, { width: 100 }),
+      () => document.getPageText(0),
     ]) {
       const error = await call().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(PdfMethodError);
@@ -375,6 +382,18 @@ describe('PdfDocument reads', () => {
         nativeDescription: raw,
       });
     }
+  });
+
+  test('getPageText maps a native page rejection', async () => {
+    const document = await openDocument();
+    lastNative().readError = new Error(
+      '[invalid-argument] Page -1 is outside the document (0–1)',
+    );
+    await expect(document.getPageText(-1)).rejects.toMatchObject({
+      name: 'PdfMethodError',
+      code: 'invalid-argument',
+      message: 'Page -1 is outside the document (0–1)',
+    });
   });
 
   test('getOutline rebuilds the tree', async () => {
@@ -400,6 +419,7 @@ describe('PdfDocument.close', () => {
       () => document.getPageSizes(),
       () => document.getOutline(),
       () => document.renderPage(0, { width: 100 }),
+      () => document.getPageText(0),
     ]) {
       const error = await call().catch((e: unknown) => e);
       expect(error).toBeInstanceOf(PdfMethodError);

@@ -146,6 +146,12 @@ export interface PdfViewMethods extends HybridViewMethods {
     options: PdfRenderPageOptions,
   ): Promise<PdfPageImage>;
   /**
+   * Zero-based `page`'s text in reading order, '' without text. Read off the
+   * main thread. Rejects before a document has loaded, for a page out of
+   * range, and where search is unsupported.
+   */
+  getPageText(page: number): Promise<string>;
+  /**
    * Opens the system print dialog for the loaded document (unlocked when it
    * has a password) and resolves when the dialog closes. Rejects before a
    * document has loaded and while a print dialog of this view is open.

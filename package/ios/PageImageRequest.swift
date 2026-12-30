@@ -10,13 +10,11 @@ struct PageImageRequest {
   /// Throws for a page outside the document or a width outside 1–4096
   /// pixels (rejected rather than clamped).
   init(page: Double, pageCount: Int, options: PdfRenderPageOptions) throws {
-    guard page.isFinite, page == page.rounded(.down), page >= 0, page < Double(pageCount) else {
-      throw PdfMethodFailure(.invalidArgument, "Page \(page) is outside the document (0–\(pageCount - 1))")
-    }
+    let index = try requirePage(page, pageCount: pageCount)
     guard options.width.isFinite, options.width >= 1, options.width <= Self.maxWidth else {
       throw PdfMethodFailure(.invalidArgument, "width must be 1–\(Int(Self.maxWidth)) pixels, got \(options.width)")
     }
-    self.page = Int(page)
+    self.page = index
     width = Int(options.width.rounded())
     isJpeg = options.format == .jpeg
     quality = CGFloat(options.quality.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil } ?? 0.9)

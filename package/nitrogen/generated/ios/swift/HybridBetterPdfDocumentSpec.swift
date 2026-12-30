@@ -18,6 +18,7 @@ public protocol HybridBetterPdfDocumentSpec_protocol: HybridObject {
   func getPageSizes() throws -> Promise<[PdfPageSize]>
   func getOutline() throws -> Promise<[PdfOutlineEntry]>
   func renderPage(page: Double, options: PdfRenderPageOptions) throws -> Promise<PdfPageImage>
+  func getPageText(page: Double) throws -> Promise<String>
   func close() throws -> Void
 }
 

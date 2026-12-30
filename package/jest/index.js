@@ -65,6 +65,7 @@ const pdfViewRef = {
   getOutline: jest.fn(async () => []),
   getPageSizes: jest.fn(async () => []),
   renderPage: jest.fn(renderPage),
+  getPageText: jest.fn(async () => ''),
   print: jest.fn(async () => ({ isSubmitted: false })),
   getFormFields: jest.fn(async () => []),
   setFormFieldValues: jest.fn(async () => {}),
@@ -129,6 +130,7 @@ PdfDocument.prototype.getPageSizes = jest.fn(async function () {
 });
 PdfDocument.prototype.getOutline = jest.fn(async () => []);
 PdfDocument.prototype.renderPage = jest.fn(renderPage);
+PdfDocument.prototype.getPageText = jest.fn(async () => '');
 PdfDocument.prototype.close = jest.fn();
 
 function pdfLoadEvent(event = {}) {

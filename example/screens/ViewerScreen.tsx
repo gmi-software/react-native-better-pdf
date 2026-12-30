@@ -26,6 +26,7 @@ import {
   type PdfViewStats,
 } from 'react-native-better-pdf';
 import { describeError } from '../describeError';
+import { describePageText } from '../pageText';
 import {
   DOCUMENTS,
   type DocumentEntry,
@@ -385,6 +386,17 @@ export function ViewerScreen({
               })
               .catch((error: unknown) =>
                 setLastEvent(`sizes: ${describeError(error)}`),
+              );
+          }}
+        />
+        <Button
+          title="Text"
+          onPress={() => {
+            ref.current
+              ?.getPageText(page)
+              .then((text) => setLastEvent(describePageText(page, text)))
+              .catch((error: unknown) =>
+                setLastEvent(`text: ${describeError(error)}`),
               );
           }}
         />

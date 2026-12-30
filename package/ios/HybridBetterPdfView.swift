@@ -491,6 +491,35 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     return promise
   }
 
+  func getPageText(page: Double) throws -> Promise<String> {
+    let promise = Promise<String>()
+    DispatchQueue.main.async { [weak self] in
+      guard let self, let displayed = self.displayed else {
+        promise.reject(withError: PdfMethodFailure.notLoaded)
+        return
+      }
+      let located: (file: SourceFile, page: Int)
+      do {
+        let index = try requirePage(page, pageCount: displayed.document.pageCount)
+        guard let file = displayed.file(ofPage: index) else {
+          throw PdfMethodFailure(.invalidPdf, "Page \(index) could not be read")
+        }
+        located = file
+      } catch {
+        promise.reject(withError: error.asMethodFailure)
+        return
+      }
+      // A separate instance of the page's file, like renderPage.
+      self.asyncWhileDisplayed(on: Self.readQueue, rejecting: promise) {
+        guard let pdfPage = Self.openCopy(of: located.file)?.document.page(at: located.page) else {
+          return promise.reject(withError: PdfMethodFailure(.ioError, "The document could not be opened to read its text"))
+        }
+        promise.resolve(withResult: pdfPage.text)
+      }
+    }
+    return promise
+  }
+
   func print(jobName: String) throws -> Promise<PdfPrintResult> {
     let promise = Promise<PdfPrintResult>()
     DispatchQueue.main.async { [weak self] in

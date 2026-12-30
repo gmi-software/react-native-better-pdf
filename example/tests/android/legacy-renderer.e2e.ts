@@ -38,6 +38,11 @@ describe('legacy PDF renderer', { tags: ['legacy-renderer'] }, () => {
       await input.pressSequentially('b');
       await expect(status).toHaveText('n/a');
       await button(screen, 'Find').tap();
+      await button(screen, 'Text').tap();
+      await expectEvent(
+        screen,
+        /^text: not-supported: Page text requires Android 15/,
+      );
       await button(screen, 'Last').tap();
       await expectPage(screen, 3, 3);
     },

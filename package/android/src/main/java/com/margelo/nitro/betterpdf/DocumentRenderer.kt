@@ -52,7 +52,7 @@ internal interface DocumentRenderer : AutoCloseable {
     /** Whether a long press can select text: the same renderers. */
     val supportsTextSelection: Boolean get() = takesPasswords
 
-    /** Whether `search()` can find text: the same renderers. */
+    /** Whether `search()` can find text and `getPageText` read it: the same renderers. */
     val supportsSearch: Boolean get() = takesPasswords
 
     /** Whether the renderer draws annotations, form fields included: the same renderers. Others get an [AnnotationLayer]. */

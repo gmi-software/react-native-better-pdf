@@ -79,6 +79,7 @@ each page. The viewer adds no safe-area insets on either platform, like
 | `getOutline()` | The table of contents |
 | `getPageSizes()` | Every page's size in PDF points |
 | `renderPage(page, options)` | A PNG or JPEG file of a page |
+| `getPageText(page)` | A page's text, `''` without text (1.4+) |
 | `print(options?)` | The system print dialog; rejects with several sources |
 | `getFormFields()` / `setFormFieldValues(values)` / `exportDocument(options?)` | Read, fill in and save the form; reject with several sources |
 | `search(query)` / `searchNext()` / `searchPrevious()` / `clearSearch()` | Full-text search. `search` is ignored before `onLoad` |
@@ -121,6 +122,7 @@ pdf.current?.zoomTo(1);                        // reset
 const toc = await pdf.current?.getOutline();   // [{ title, page?, children }]
 const sizes = await pdf.current?.getPageSizes(); // [{ width, height }] per page, PDF points
 const image = await pdf.current?.renderPage(0, { width: 600 }); // { uri, width, height }, a PNG file
+const text = await pdf.current?.getPageText(0); // the first page's text, '' for a scan
 const printed = await pdf.current?.print();    // { isSubmitted }, the system print dialog
 const fields = await pdf.current?.getFormFields(); // [{ name, type, value… }], see Forms
 await pdf.current?.setFormFieldValues({ name: 'Anna', agree: true });
@@ -136,7 +138,7 @@ pdf.current?.reload();                         // load the same source again
 
 | Object | Description |
 | --- | --- |
-| `PdfDocument` | `PdfDocument.open(source, options?)`: a document without a view — `pageCount`, `getMetadata()`, `getPageSizes()`, `getOutline()`, `renderPage()`, `close()` |
+| `PdfDocument` | `PdfDocument.open(source, options?)`: a document without a view — `pageCount`, `getMetadata()`, `getPageSizes()`, `getOutline()`, `renderPage()`, `getPageText()` (1.4+), `close()` |
 | `PdfCache` | Stored downloads: `download()`, `getEntry()`, `remove()`, `getByteSize()`, `clear()` |
 | `PdfCapabilities` | `PdfCapabilities.get()` (1.3.2+): what this device supports, see [Device capabilities](#device-capabilities) |
 | `PdfOpenError` | Rejection of `PdfDocument.open`, with the view's error `code` |
@@ -269,7 +271,7 @@ invalid source, with the same message `download` gives.
 ### Method errors
 
 The ref's promise methods (`getViewport`, `getOutline`, `getPageSizes`, `renderPage`,
-`print`, `getFormFields`, `setFormFieldValues`, `exportDocument`),
+`getPageText`, `print`, `getFormFields`, `setFormFieldValues`, `exportDocument`),
 `PdfDocument`'s reads and `PdfCache`'s methods other than `download`
 reject with a `PdfMethodError`. Its `code`
 (`PdfMethodErrorCode`) is stable and identical on both platforms:
@@ -278,8 +280,8 @@ reject with a `PdfMethodError`. Its `code`
 | --- | --- |
 | `not-loaded` | Before `onLoad`, also while a new `source` loads; before the view mounts |
 | `closed` | `PdfDocument` after `close()`; the view closed or its `source` changed while the call waited for its turn (a call already running finishes) |
-| `invalid-argument` | `PdfCache`: an invalid source. `renderPage`: a page outside the document, a `width` outside 1–4096 px, an image over 4096 × 4096 px. `setFormFieldValues`: an unknown field, a value its type does not take, text over its maximum length, an option it does not have. `exportDocument`: a `filePath` that is a directory, the displayed file or in the download cache |
-| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline, metadata and form of documents encrypted with certificates on Android |
+| `invalid-argument` | `PdfCache`: an invalid source. `renderPage`: a page outside the document, a `width` outside 1–4096 px, an image over 4096 × 4096 px. `getPageText`: a page outside the document. `setFormFieldValues`: an unknown field, a value its type does not take, text over its maximum length, an option it does not have. `exportDocument`: a `filePath` that is a directory, the displayed file or in the download cache |
+| `not-supported` | Several sources (`print`, the form methods, `exportDocument`); a device that cannot print (on Android: no print service, or the system opens no print dialog); filling forms and `getPageText` on Android below 15 without SDK extension 13; selecting several options of a list box on iOS; clearing a radio group that cannot be turned off on Android; the outline, metadata and form of documents encrypted with certificates on Android |
 | `not-permitted` | The document does not permit printing (iOS); a read-only form field |
 | `busy` | A print dialog of the view is open; on Android, the app is not in the foreground |
 | `io-error` | A file could not be read or written: a copy of the document, an export, a page image. On iOS, the exported or printed file is known to miss a change to a form field (since 1.3.3; before, it was written); see [Forms](guides/forms.md). The print job failed |
