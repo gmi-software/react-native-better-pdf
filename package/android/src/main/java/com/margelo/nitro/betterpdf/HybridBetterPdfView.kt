@@ -16,6 +16,7 @@ import com.margelo.nitro.core.resolve
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /**
  * Android implementation of `BetterPdfView`.
@@ -343,6 +344,24 @@ class HybridBetterPdfView(
 
   override fun searchPrevious() {
     mainHandler.post { searchController.previous() }
+  }
+
+  override fun goToSearchResult(index: Double) {
+    mainHandler.post { searchController.goTo(index.toInt()) }
+  }
+
+  override fun getSearchResults(offset: Double, limit: Double): Promise<Array<PdfSearchResult>> {
+    val promise = Promise<Array<PdfSearchResult>>()
+    mainHandler.post {
+      if (loaded == null) return@post promise.fail(PdfMethodException.notLoaded())
+      if (!DocumentRenderer.supportsSearch) return@post promise.fail(searchNotSupported())
+      val matches = searchController.results(offset.toInt(), limit.toInt())
+      // Nitro converts the array on the thread that resolves the promise.
+      thread(name = "BetterPdf-search-results") {
+        promise.resolve(matches.map { it.toPdfSearchResult() }.toTypedArray())
+      }
+    }
+    return promise
   }
 
   override fun clearSearch() {

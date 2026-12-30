@@ -60,6 +60,11 @@ const viewportEvent = {
   isAtEnd: false,
 };
 
+const searchResult = {
+  page: 3,
+  rects: [{ x: 60, y: 57, width: 32, height: 9 }],
+};
+
 const nativeInstance = {
   goToPage: (page: number, animated: boolean) =>
     nativeCalls.push(`goToPage(${page}, ${animated})`),
@@ -70,6 +75,12 @@ const nativeInstance = {
   searchNext: () => nativeCalls.push('searchNext()'),
   searchPrevious: () => nativeCalls.push('searchPrevious()'),
   clearSearch: () => nativeCalls.push('clearSearch()'),
+  goToSearchResult: (index: number) =>
+    nativeCalls.push(`goToSearchResult(${index})`),
+  getSearchResults: (offset: number, limit: number) => {
+    nativeCalls.push(`getSearchResults(${offset}, ${limit})`);
+    return Promise.resolve([searchResult]);
+  },
   reload: () => nativeCalls.push('reload()'),
   getPageSizes: () => Promise.resolve([{ width: 595, height: 842 }]),
   getViewport: () => Promise.resolve(viewportEvent),
@@ -1051,6 +1062,51 @@ describe('PdfView', () => {
     });
   });
 
+  test('getSearchResults forwards its range and rejects one that is not whole numbers', async () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    const view = ref.current!;
+    (lastHost().hybridRef as { f: (instance: object) => void }).f(
+      nativeInstance,
+    );
+    nativeCalls.length = 0;
+    expect(await view.getSearchResults()).toEqual([searchResult]);
+    await view.getSearchResults({ offset: 20, limit: 10 });
+    await view.getSearchResults({ limit: 0 });
+    expect(nativeCalls).toEqual([
+      `getSearchResults(0, ${Number.MAX_SAFE_INTEGER})`,
+      'getSearchResults(20, 10)',
+      'getSearchResults(0, 0)',
+    ]);
+    nativeCalls.length = 0;
+    for (const options of [
+      { offset: -1 },
+      { offset: 1.5 },
+      { limit: NaN },
+      { limit: Infinity },
+      { limit: '5' as unknown as number },
+    ]) {
+      await expect(view.getSearchResults(options)).rejects.toMatchObject({
+        code: 'invalid-argument',
+      });
+    }
+    expect(nativeCalls).toEqual([]);
+  });
+
+  test('goToSearchResult ignores what is not an index', () => {
+    const ref = createRef<PdfViewRef>();
+    render(<PdfView ref={ref} source={{ uri: 'x' }} />);
+    ref.current!.goToSearchResult(1);
+    (lastHost().hybridRef as { f: (instance: object) => void }).f(
+      nativeInstance,
+    );
+    nativeCalls.length = 0;
+    for (const index of [2, -1, 0.5, NaN, Infinity, 1e300]) {
+      ref.current!.goToSearchResult(index);
+    }
+    expect(nativeCalls).toEqual(['goToSearchResult(2)']);
+  });
+
   test('search methods forward to the native view', () => {
     const ref = createRef<PdfViewRef>();
     const events: number[] = [];
@@ -1475,6 +1531,7 @@ describe('PdfView', () => {
           view.getPageSizes(),
           view.getViewport(),
           view.renderPage(0, { width: 100 }),
+          view.getSearchResults(),
           view.print(),
           view.getFormFields(),
           view.setFormFieldValues({ name: 'Anna' }),
@@ -1494,6 +1551,7 @@ describe('PdfView', () => {
       getPageSizes: reject,
       getViewport: reject,
       renderPage: reject,
+      getSearchResults: reject,
       print: reject,
       getFormFields: reject,
       setFormFieldValues: reject,

@@ -388,6 +388,22 @@ final class HybridBetterPdfView: HybridBetterPdfViewSpec {
     DispatchQueue.main.async { [weak self] in self?.searchController.previous() }
   }
 
+  func goToSearchResult(index: Double) throws {
+    DispatchQueue.main.async { [weak self] in self?.searchController.goTo(Int(index)) }
+  }
+
+  func getSearchResults(offset: Double, limit: Double) throws -> Promise<[PdfSearchResult]> {
+    let promise = Promise<[PdfSearchResult]>()
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.displayed != nil else {
+        promise.reject(withError: PdfMethodFailure.notLoaded)
+        return
+      }
+      promise.resolve(withResult: self.searchController.results(offset: Int(offset), limit: Int(limit)))
+    }
+    return promise
+  }
+
   func clearSearch() throws {
     DispatchQueue.main.async { [weak self] in self?.searchController.clear() }
   }

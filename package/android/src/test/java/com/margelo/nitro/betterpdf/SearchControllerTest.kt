@@ -193,4 +193,40 @@ class SearchControllerTest {
     controller.onViewAttached()
     assertEquals(1, events.size)
   }
+
+  @Test
+  fun `going to a result reveals and reports it, and one that is not there does nothing`() {
+    controller.onDocumentChanged(startSearch)
+    controller.onViewAttached()
+    controller.goTo(0)
+    assertEquals(emptyList<SearchMatch>(), controller.results(0, 10))
+    controller.search("lorem")
+    search(0, (4..9) + (0..3), matchesOn = setOf(1, 6, 8))
+    assertEquals(listOf(1, 6, 8), controller.results(0, 10).map { it.page })
+
+    controller.goTo(2)
+    assertEquals(8, host.revealed.last().page)
+    assertEquals(2.0, events.last().currentMatch)
+    assertEquals(8.0, events.last().currentPage)
+
+    val eventsBefore = events.size
+    controller.goTo(3)
+    assertEquals(eventsBefore, events.size)
+    assertEquals(2, host.revealed.size)
+
+    controller.clear()
+    assertEquals(emptyList<SearchMatch>(), controller.results(0, 10))
+  }
+
+  @Test
+  fun `a result picked while pages are searched stays current as earlier pages arrive`() {
+    controller.onDocumentChanged(startSearch)
+    controller.onViewAttached()
+    controller.search("lorem")
+    search(0, listOf(4), matchesOn = setOf(4))
+    controller.goTo(0)
+    search(0, (5..9) + (0..3), matchesOn = setOf(2, 5))
+    assertEquals(4.0, events.last().currentPage)
+    assertEquals(1, host.searchResults?.currentIndex)
+  }
 }

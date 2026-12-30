@@ -82,6 +82,10 @@ namespace margelo::nitro::betterpdf { struct PdfPrintResult; }
 namespace margelo::nitro::betterpdf { struct NativePdfFormValue; }
 // Forward declaration of `PdfExportResult` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfExportResult; }
+// Forward declaration of `PdfSearchResult` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfSearchResult; }
+// Forward declaration of `PdfRect` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfRect; }
 
 #include "NativePdfSource.hpp"
 #include <vector>
@@ -125,6 +129,8 @@ namespace margelo::nitro::betterpdf { struct PdfExportResult; }
 #include "PdfPrintResult.hpp"
 #include "NativePdfFormValue.hpp"
 #include "PdfExportResult.hpp"
+#include "PdfSearchResult.hpp"
+#include "PdfRect.hpp"
 
 #include "NitroBetterPdf-Swift-Cxx-Umbrella.hpp"
 
@@ -548,6 +554,20 @@ namespace margelo::nitro::betterpdf {
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }
+    }
+    inline void goToSearchResult(double index) override {
+      auto __result = _swiftPart.goToSearchResult(std::forward<decltype(index)>(index));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+    }
+    inline std::shared_ptr<Promise<std::vector<PdfSearchResult>>> getSearchResults(double offset, double limit) override {
+      auto __result = _swiftPart.getSearchResults(std::forward<decltype(offset)>(offset), std::forward<decltype(limit)>(limit));
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
     }
     inline void clearSearch() override {
       auto __result = _swiftPart.clearSearch();
