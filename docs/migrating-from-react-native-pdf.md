@@ -69,7 +69,7 @@ These need a decision:
 | `blob:` URIs (iOS) | Not supported: pass the URL or `{ base64 }`. |
 | `onPageSingleTap` coordinates | Now PDF points on the page; remove your own conversion. |
 | Table of contents | Read with `ref.getOutline()`; its page numbers were already 0-based. |
-| `onError` handlers that replace the viewer | On Android a page failure also arrives here while the document stays open. |
+| `onError` handlers that replace the viewer | On Android a page failure also arrives here while the document stays open, unless you pass `onPageError` (1.4+). |
 | `page` changed to navigate | `initialPage` is read once per document: use `ref.goToPage()`, or `key` in recycled cells. |
 | Defaults you rely on | Fit, maximum zoom, page gap, background, loading text: see below. |
 
@@ -207,7 +207,8 @@ message matching with the stable code:
 
 react-native-pdf reported errors only while loading. On Android, `onError`
 here also reports a page that could not be rendered, after `onLoad`, with
-`error.page` set; the document stays open. Don't replace the viewer then:
+`error.page` set; the document stays open. Don't replace the viewer then.
+Pass `onPageError` (1.4+) to receive those apart, or check `error.page`:
 
 ```tsx
 onError={(error) => {

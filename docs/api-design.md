@@ -231,6 +231,7 @@ type PdfSource =
 | `onLoadProgress` | `(e: PdfLoadProgressEvent)` | — | `{ loadedBytes, totalBytes? }`; remote, and Android `content://` copies; see "Load progress". |
 | `onPageChange` | `(e: PdfPageChangeEvent)` | —   | `{ page, pageCount }`. The page under the viewport centre (the last page once scrolled to the end). |
 | `onError`      | `(e: PdfError)`       | —       | Load and render errors.                                               |
+| `onPageError`  | `(e: PdfPageError)`   | —       | Render errors, which then don't reach `onError` (1.4+).               |
 | `onLinkPress`  | `(e: PdfLinkPressEvent)` | —    | `{ url }`. URL links only; see "Links and taps".                       |
 | `onPageTap`    | `(e: PdfPageTapEvent)` | —      | `{ page, x, y }` in PDF points from the page's top-left.               |
 | `onScaleChange` | `(e: PdfScaleChangeEvent)` | — | `{ scale }` once the zoom settles; see "Scale change".               |
@@ -491,6 +492,25 @@ onLoadStart?: () => void;
   after a source change; `errors.e2e.ts` expects it before `onError` and
   `onLoad` for each password; `sources.e2e.ts` expects neither event for a
   `cacheKey` rotation.
+
+## Page errors
+
+(1.4+)
+
+```ts
+onPageError?: (error: PdfPageError) => void;
+```
+
+- **Why.** On Android `onError` also reports a page that could not be
+  rendered. An app that replaces the viewer in `onError` then hides a
+  document that is still readable, unless it checks `error.page`.
+- **Instead of `onError`, not besides it.** With `onPageError`, `onError`
+  reports load failures only; without it, nothing changes, so existing apps
+  keep their behaviour. `onError`'s type stays the union, as it depends on
+  another prop.
+- **JS only.** Native code sends one event. The wrapper subscribes to it
+  when either handler is set. A load failure still warns in development
+  when only `onPageError` is set.
 
 ## Load progress
 
