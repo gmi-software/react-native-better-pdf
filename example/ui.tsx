@@ -16,11 +16,14 @@ export function Button({
   onPress,
   onLongPress,
   selected = false,
+  compact = false,
 }: {
   title: string;
   onPress: () => void;
   onLongPress?: () => void;
   selected?: boolean;
+  /** Narrower, for a row of many. */
+  compact?: boolean;
 }) {
   return (
     <Pressable
@@ -29,6 +32,7 @@ export function Button({
       onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.button,
+        compact && styles.compact,
         selected && styles.selected,
         pressed && styles.pressed,
       ]}
@@ -42,6 +46,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   button: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8 },
+  compact: { paddingHorizontal: 7 },
   selected: { backgroundColor: colors.accent },
   pressed: { opacity: 0.5 },
   title: { color: colors.accent, fontSize: 14, fontWeight: '600' },
