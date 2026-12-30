@@ -61,7 +61,7 @@ The requests for search ([#555](https://github.com/wonday/react-native-pdf/issue
 Also: [printing](docs/guides/printing.md), text selection, [VoiceOver and TalkBack](docs/guides/accessibility.md), and a [Jest mock](docs/guides/testing.md).
 
 > [!CAUTION]
-> Search, page text, text selection and filling in forms need Android 15, or Android 12–14 with SDK extension 13 (the PDF module updated through Google Play system updates). On other Android versions search reports `isSupported: false`, long presses select nothing, and form fields are drawn from the appearance stored in the file but cannot be filled in. `PdfCapabilities.get()` (1.3.2+) tells you which apply before you show any UI. See the [capability matrix](docs/compatibility.md#capability-matrix).
+> Search, page text, text selection and filling in forms need Android 15, or Android 12–14 with SDK extension 13 (the PDF module updated through Google Play system updates). On other Android versions search reports `isSupported: false`, long presses select nothing, and form fields cannot be filled in: they are drawn from the appearance stored in the file (1.4+), when the file has one. `PdfCapabilities.get()` (1.3.2+) tells you which apply before you show any UI. See the [capability matrix](docs/compatibility.md#capability-matrix).
 
 ## Installation
 

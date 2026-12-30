@@ -23,6 +23,16 @@ mkdir -p "$out"
 # scene, seconds to record after its link opens
 scenes=("search 8" "forms 10" "overlays 6" "dark 7")
 
+recorder=
+stop_recorder() {
+  [ -n "$recorder" ] || return 0
+  kill -INT "$recorder" 2>/dev/null || true
+  wait "$recorder" 2>/dev/null || true
+  recorder=
+}
+# A step that fails must not leave simctl recording.
+trap stop_recorder EXIT
+
 for entry in "${scenes[@]}"; do
   read -r scene seconds <<<"$entry"
   xcrun simctl terminate "$udid" "$app" 2>/dev/null || true
@@ -33,6 +43,5 @@ for entry in "${scenes[@]}"; do
   sleep 2
   xcrun simctl openurl "$udid" "betterpdfexample://showcase?feature=$scene"
   sleep "$seconds"
-  kill -INT "$recorder"
-  wait "$recorder" || true
+  stop_recorder
 done

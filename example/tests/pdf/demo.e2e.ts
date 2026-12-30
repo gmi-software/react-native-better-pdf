@@ -38,7 +38,7 @@ test('the forms scene fills every field it counts', async ({
 }) => {
   await launchWithLink({ app, device }, 'showcase?feature=forms');
   await expect(screen.getByTestId('showcase-fields')).toHaveText(
-    /^(\d+) of \1 fields filled$/,
+    /^([1-9]\d*) of \1 fields filled$/,
     { timeout: LOAD_TIMEOUT },
   );
 });

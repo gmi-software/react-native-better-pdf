@@ -4,7 +4,7 @@
 #
 #   bash assets/banner/render.sh            # strip.html → assets/react-native-better-pdf.png
 #   bash assets/banner/render.sh features   # features.html → assets/features.png
-#   bash assets/banner/render.sh draft      # draft.html → assets/banner/.cache/draft.png
+#   bash assets/banner/render.sh <name>     # a draft, <name>.html → assets/banner/.cache/<name>.png
 #
 # The pages in the banner are example/assets/agreement.pdf, drawn by PDFKit.
 # The screens in features.html are shots/*.png: the example's Demo scenes on
@@ -26,8 +26,13 @@ if [ ! -f "$cache/Geist-Variable.woff2" ]; then
   rm -rf "$cache/package" "$cache/geist-1.10.0.tgz"
 fi
 
-if [ ! -f "$cache/agreement-1.png" ]; then
-  swift "$here/render-pages.swift" "$here/../../example/assets/agreement.pdf" "$cache" 840
+# The stamp is written after the last page, so a run that stopped halfway, a
+# changed PDF or a changed script all draw the pages again.
+pdf="$here/../../example/assets/agreement.pdf"
+pages="$cache/agreement.stamp"
+if [ ! -f "$pages" ] || [ "$pdf" -nt "$pages" ] || [ "$here/render-pages.swift" -nt "$pages" ]; then
+  swift "$here/render-pages.swift" "$pdf" "$cache" 840
+  touch "$pages"
 fi
 
 # CSS pixels, rendered at 2×.
