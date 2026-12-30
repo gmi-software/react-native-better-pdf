@@ -158,9 +158,9 @@ const { search, formFilling } = PdfCapabilities.get();
 {search && <SearchButton />}
 ```
 
-iOS reports all four `true`. On Android they are `true` on Android 15+ and
-on Android 12–14 with SDK extension 13, `false` elsewhere (see
-[Compatibility](compatibility.md#capability-matrix)). Viewing, links, the
+iOS reports all four `true`. On Android `passwords` is `true` and the others
+are `true` on Android 15+ and on Android 12–14 with SDK extension 13, `false`
+elsewhere (see [Compatibility](compatibility.md#capability-matrix)). Viewing, links, the
 outline, page images and printing work everywhere and are not listed;
 which annotations are drawn and whether screen readers read page text
 also differ by Android version (see
