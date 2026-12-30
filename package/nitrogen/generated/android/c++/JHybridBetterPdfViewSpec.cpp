@@ -69,6 +69,10 @@ namespace margelo::nitro::betterpdf { struct PdfPageImage; }
 namespace margelo::nitro::betterpdf { struct PdfPrintResult; }
 // Forward declaration of `PdfExportResult` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfExportResult; }
+// Forward declaration of `PdfSearchResult` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfSearchResult; }
+// Forward declaration of `PdfRect` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfRect; }
 // Forward declaration of `PdfRenderPageOptions` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfRenderPageOptions; }
 // Forward declaration of `PdfImageFormat` to properly resolve imports.
@@ -161,6 +165,10 @@ namespace margelo::nitro::betterpdf { struct NativePdfFormValue; }
 #include <NitroModules/JUnit.hpp>
 #include "PdfExportResult.hpp"
 #include "JPdfExportResult.hpp"
+#include "PdfSearchResult.hpp"
+#include "JPdfSearchResult.hpp"
+#include "PdfRect.hpp"
+#include "JPdfRect.hpp"
 #include "PdfRenderPageOptions.hpp"
 #include "JPdfRenderPageOptions.hpp"
 #include "PdfImageFormat.hpp"
@@ -865,6 +873,35 @@ namespace margelo::nitro::betterpdf {
   void JHybridBetterPdfViewSpec::searchPrevious() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("searchPrevious");
     method(_javaPart);
+  }
+  void JHybridBetterPdfViewSpec::goToSearchResult(double index) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<void(double /* index */)>("goToSearchResult");
+    method(_javaPart, index);
+  }
+  std::shared_ptr<Promise<std::vector<PdfSearchResult>>> JHybridBetterPdfViewSpec::getSearchResults(double offset, double limit) {
+    static const auto method = _javaPart->javaClassStatic()->getMethod<jni::local_ref<JPromise::javaobject>(double /* offset */, double /* limit */)>("getSearchResults");
+    auto __result = method(_javaPart, offset, limit);
+    return [&]() {
+      auto __promise = Promise<std::vector<PdfSearchResult>>::create();
+      __result->cthis()->addOnResolvedListener([=](const jni::alias_ref<jni::JObject>& __boxedResult) {
+        auto __result = jni::static_ref_cast<jni::JArrayClass<JPdfSearchResult>>(__boxedResult);
+        __promise->resolve([&](auto&& __input) {
+          size_t __size = __input->size();
+          std::vector<PdfSearchResult> __vector;
+          __vector.reserve(__size);
+          for (size_t __i = 0; __i < __size; __i++) {
+            auto __element = __input->getElement(__i);
+            __vector.push_back(__element->toCpp());
+          }
+          return __vector;
+        }(__result));
+      });
+      __result->cthis()->addOnRejectedListener([=](const jni::alias_ref<jni::JThrowable>& __throwable) {
+        jni::JniException __jniError(__throwable);
+        __promise->reject(std::make_exception_ptr(__jniError));
+      });
+      return __promise;
+    }();
   }
   void JHybridBetterPdfViewSpec::clearSearch() {
     static const auto method = _javaPart->javaClassStatic()->getMethod<void()>("clearSearch");

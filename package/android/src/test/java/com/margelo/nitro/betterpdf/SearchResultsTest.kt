@@ -68,4 +68,27 @@ class SearchResultsTest {
     results.add(1, List(3) { rect(it) })
     assertEquals(3, results.count)
   }
+
+  @Test
+  fun `a slice holds matches across pages in document order`() {
+    val results = results(5 to 2, 1 to 3)
+    assertEquals(
+      listOf(SearchMatch(1, 2, rect(2)), SearchMatch(5, 0, rect(0))),
+      results.slice(offset = 2, limit = 2),
+    )
+    assertEquals(5, results.slice(0, Int.MAX_VALUE).size)
+    assertEquals(listOf(SearchMatch(5, 1, rect(1))), results.slice(4, Int.MAX_VALUE))
+    assertEquals(emptyList<SearchMatch>(), results.slice(5, 1))
+    assertEquals(emptyList<SearchMatch>(), results.slice(0, 0))
+    assertEquals(emptyList<SearchMatch>(), results.slice(Int.MAX_VALUE, Int.MAX_VALUE))
+  }
+
+  @Test
+  fun `selecting an index makes that match current`() {
+    val results = results(5 to 2, 1 to 3)
+    assertEquals(SearchMatch(5, 0, rect(0)), results.select(3))
+    assertEquals(3, results.currentIndex)
+    assertNull(results.select(5))
+    assertEquals(3, results.currentIndex)
+  }
 }

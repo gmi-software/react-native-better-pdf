@@ -144,6 +144,8 @@ namespace margelo::nitro::betterpdf {
     void search(const std::string& query) override;
     void searchNext() override;
     void searchPrevious() override;
+    void goToSearchResult(double index) override;
+    std::shared_ptr<Promise<std::vector<PdfSearchResult>>> getSearchResults(double offset, double limit) override;
     void clearSearch() override;
     void reload() override;
 

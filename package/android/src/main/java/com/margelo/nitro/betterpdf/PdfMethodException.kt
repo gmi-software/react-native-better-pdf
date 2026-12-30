@@ -55,5 +55,8 @@ internal inline fun requireArgument(value: Boolean, message: () -> String) {
   if (!value) throw PdfMethodException(Code.INVALID_ARGUMENT, message())
 }
 
+internal fun searchNotSupported() =
+  PdfMethodException(Code.NOT_SUPPORTED, "Search requires Android 15, or Android 12–14 with the updated PDF module (SDK extension 13)")
+
 /** Rejects with [error] as a [PdfMethodException]. */
 internal fun <T> Promise<T>.fail(error: Throwable) = reject(error.toMethodException())

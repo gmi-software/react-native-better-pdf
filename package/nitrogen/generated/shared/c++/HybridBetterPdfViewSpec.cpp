@@ -105,6 +105,8 @@ namespace margelo::nitro::betterpdf {
       prototype.registerHybridMethod("search", &HybridBetterPdfViewSpec::search);
       prototype.registerHybridMethod("searchNext", &HybridBetterPdfViewSpec::searchNext);
       prototype.registerHybridMethod("searchPrevious", &HybridBetterPdfViewSpec::searchPrevious);
+      prototype.registerHybridMethod("goToSearchResult", &HybridBetterPdfViewSpec::goToSearchResult);
+      prototype.registerHybridMethod("getSearchResults", &HybridBetterPdfViewSpec::getSearchResults);
       prototype.registerHybridMethod("clearSearch", &HybridBetterPdfViewSpec::clearSearch);
       prototype.registerHybridMethod("reload", &HybridBetterPdfViewSpec::reload);
     });

@@ -1,6 +1,7 @@
 package com.margelo.nitro.betterpdf
 
 import java.util.TreeMap
+import kotlin.math.max
 
 /**
  * The matches of one search, in document order (page, then position on the
@@ -40,6 +41,28 @@ class SearchResults {
   fun selectFirstAtOrAfter(page: Int): SearchMatch? {
     val entry = pages.ceilingEntry(page) ?: pages.firstEntry() ?: return null
     return select(entry.key, 0)
+  }
+
+  /** Makes the match at [index] of all matches so far current; null without one. */
+  fun select(index: Int): SearchMatch? {
+    val match = slice(index, 1).firstOrNull() ?: return null
+    current = match
+    return match
+  }
+
+  /** Up to [limit] matches so far, from the one at [offset] on. */
+  fun slice(offset: Int, limit: Int): List<SearchMatch> {
+    val slice = ArrayList<SearchMatch>()
+    var first = 0
+    for ((page, matches) in pages) {
+      if (slice.size >= limit) break
+      for (index in max(offset - first, 0) until matches.size) {
+        if (slice.size >= limit) break
+        slice += SearchMatch(page, index, matches[index])
+      }
+      first += matches.size
+    }
+    return slice
   }
 
   /** The next match, wrapping to the first. */

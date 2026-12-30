@@ -84,6 +84,29 @@ final class PdfSearchController {
     select(currentIndex.map { ($0 - 1 + matches.count) % matches.count } ?? matches.count - 1)
   }
 
+  /// Shows the match at `index` of `results`; nothing without one.
+  func goTo(_ index: Int) {
+    guard matches.indices.contains(index) else { return }
+    select(index)
+  }
+
+  /// Up to `limit` matches so far from `offset` on, of the search running or
+  /// shown; empty without one.
+  func results(offset: Int, limit: Int) -> [PdfSearchResult] {
+    guard let pdfView, offset < matches.count else { return [] }
+    let box = pdfView.displayBox
+    return (offset..<(offset + min(limit, matches.count - offset))).map { index in
+      let match = matches[index]
+      let rects = match.pages.first.map { page in
+        match.selectionsByLine().map { line in
+          let rect = page.topLeftRect(from: line.bounds(for: page), box: box)
+          return PdfRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+        }
+      }
+      return PdfSearchResult(page: Double(matchPages[index]), rects: rects ?? [])
+    }
+  }
+
   func clear() {
     stopFinding()
     // Not kept for a closed view or a document being replaced.

@@ -80,10 +80,14 @@ namespace margelo::nitro::betterpdf { struct PdfPageSize; }
 namespace margelo::nitro::betterpdf { struct PdfPageTapEvent; }
 // Forward declaration of `PdfPrintResult` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfPrintResult; }
+// Forward declaration of `PdfRect` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfRect; }
 // Forward declaration of `PdfScaleChangeEvent` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfScaleChangeEvent; }
 // Forward declaration of `PdfSearchChangeEvent` to properly resolve imports.
 namespace margelo::nitro::betterpdf { struct PdfSearchChangeEvent; }
+// Forward declaration of `PdfSearchResult` to properly resolve imports.
+namespace margelo::nitro::betterpdf { struct PdfSearchResult; }
 // Forward declaration of `PdfSpreadMode` to properly resolve imports.
 namespace margelo::nitro::betterpdf { enum class PdfSpreadMode; }
 // Forward declaration of `PdfTextSelectionChangeEvent` to properly resolve imports.
@@ -139,8 +143,10 @@ namespace NitroBetterPdf { class HybridBetterPdfViewSpec_cxx; }
 #include "PdfPageSize.hpp"
 #include "PdfPageTapEvent.hpp"
 #include "PdfPrintResult.hpp"
+#include "PdfRect.hpp"
 #include "PdfScaleChangeEvent.hpp"
 #include "PdfSearchChangeEvent.hpp"
+#include "PdfSearchResult.hpp"
 #include "PdfSpreadMode.hpp"
 #include "PdfTextSelectionChangeEvent.hpp"
 #include "PdfViewStats.hpp"
@@ -1589,6 +1595,62 @@ namespace margelo::nitro::betterpdf::bridge::swift {
     return Func_void_PdfExportResult_Wrapper(std::move(value));
   }
   
+  // pragma MARK: std::vector<PdfRect>
+  /**
+   * Specialized version of `std::vector<PdfRect>`.
+   */
+  using std__vector_PdfRect_ = std::vector<PdfRect>;
+  inline std::vector<PdfRect> create_std__vector_PdfRect_(size_t size) noexcept {
+    std::vector<PdfRect> vector;
+    vector.reserve(size);
+    return vector;
+  }
+  
+  // pragma MARK: std::vector<PdfSearchResult>
+  /**
+   * Specialized version of `std::vector<PdfSearchResult>`.
+   */
+  using std__vector_PdfSearchResult_ = std::vector<PdfSearchResult>;
+  inline std::vector<PdfSearchResult> create_std__vector_PdfSearchResult_(size_t size) noexcept {
+    std::vector<PdfSearchResult> vector;
+    vector.reserve(size);
+    return vector;
+  }
+  
+  // pragma MARK: std::shared_ptr<Promise<std::vector<PdfSearchResult>>>
+  /**
+   * Specialized version of `std::shared_ptr<Promise<std::vector<PdfSearchResult>>>`.
+   */
+  using std__shared_ptr_Promise_std__vector_PdfSearchResult___ = std::shared_ptr<Promise<std::vector<PdfSearchResult>>>;
+  inline std::shared_ptr<Promise<std::vector<PdfSearchResult>>> create_std__shared_ptr_Promise_std__vector_PdfSearchResult___() noexcept {
+    return Promise<std::vector<PdfSearchResult>>::create();
+  }
+  inline PromiseHolder<std::vector<PdfSearchResult>> wrap_std__shared_ptr_Promise_std__vector_PdfSearchResult___(std::shared_ptr<Promise<std::vector<PdfSearchResult>>> promise) noexcept {
+    return PromiseHolder<std::vector<PdfSearchResult>>(std::move(promise));
+  }
+  
+  // pragma MARK: std::function<void(const std::vector<PdfSearchResult>& /* result */)>
+  /**
+   * Specialized version of `std::function<void(const std::vector<PdfSearchResult>&)>`.
+   */
+  using Func_void_std__vector_PdfSearchResult_ = std::function<void(const std::vector<PdfSearchResult>& /* result */)>;
+  /**
+   * Wrapper class for a `std::function<void(const std::vector<PdfSearchResult>& / * result * /)>`, this can be used from Swift.
+   */
+  class Func_void_std__vector_PdfSearchResult__Wrapper final {
+  public:
+    explicit Func_void_std__vector_PdfSearchResult__Wrapper(std::function<void(const std::vector<PdfSearchResult>& /* result */)>&& func): _function(std::make_unique<std::function<void(const std::vector<PdfSearchResult>& /* result */)>>(std::move(func))) {}
+    inline void call(std::vector<PdfSearchResult> result) const noexcept {
+      _function->operator()(result);
+    }
+  private:
+    std::unique_ptr<std::function<void(const std::vector<PdfSearchResult>& /* result */)>> _function;
+  } SWIFT_NONCOPYABLE;
+  Func_void_std__vector_PdfSearchResult_ create_Func_void_std__vector_PdfSearchResult_(void* NON_NULL swiftClosureWrapper) noexcept;
+  inline Func_void_std__vector_PdfSearchResult__Wrapper wrap_Func_void_std__vector_PdfSearchResult_(Func_void_std__vector_PdfSearchResult_ value) noexcept {
+    return Func_void_std__vector_PdfSearchResult__Wrapper(std::move(value));
+  }
+  
   // pragma MARK: std::shared_ptr<HybridBetterPdfViewSpec>
   /**
    * Specialized version of `std::shared_ptr<HybridBetterPdfViewSpec>`.
@@ -1644,6 +1706,15 @@ namespace margelo::nitro::betterpdf::bridge::swift {
   }
   inline Result_std__shared_ptr_Promise_PdfExportResult___ create_Result_std__shared_ptr_Promise_PdfExportResult___(const std::exception_ptr& error) noexcept {
     return Result<std::shared_ptr<Promise<PdfExportResult>>>::withError(error);
+  }
+  
+  // pragma MARK: Result<std::shared_ptr<Promise<std::vector<PdfSearchResult>>>>
+  using Result_std__shared_ptr_Promise_std__vector_PdfSearchResult____ = Result<std::shared_ptr<Promise<std::vector<PdfSearchResult>>>>;
+  inline Result_std__shared_ptr_Promise_std__vector_PdfSearchResult____ create_Result_std__shared_ptr_Promise_std__vector_PdfSearchResult____(const std::shared_ptr<Promise<std::vector<PdfSearchResult>>>& value) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<PdfSearchResult>>>>::withValue(value);
+  }
+  inline Result_std__shared_ptr_Promise_std__vector_PdfSearchResult____ create_Result_std__shared_ptr_Promise_std__vector_PdfSearchResult____(const std::exception_ptr& error) noexcept {
+    return Result<std::shared_ptr<Promise<std::vector<PdfSearchResult>>>>::withError(error);
   }
 
 } // namespace margelo::nitro::betterpdf::bridge::swift

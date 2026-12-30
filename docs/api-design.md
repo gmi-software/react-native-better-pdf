@@ -1196,6 +1196,8 @@ search(query: string): void;   // '' clears
 searchNext(): void;
 searchPrevious(): void;
 clearSearch(): void;
+getSearchResults(options?: { offset?: number; limit?: number }): Promise<PdfSearchResult[]>; // 1.4+
+goToSearchResult(index: number): void;                                                       // 1.4+
 // prop
 onSearchChange?: (event: PdfSearchChangeEvent) => void;
 
@@ -1207,6 +1209,8 @@ interface PdfSearchChangeEvent {
   isComplete: boolean;
   isSupported: boolean;
 }
+interface PdfSearchResult { page: number; rects: PdfRect[] }              // zero-based
+interface PdfRect { x: number; y: number; width: number; height: number } // PDF points, from the top left
 ```
 
 The most requested missing feature of react-native-pdf (7 issues, see
@@ -1258,6 +1262,20 @@ The most requested missing feature of react-native-pdf (7 issues, see
   when only a highlight's colour changes, so iOS resets
   `highlightedSelections` when colours or the current match change
   (measured: without it, the old colour stayed on screen).
+- **A list on request (1.4+):** `getSearchResults({ offset, limit })` and
+  `goToSearchResult(index)`.
+  - *Not in the event:* the first point above still holds. Most apps only
+    need the label, so the matches cross to JS when an app asks, and only
+    as many as its list shows.
+  - *`index` is `currentMatch`'s,* the position in document order. Android
+    searches from the reader's page and wraps, so an index is final only when
+    the search is complete; the docs say to wait. A handle per match would
+    stay valid earlier, but a list that fills in from the middle is of
+    little use.
+  - *No text around a match:* neither platform's search returns it, and it
+    would mean reading every matched page again.
+  - *`not-supported` instead of an empty list* where search does not work:
+    "no matches" would be wrong. Without a search the list is empty.
 - **Tested:** `features.e2e.ts` (both platforms) checks counts, next,
   previous, wrapping backwards, the page scrolled to, a query in different
   case, a custom highlight colour and the highlights on a 1,000-page

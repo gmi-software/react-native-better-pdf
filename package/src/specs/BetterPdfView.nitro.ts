@@ -26,6 +26,7 @@ import type { PdfPrintResult } from '../types/PdfPrintResult';
 import type { PdfRenderPageOptions } from '../types/PdfRenderPageOptions';
 import type { PdfScaleChangeEvent } from '../types/PdfScaleChangeEvent';
 import type { PdfSearchChangeEvent } from '../types/PdfSearchChangeEvent';
+import type { PdfSearchResult } from '../types/PdfSearchResult';
 import type { PdfSpreadMode } from '../types/PdfSpreadMode';
 import type { PdfTextSelectionChangeEvent } from '../types/PdfTextSelectionChangeEvent';
 import type { PdfViewport } from '../types/PdfViewport';
@@ -173,6 +174,14 @@ export interface PdfViewMethods extends HybridViewMethods {
   searchNext(): void;
   /** Moves to the previous match (wrapping) and scrolls it into view. */
   searchPrevious(): void;
+  /** Makes the match at `index` (a whole number from 0) current and scrolls it into view; ignored without such a match. */
+  goToSearchResult(index: number): void;
+  /**
+   * Up to `limit` matches found so far from `offset` on (whole numbers from
+   * 0), in document order. Rejects before a document has loaded and where
+   * search is unsupported.
+   */
+  getSearchResults(offset: number, limit: number): Promise<PdfSearchResult[]>;
   /** Ends the search and removes its highlights. */
   clearSearch(): void;
   /**
