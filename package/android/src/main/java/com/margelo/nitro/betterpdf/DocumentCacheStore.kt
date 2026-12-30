@@ -54,13 +54,13 @@ internal class DocumentCacheStore(
   fun commit(key: String, partial: File, mode: PdfCacheMode, metadata: CacheMetadata, isDetached: Boolean): CachedCopy {
     prepare()
     if (isDetached) {
-      detachedDirectory.mkdirs()
+      detachedDirectory.createDirectories()
       val target = File(detachedDirectory, "${partial.nameWithoutExtension}.pdf")
       if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path} to ${target.path}")
       return CachedCopy(target, PdfCacheMode.SESSION, metadata, isDetached = true)
     }
     val directory = directoryFor(mode)
-    directory.mkdirs()
+    directory.createDirectories()
     val target = pdfFile(directory, key)
     if (!partial.renameTo(target)) throw IOException("Cannot move ${partial.path} to ${target.path}")
     writeMetadata(directory, key, metadata)
@@ -87,7 +87,7 @@ internal class DocumentCacheStore(
     prepare()
     if (copy.mode == PdfCacheMode.PERSISTENT || copy.isDetached) return copy
     val key = copy.file.nameWithoutExtension
-    persistentDirectory.mkdirs()
+    persistentDirectory.createDirectories()
     val target = pdfFile(persistentDirectory, key)
     target.delete()
     try {

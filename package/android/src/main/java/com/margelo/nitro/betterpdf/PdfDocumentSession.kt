@@ -335,7 +335,7 @@ class PdfDocumentSession internal constructor(
     } catch (error: OutOfMemoryError) {
       post { listener.onFailed(PdfFailure(PdfErrorCode.OUT_OF_MEMORY, "Out of memory while opening the PDF", cause = error, sourceIndex = wholeDocumentSource)) }
     } catch (error: Exception) {
-      post { listener.onFailed(PdfFailure(PdfErrorCode.INVALID_PDF, "The PDF could not be opened", cause = error, sourceIndex = wholeDocumentSource)) }
+      post { listener.onFailed(PdfFailure.of(error, PdfErrorCode.INVALID_PDF, "The PDF could not be opened", wholeDocumentSource)) }
     } finally {
       sources.closeAll()
       // When this thread stops on its own (the document did not open), close

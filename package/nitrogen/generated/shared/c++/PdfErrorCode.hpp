@@ -39,6 +39,7 @@ namespace margelo::nitro::betterpdf {
     UNSUPPORTED_PDF      SWIFT_NAME(unsupportedPdf) = 7,
     PAGE_RENDER_FAILED      SWIFT_NAME(pageRenderFailed) = 8,
     OUT_OF_MEMORY      SWIFT_NAME(outOfMemory) = 9,
+    STORAGE_FULL      SWIFT_NAME(storageFull) = 10,
   } CLOSED_ENUM;
 
 } // namespace margelo::nitro::betterpdf
@@ -61,6 +62,7 @@ namespace margelo::nitro {
         case hashString("unsupported-pdf"): return margelo::nitro::betterpdf::PdfErrorCode::UNSUPPORTED_PDF;
         case hashString("page-render-failed"): return margelo::nitro::betterpdf::PdfErrorCode::PAGE_RENDER_FAILED;
         case hashString("out-of-memory"): return margelo::nitro::betterpdf::PdfErrorCode::OUT_OF_MEMORY;
+        case hashString("storage-full"): return margelo::nitro::betterpdf::PdfErrorCode::STORAGE_FULL;
         default: [[unlikely]]
           throw std::invalid_argument("Cannot convert \"" + unionValue + "\" to enum PdfErrorCode - invalid value!");
       }
@@ -77,6 +79,7 @@ namespace margelo::nitro {
         case margelo::nitro::betterpdf::PdfErrorCode::UNSUPPORTED_PDF: return JSIConverter<std::string>::toJSI(runtime, "unsupported-pdf");
         case margelo::nitro::betterpdf::PdfErrorCode::PAGE_RENDER_FAILED: return JSIConverter<std::string>::toJSI(runtime, "page-render-failed");
         case margelo::nitro::betterpdf::PdfErrorCode::OUT_OF_MEMORY: return JSIConverter<std::string>::toJSI(runtime, "out-of-memory");
+        case margelo::nitro::betterpdf::PdfErrorCode::STORAGE_FULL: return JSIConverter<std::string>::toJSI(runtime, "storage-full");
         default: [[unlikely]]
           throw std::invalid_argument("Cannot convert PdfErrorCode to JS - invalid value: "
                                     + std::to_string(static_cast<int>(arg)) + "!");
@@ -98,6 +101,7 @@ namespace margelo::nitro {
         case hashString("unsupported-pdf"):
         case hashString("page-render-failed"):
         case hashString("out-of-memory"):
+        case hashString("storage-full"):
           return true;
         default:
           return false;

@@ -25,7 +25,7 @@ files=(
   DocumentForm+setValues.swift FormSnapshot.swift PDFPage+topLeftPoint.swift
   PDFDocument+protectedWriteOptions.swift PDFDocument+filledInData.swift
   PdfFileAmendment.swift PdfFileReader.swift WrittenForm.swift CGRect+isClose.swift
-  PdfMethodFailure.swift
+  PdfMethodFailure.swift Error+isStorageFull.swift
 )
 if ! xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios15.1-simulator \
   "${files[@]/#/$sources/}" "$here/main.swift" "$here/formExports.swift" -o "$work/ios-runtimes-harness" > "$work/build.log" 2>&1; then

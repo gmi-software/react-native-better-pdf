@@ -8,7 +8,7 @@ import {
   test,
 } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -21,6 +21,7 @@ const SOURCES = [
   'PdfDocumentLoader',
   'PdfLoadTask',
   'PdfLoadFailure',
+  'Error+isStorageFull',
   'LoadedDocument',
   'ResolvedFile',
   'Base64Document',
@@ -319,6 +320,63 @@ describe.skipIf(!isMac)('a downloaded copy that cannot be opened', () => {
     ]);
     expect(requests.length).toBe(4);
   });
+});
+
+describe.skipIf(!isMac)('without space left on the disk', () => {
+  beforeEach(() => {
+    answers = {};
+    requests = [];
+  });
+
+  test('a download fails with storage-full, not as a network problem', async () => {
+    const results = await launch(newHome(), [
+      'fill',
+      `error ${url('/doc.pdf')}`,
+      `download ${url('/doc.pdf')}`,
+    ]);
+    expect(results[1]).toStartWith(
+      `storage-full status=none message=Downloading ${url('/doc.pdf')} failed: no space is left on the device native=`,
+    );
+    expect(results[2]).toBe('failed storage-full');
+  });
+
+  test('a view shows the copy it has', async () => {
+    answers['/doc.pdf'] = [pdf];
+    const results = await launch(newHome(), [
+      `download ${url('/doc.pdf')}`,
+      'fill',
+      `load ${url('/doc.pdf')} maxAgeMs=0`,
+      `download ${url('/doc.pdf')} maxAgeMs=0`,
+    ]);
+    expect(results.slice(2)).toEqual([
+      'loaded pages=1 stale=true',
+      'failed storage-full',
+    ]);
+  });
+
+  test('a base64 source fails with storage-full, not as a damaged document', async () => {
+    const image = join(out, 'small.dmg');
+    const volume = join(out, 'small-volume');
+    const hdiutil = (...args: string[]) => {
+      const result = spawnSync('hdiutil', args, { encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(result.stderr);
+    };
+    const large = join(out, 'large.pdf');
+    writeFileSync(large, Buffer.concat([pdf, Buffer.alloc(8_000_000)]));
+    hdiutil('create', '-size', '6m', '-fs', 'APFS', '-quiet', image);
+    hdiutil('attach', image, '-mountpoint', volume, '-nobrowse', '-quiet');
+    try {
+      const home = mkdtempSync(join(volume, 'home-'));
+      expect(
+        await launch(home, [
+          `base64 ${join(out, 'plain.pdf')}`,
+          `base64 ${large}`,
+        ]),
+      ).toEqual(['loaded pages=1 stale=false', 'failed storage-full']);
+    } finally {
+      hdiutil('detach', volume, '-force', '-quiet');
+    }
+  }, 30_000);
 });
 
 describe.skipIf(!isMac)('discarding a copy', () => {

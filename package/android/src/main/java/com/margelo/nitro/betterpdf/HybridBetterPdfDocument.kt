@@ -75,7 +75,7 @@ class HybridBetterPdfDocument : HybridBetterPdfDocumentSpec() {
       } catch (error: Exception) {
         // Malformed documents can surface as arbitrary exceptions from the
         // platform renderer; an uncaught one would end the process.
-        PdfOpenResult(document = null, error = PdfFailure(PdfErrorCode.INVALID_PDF, "The PDF could not be opened", cause = error).toPdfError())
+        PdfOpenResult(document = null, error = PdfFailure.of(error, PdfErrorCode.INVALID_PDF, "The PDF could not be opened").toPdfError())
       }
       if (!closed) promise.resolve(result)
     }

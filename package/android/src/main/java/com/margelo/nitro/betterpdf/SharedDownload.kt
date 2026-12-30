@@ -82,7 +82,7 @@ internal class SharedDownload(
       val failure = if (e is IllegalArgumentException) {
         PdfFailure(PdfErrorCode.INVALID_SOURCE, "Downloading $shownUrl failed: the request was rejected")
       } else {
-        PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e)
+        PdfFailure.of(e, PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed")
       }
       failed(failure)
     }
@@ -115,6 +115,7 @@ internal class SharedDownload(
       // -1 when unknown; also cleared when the response is transparently
       // decompressed, so the byte count never exceeds a reported total.
       val totalBytes = connection.contentLengthLong.takeIf { it >= 0 }
+      partial.parentFile?.createDirectories()
       connection.inputStream.use { input ->
         partial.outputStream().use { output ->
           input.copyWithProgress(output, totalBytes, { cancelled }) { loadedBytes, total, isComplete ->
@@ -134,7 +135,7 @@ internal class SharedDownload(
       return failed(PdfFailure(PdfErrorCode.INVALID_SOURCE, "Unsupported PDF source: $shownUrl"))
     } catch (e: IOException) {
       if (cancelled) throw InterruptedException()
-      return failed(PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e), isServerUnreachable = true)
+      return failed(PdfFailure.of(e, PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed"), isServerUnreachable = true)
     } finally {
       this.connection?.disconnect()
       this.connection = null
@@ -155,7 +156,7 @@ internal class SharedDownload(
       isServerUnreachable = false,
     )
   } catch (e: IOException) {
-    DownloadOutcome.Failed(PdfFailure(PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed", cause = e), isServerUnreachable = true)
+    DownloadOutcome.Failed(PdfFailure.of(e, PdfErrorCode.NETWORK_ERROR, "Downloading $shownUrl failed"), isServerUnreachable = true)
   }
 
   /**

@@ -37,6 +37,8 @@ public extension PdfErrorCode {
         self = .pageRenderFailed
       case "out-of-memory":
         self = .outOfMemory
+      case "storage-full":
+        self = .storageFull
       default:
         return nil
     }
@@ -67,6 +69,8 @@ public extension PdfErrorCode {
         return "page-render-failed"
       case .outOfMemory:
         return "out-of-memory"
+      case .storageFull:
+        return "storage-full"
     }
   }
 }

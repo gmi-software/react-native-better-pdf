@@ -104,7 +104,7 @@ test('native code rejects with the codes JS knows', () => {
       /case (\w+)(?: = "([a-z-]+)")?$/gm,
     ),
   ].map((match) => match[2] ?? match[1]);
-  expect(kotlin).toHaveLength(10);
+  expect(kotlin).toHaveLength(11);
   expect(swift).toEqual(kotlin);
   for (const code of kotlin) {
     expect<string>(toPdfMethodError(new Error(`[${code}] x`)).code).toBe(code!);

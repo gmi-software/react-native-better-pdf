@@ -16,7 +16,7 @@ internal class PlatformDocumentRenderer private constructor(private val renderer
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
       throw UnsupportedOperationException("Writing a document requires Android 15")
     }
-    renderer.write(destination, true)
+    destination.writeChecked { renderer.write(it, true) }
   }
 
   override val canFillForm: Boolean
@@ -27,7 +27,7 @@ internal class PlatformDocumentRenderer private constructor(private val renderer
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
       throw UnsupportedOperationException("Writing a document requires Android 15")
     }
-    renderer.write(destination, false)
+    destination.writeChecked { renderer.write(it, false) }
   }
 
   override fun close() = StickyOpenFailure.platform.close(renderer)

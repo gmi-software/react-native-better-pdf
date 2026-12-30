@@ -13,6 +13,7 @@ struct PdfMethodFailure: Error, CustomStringConvertible {
     case notPermitted = "not-permitted"
     case busy
     case ioError = "io-error"
+    case storageFull = "storage-full"
     case invalidPdf = "invalid-pdf"
     case outOfMemory = "out-of-memory"
     case unknown
@@ -39,9 +40,11 @@ struct PdfMethodFailure: Error, CustomStringConvertible {
 }
 
 extension Error {
-  /// This error as a `PdfMethodFailure`: file system errors are `io-error`.
+  /// This error as a `PdfMethodFailure`: file system errors are `io-error`,
+  /// or `storage-full`.
   var asMethodFailure: PdfMethodFailure {
     if let failure = self as? PdfMethodFailure { return failure }
+    if isStorageFull { return PdfMethodFailure(.storageFull, "No space is left on the device", underlying: self) }
     let error = self as NSError
     let isFileError = error.domain == NSCocoaErrorDomain || error.domain == NSPOSIXErrorDomain
     return PdfMethodFailure(isFileError ? .ioError : .unknown, error.localizedDescription, underlying: self)

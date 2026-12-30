@@ -38,7 +38,7 @@ sources=(
   ColorSchemeAnnotation.swift PDFPage+topLeftPoint.swift PDFDocument+protectedWriteOptions.swift
 )
 # Later than the oldest REV: PDFKit wrote the buttons up to 1.3.2.
-for file in PdfMethodFailure.swift PDFDocument+filledInData.swift PdfFileAmendment.swift PdfFileReader.swift WrittenForm.swift CGRect+isClose.swift; do
+for file in PdfMethodFailure.swift Error+isStorageFull.swift PDFDocument+filledInData.swift PdfFileAmendment.swift PdfFileReader.swift WrittenForm.swift CGRect+isClose.swift; do
   if [ -z "${REV:-}" ] || git -C "$root" cat-file -e "$REV:package/ios/$file" 2> /dev/null; then sources+=("$file"); fi
 done
 mkdir "$work/src"

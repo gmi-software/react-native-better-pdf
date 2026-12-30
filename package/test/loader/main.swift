@@ -3,6 +3,8 @@
 //
 //   load <uri> [cache=persistent] [maxAgeMs=<n>] [password=<p>]
 //   error <uri>
+//   base64 <path>                                  (loads the file as a base64 source)
+//   fill                                           (downloads run out of space from now on)
 //   redact [<uri>]
 //   download <uri> [cache=persistent] [maxAgeMs=<n>] [header=<name>:<value>]
 //   start <name> <uri> [viewer] [options as for download]   (answers at once;
@@ -34,6 +36,7 @@ enum PdfErrorCode: String {
   case unsupportedPdf = "unsupported-pdf"
   case pageRenderFailed = "page-render-failed"
   case outOfMemory = "out-of-memory"
+  case storageFull = "storage-full"
 }
 struct PdfError {
   let code: PdfErrorCode
@@ -53,6 +56,16 @@ struct NativePdfSource {
   var password: String? = nil
 }
 final class ColorSchemeDocument: PDFDocument {}
+
+/// Fails every request as URLSession does on a full disk (measured on iOS 26.5).
+final class FullDisk: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    client?.urlProtocol(self, didFailWithError: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC)))
+  }
+  override func stopLoading() {}
+}
 
 setvbuf(stdout, nil, _IONBF, 0)
 
@@ -99,6 +112,20 @@ func run(_ words: [Substring], done: @escaping (String) -> Void) {
         done("failed \(failure.code.rawValue)")
       }
     }
+  case "base64":
+    let text = Array(try! Data(contentsOf: URL(fileURLWithPath: String(words[1]))).base64EncodedString().utf8)
+    let data = UnsafeMutablePointer<UInt8>.allocate(capacity: text.count)
+    data.initialize(from: text, count: text.count)
+    let source = NativePdfSource(uri: "", base64: ArrayBuffer(data: data, size: text.count))
+    _ = PdfDocumentLoader.load(source: source, password: nil, isDisplayed: false, progress: { _, _ in }) { result in
+      switch result {
+      case .success(let loaded): done("loaded pages=\(loaded.document.pageCount) stale=\(loaded.isStale)")
+      case .failure(let failure): done("failed \(failure.code.rawValue)")
+      }
+    }
+  case "fill":
+    URLProtocol.registerClass(FullDisk.self)
+    done("full")
   case "error":
     _ = PdfDocumentLoader.load(source: source(words), password: nil, isDisplayed: false, progress: { _, _ in }) { result in
       guard case .failure(let failure) = result else { return done("loaded") }

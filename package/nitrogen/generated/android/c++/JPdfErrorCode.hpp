@@ -72,6 +72,9 @@ namespace margelo::nitro::betterpdf {
         case PdfErrorCode::OUT_OF_MEMORY:
           static const auto fieldOUT_OF_MEMORY = clazz->getStaticField<JPdfErrorCode>("OUT_OF_MEMORY");
           return clazz->getStaticFieldValue(fieldOUT_OF_MEMORY);
+        case PdfErrorCode::STORAGE_FULL:
+          static const auto fieldSTORAGE_FULL = clazz->getStaticField<JPdfErrorCode>("STORAGE_FULL");
+          return clazz->getStaticFieldValue(fieldSTORAGE_FULL);
         default:
           std::string stringValue = std::to_string(static_cast<int>(value));
           throw std::invalid_argument("Invalid enum value (" + stringValue + "!");
