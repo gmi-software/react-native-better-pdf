@@ -5,6 +5,7 @@ import {
   PdfDownloadError,
   PdfMethodError,
   PdfOpenError,
+  usePdfDocument,
 } from 'react-native-better-pdf';
 import { pdfError } from 'react-native-better-pdf/jest';
 
@@ -45,6 +46,16 @@ test('a catch branch can be reached', async () => {
     new PdfOpenError(pdfError({ code: 'password-required' })),
   );
   await expect(openCover('https://example.com/a.pdf')).resolves.toBe('ask');
+});
+
+test('usePdfDocument gives a stable open document, and other states on request', () => {
+  const state = usePdfDocument({ uri: 'a' });
+  expect(state).toMatchObject({ status: 'ready', document: { pageCount: 1 } });
+  expect(state.document).toBeInstanceOf(PdfDocument);
+  expect(usePdfDocument({ uri: 'a' })).toBe(state);
+  expect(usePdfDocument(null).status).toBe('idle');
+  usePdfDocument.mockReturnValueOnce({ status: 'loading', reload: jest.fn() });
+  expect(usePdfDocument({ uri: 'a' }).status).toBe('loading');
 });
 
 test('the error classes keep their fields', () => {

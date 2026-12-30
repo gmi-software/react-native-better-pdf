@@ -13,6 +13,7 @@ import {
   type PdfOutlineItem,
   type PdfPageImage,
   type PdfSource,
+  usePdfDocument,
 } from 'react-native-better-pdf';
 import { describeError } from '../describeError';
 import {
@@ -250,6 +251,7 @@ export function DocumentsScreen() {
           <Button title="Wrong password" onPress={() => open(target, 'nope')} />
         </View>
       )}
+      <HookCard />
       <Text testID="doc-status" style={styles.status}>
         {status}
       </Text>
@@ -290,6 +292,72 @@ export function DocumentsScreen() {
   );
 }
 
+/**
+ * `usePdfDocument` on a protected remote document: the password and the
+ * retry are the app's, opening and closing the hook's.
+ */
+function HookCard() {
+  const [isMounted, setIsMounted] = useState(false);
+  return (
+    <View style={styles.actions}>
+      <Button
+        title={isMounted ? 'Unmount hook' : 'Mount hook'}
+        onPress={() => setIsMounted(!isMounted)}
+      />
+      {isMounted && <HookDocument />}
+    </View>
+  );
+}
+
+function HookDocument() {
+  const [name, setName] = useState<FixtureName>('metadata-encrypted');
+  const [password, setPassword] = useState<string>();
+  const [read, setRead] = useState<{
+    document?: PdfDocument;
+    title: string;
+    count: number;
+  }>({ title: '-', count: 0 });
+  const { status, document, error, reload } = usePdfDocument(
+    { uri: `${FIXTURE_SERVER}/${name}.pdf` },
+    { password },
+  );
+
+  useEffect(() => {
+    if (document === undefined) return;
+    let isCurrent = true;
+    const show = (title: string) => {
+      if (isCurrent)
+        setRead(({ count }) => ({ document, title, count: count + 1 }));
+    };
+    document.getMetadata().then(
+      (metadata) => show(metadata.title ?? 'none'),
+      (reason) => show(describeError(reason)),
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [document]);
+
+  const title =
+    document !== undefined && read.document === document ? read.title : '-';
+  const result =
+    document !== undefined
+      ? `${document.pageCount} pages`
+      : error !== undefined
+        ? describeError(error)
+        : '';
+  return (
+    <>
+      <Button title="Unlock" onPress={() => setPassword('secret')} />
+      <Button title="Other file" onPress={() => setName('page-boxes')} />
+      <Button title="Reload hook" onPress={reload} />
+      <Text testID="doc-hook" style={styles.line}>
+        {`hook: ${status} ${result}, title ${title}, read ${read.count}`}
+      </Text>
+    </>
+  );
+}
+
 /** One text element per line, so e2e flows can match each line. */
 function Lines({ id, text }: { id: string; text: string | undefined }) {
   if (text === undefined) return null;
@@ -307,7 +375,7 @@ function Lines({ id, text }: { id: string; text: string | undefined }) {
 const styles = StyleSheet.create({
   content: { padding: 12, gap: 8 },
   targets: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   status: { color: colors.text, fontSize: 15, fontWeight: '600' },
   line: { color: colors.text, fontSize: 13, fontVariant: ['tabular-nums'] },
   cover: {

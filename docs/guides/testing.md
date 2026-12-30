@@ -31,6 +31,10 @@ and `jest-expo` without `transformIgnorePatterns` changes.
   without search or form filling.
 - **`PdfDocument.open`** is a `jest.fn` that resolves with a one-page
   `PdfDocument`. Its methods are `jest.fn`s on `PdfDocument.prototype`.
+- **`usePdfDocument`** (1.4+) is a `jest.fn` that returns the same open
+  one-page document at once, and `idle` without a source. Use
+  `mockReturnValue({ status: 'loading', reload: jest.fn() })` for the other
+  states.
 - **`PdfOpenError`, `PdfDownloadError`, `PdfMethodError`** are the real
   classes: same constructors, same `code`, `httpStatus` and
   `nativeDescription`, and `instanceof` works.

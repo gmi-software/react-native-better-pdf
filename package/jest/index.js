@@ -131,6 +131,14 @@ PdfDocument.prototype.getOutline = jest.fn(async () => []);
 PdfDocument.prototype.renderPage = jest.fn(renderPage);
 PdfDocument.prototype.close = jest.fn();
 
+const idle = Object.freeze({ status: 'idle', reload: jest.fn() });
+const ready = Object.freeze({
+  status: 'ready',
+  document: new PdfDocument(),
+  reload: jest.fn(),
+});
+const usePdfDocument = jest.fn((source) => (source == null ? idle : ready));
+
 function pdfLoadEvent(event = {}) {
   const { sources: given, ...overrides } = event;
   let firstPage = 0;
@@ -172,6 +180,7 @@ module.exports = {
   PdfDownloadError,
   PdfMethodError,
   PdfOpenError,
+  usePdfDocument,
   pdfViewRef,
   pdfLoadEvent,
   pdfError,
