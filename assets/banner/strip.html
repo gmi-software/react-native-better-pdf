@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>react-native-better-pdf banner</title>
+    <style>
+      @font-face {
+        font-family: 'Geist';
+        src: url('.cache/Geist-Variable.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: 'Geist Mono';
+        src: url('.cache/GeistMono-Variable.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      :root {
+        --blue: #0f52ff;
+        --blue-deep: #0a3dcc;
+        --ink: #0a0e14;
+        --paper: #ffffff;
+        --w: 1600px;
+        --h: 560px;
+        --page-w: 236px;
+        --page-h: 334px;
+        --gap: 22px;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: var(--w);
+        height: var(--h);
+        overflow: hidden;
+        background: var(--blue);
+      }
+      body {
+        position: relative;
+        font-family: 'Geist', sans-serif;
+        color: #fff;
+        -webkit-font-smoothing: antialiased;
+      }
+      .logo {
+        position: absolute;
+        top: 58px;
+        right: 72px;
+        height: 34px;
+      }
+      .copy {
+        position: absolute;
+        top: 50px;
+        left: 72px;
+      }
+      h1 {
+        font-size: 82px;
+        line-height: 1;
+        font-weight: 620;
+        letter-spacing: -0.035em;
+      }
+      .tagline {
+        margin-top: 20px;
+        font-size: 29px;
+        line-height: 1.3;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        color: rgb(255 255 255 / 0.82);
+      }
+      /* The strip: every page of the document in a row, bleeding off both
+         sides and the bottom. Only the pages inside the viewport exist. */
+      .strip {
+        position: absolute;
+        top: 292px;
+        left: 50%;
+        display: flex;
+        gap: var(--gap);
+        transform: translateX(-50%);
+      }
+      .page {
+        flex: none;
+        width: var(--page-w);
+        height: var(--page-h);
+        border-radius: 5px;
+      }
+      .ghost {
+        border: 1.5px dashed rgb(255 255 255 / 0.5);
+      }
+      .live {
+        background: var(--paper) center top / 100% auto no-repeat;
+        box-shadow:
+          0 1px 2px rgb(4 20 80 / 0.3),
+          0 14px 34px rgb(4 20 80 / 0.34);
+        transform: translateY(-26px);
+      }
+      .label {
+        position: absolute;
+        top: 236px;
+        font-family: 'Geist Mono', monospace;
+        font-size: 21px;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+      }
+      .label.rendered {
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0 16px;
+      }
+      /* Brackets the three rendered pages. */
+      .bracket {
+        position: absolute;
+        top: 248px;
+        left: 50%;
+        width: calc(var(--page-w) * 3 + var(--gap) * 2 + 20px);
+        height: 12px;
+        transform: translateX(-50%);
+        border: 2px solid #fff;
+        border-bottom: 0;
+        border-radius: 6px 6px 0 0;
+      }
+      .label.rendered span {
+        position: relative;
+        padding: 0 14px;
+        background: var(--blue);
+      }
+      .label.skipped {
+        color: rgb(255 255 255 / 0.62);
+      }
+      .label.skipped.left {
+        left: 72px;
+      }
+      .label.skipped.right {
+        right: 72px;
+      }
+    </style>
+  </head>
+  <body>
+    <img class="logo" src="gmi-white.png" alt="" />
+    <div class="copy">
+      <h1>React Native Better PDF</h1>
+      <p class="tagline">
+        The PDF viewer that uses the engine your phone already has.
+      </p>
+    </div>
+
+    <div class="bracket"></div>
+    <div class="label rendered"><span>rendered</span></div>
+    <div class="label skipped right">not in memory</div>
+
+    <div class="strip">
+      <div class="page ghost"></div>
+      <div class="page ghost"></div>
+      <div class="page ghost"></div>
+      <div class="page live" style="background-image: url(.cache/agreement-1.png)"></div>
+      <div class="page live" style="background-image: url(.cache/agreement-2.png)"></div>
+      <div class="page live" style="background-image: url(.cache/agreement-5.png)"></div>
+      <div class="page ghost"></div>
+      <div class="page ghost"></div>
+      <div class="page ghost"></div>
+    </div>
+  </body>
+</html>

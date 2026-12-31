@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Geist; src: url(.cache/Geist-Variable.woff2); font-weight: 100 900; }
+  @font-face { font-family: "Geist Mono"; src: url(.cache/GeistMono-Variable.woff2); font-weight: 100 900; }
+  :root { --ink: #0A0E14; --muted: #4A5160; --line: #DADDE3; --light: #EEF0F2; --blue: #0F52FF; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; }
+  body { position: relative; width: 600px; height: 750px; overflow: hidden; font-family: Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  /* The recording shows through this window; everything around it is painted by its spread shadow. */
+  .window { position: absolute; left: 140px; top: 104px; width: 320px; height: 626px; border-radius: 22px; box-shadow: 0 0 0 1000px var(--light), inset 0 0 0 1px var(--line); }
+  .lift { position: absolute; left: 140px; top: 104px; width: 320px; height: 626px; border-radius: 22px; box-shadow: 0 22px 44px -22px rgba(10, 14, 20, 0.4); }
+  header { position: absolute; left: 0; right: 0; top: 22px; text-align: center; }
+  .step { font: 500 12px "Geist Mono", monospace; letter-spacing: 0.04em; color: var(--blue); }
+  h1 { margin-top: 4px; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); }
+  p { margin-top: 5px; font-size: 14.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="window"></div>
+<div class="lift"></div>
+<header><div class="step" id="step"></div><h1 id="title"></h1><p id="line"></p></header>
+<script>
+  const scenes = {
+    search: ['1/4', 'Search', 'Every match on the page, counted'],
+    forms: ['2/4', 'Forms', 'Filled in from code, field by field'],
+    overlays: ['3/4', 'Page overlays', 'React views that move with the page'],
+    dark: ['4/4', 'Dark pages', 'Lightness inverted, hues kept'],
+  };
+  const [step, title, line] = scenes[new URLSearchParams(location.search).get('scene') ?? 'search'];
+  document.getElementById('step').textContent = step;
+  document.getElementById('title').textContent = title;
+  document.getElementById('line').textContent = line;
+</script>
+</body>
+</html>

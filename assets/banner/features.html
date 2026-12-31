@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Geist; src: url(.cache/Geist-Variable.woff2); font-weight: 100 900; }
+  :root { --ink: #0A0E14; --muted: #4A5160; --line: #DADDE3; --light: #EEF0F2; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; }
+  body { width: 830px; font-family: Geist, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .panel { height: 455px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; padding: 28px; border-radius: 20px; background: var(--light); }
+  /* 402 x 874 screens without the status bar (58) and the home indicator (30). */
+  .screen { aspect-ratio: 402 / 786; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 10px 24px -14px rgba(10, 14, 20, 0.35); }
+  .screen img { display: block; width: 100%; margin-top: calc(-58 / 402 * 100%); }
+  figcaption { margin-top: 14px; }
+  b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="panel">
+  <figure><div class="screen"><img src="shots/search.png" alt=""></div><figcaption><b>Search</b><span>Every match, counted</span></figcaption></figure>
+  <figure><div class="screen"><img src="shots/forms.png" alt=""></div><figcaption><b>Forms</b><span>By touch or from code</span></figcaption></figure>
+  <figure><div class="screen"><img src="shots/overlays.png" alt=""></div><figcaption><b>Page overlays</b><span>React views on the page</span></figcaption></figure>
+  <figure><div class="screen"><img src="shots/dark.png" alt=""></div><figcaption><b>Dark pages</b><span>Lightness inverted</span></figcaption></figure>
+</div>
+</body>
+</html>

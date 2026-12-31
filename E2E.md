@@ -30,7 +30,8 @@ example/
     │   ├── document.e2e.ts        PdfDocument (no view)
     │   ├── offline.e2e.ts         PdfCache and cache options
     │   ├── print.e2e.ts           ref.print and the system dialog
-    │   └── lifecycle.e2e.ts       mounts, source swaps, background, rotation
+    │   ├── lifecycle.e2e.ts       mounts, source swaps, background, rotation
+    │   └── demo.e2e.ts            the Demo tab and the scenes it opens
     ├── android/               content:// sources; the legacy-renderer tests (tag legacy-renderer)
     ├── smoke/                 five short tests for both Android renderers (tag smoke)
     ├── regression/            stress (tag stress) and measurement probes (tag probe)

@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { MAX_SCALE, type Library } from './bench/BenchViewer';
 import { MultiViewerScreen, parseMultiLink } from './bench/MultiViewerScreen';
@@ -11,6 +11,7 @@ import {
   parseAutoScrollLink,
 } from './screens/AutoScrollScreen';
 import { BenchmarkScreen, type BenchRequest } from './screens/BenchmarkScreen';
+import { DemoScreen } from './screens/DemoScreen';
 import { DocumentsScreen } from './screens/DocumentsScreen';
 import { EmbeddedScreen } from './screens/EmbeddedScreen';
 import { OfflineScreen } from './screens/OfflineScreen';
@@ -25,7 +26,8 @@ import {
 import { ViewerScreen } from './screens/ViewerScreen';
 import { Button, colors } from './ui';
 
-type Tab = 'viewer' | 'embedded' | 'offline' | 'documents' | 'benchmark';
+type Tab =
+  'viewer' | 'embedded' | 'offline' | 'documents' | 'benchmark' | 'demo';
 
 /**
  * `betterpdfexample://bench?library=better&fixture=large&run=3[&scrollSeconds=300][&source=remote][&zoom=0.05]`
@@ -61,7 +63,7 @@ function parseBenchLink(url: string | null): BenchRequest | null {
   };
 }
 
-/** `betterpdfexample://showcase?feature=search` plays one feature full screen. */
+/** `betterpdfexample://showcase?feature=search` plays one scene of ShowcaseScreen. */
 function parseShowcaseLink(url: string | null): ShowcaseFeature | null {
   const match =
     url == null ? null : /^[a-z]+:\/\/showcase\?feature=([a-z]+)/.exec(url);
@@ -230,8 +232,11 @@ export default function App() {
   if (showcase != null) {
     return (
       <SafeAreaProvider>
-        <StatusBar style="dark" />
-        <ShowcaseScreen key={showcase.key} feature={showcase.feature} />
+        <ShowcaseScreen
+          key={showcase.key}
+          feature={showcase.feature}
+          onClose={() => setShowcase(null)}
+        />
       </SafeAreaProvider>
     );
   }
@@ -240,34 +245,52 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <View style={styles.tabs}>
+        {/* Scrolls on a screen too narrow for the six of them. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          // As in a plain row: a tap switches tabs with the keyboard open too.
+          keyboardShouldPersistTaps="handled"
+          style={styles.tabBar}
+          contentContainerStyle={styles.tabs}
+        >
           <Button
+            compact
             title="Viewer"
             selected={tab === 'viewer'}
             onPress={() => setTab('viewer')}
           />
           <Button
+            compact
             title="Embedded"
             selected={tab === 'embedded'}
             onPress={() => setTab('embedded')}
           />
           <Button
+            compact
             title="Offline"
             selected={tab === 'offline'}
             onPress={() => setTab('offline')}
           />
           <Button
+            compact
             title="Docs"
             selected={tab === 'documents'}
             onPress={() => setTab('documents')}
           />
-          {/* Short labels: five tabs fit one row on a phone. */}
           <Button
+            compact
             title="Bench"
             selected={tab === 'benchmark'}
             onPress={() => setTab('benchmark')}
           />
-        </View>
+          <Button
+            compact
+            title="Demo"
+            selected={tab === 'demo'}
+            onPress={() => setTab('demo')}
+          />
+        </ScrollView>
         {tab === 'viewer' && (
           <ViewerScreen
             openRequest={openRequest}
@@ -278,6 +301,11 @@ export default function App() {
         {tab === 'offline' && <OfflineScreen />}
         {tab === 'documents' && <DocumentsScreen />}
         {tab === 'benchmark' && <BenchmarkScreen autoRun={autoRun} />}
+        {tab === 'demo' && (
+          <DemoScreen
+            onOpen={(feature) => setShowcase({ feature, key: Date.now() })}
+          />
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -285,5 +313,12 @@ export default function App() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.card },
-  tabs: { flexDirection: 'row', gap: 8, padding: 8, justifyContent: 'center' },
+  tabBar: { flexGrow: 0 },
+  tabs: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
 });

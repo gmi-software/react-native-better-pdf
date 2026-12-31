@@ -358,10 +358,10 @@ export async function backToList(screen: Screen): Promise<void> {
   await expect(button(screen, '‹ Back')).toHaveCount(0);
 }
 
-/** A tab of the example's bottom bar: Viewer, Embedded, Offline, Docs, Bench. */
+/** A tab of the example's tab bar: Viewer, Embedded, Offline, Docs, Bench, Demo. */
 export async function openTab(
   screen: Screen,
-  tab: 'Viewer' | 'Embedded' | 'Offline' | 'Docs',
+  tab: 'Viewer' | 'Embedded' | 'Offline' | 'Docs' | 'Demo',
 ): Promise<void> {
   await button(screen, tab).tap();
 }
