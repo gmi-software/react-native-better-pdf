@@ -37,13 +37,13 @@
     "react-native-safe-area-context": "~5.7.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.17",
-    "@e2e-dev/html-reporter": "0.0.3",
-    "@e2e-dev/mobile": "0.12.9",
-    "@types/node": "^26.6.3",
+    "@babel/core": "^7.29.21",
+    "@e2e-dev/html-reporter": "0.0.4",
+    "@e2e-dev/mobile": "0.13.1",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.2.14",
-    "ai": "7.0.184",
-    "e2e": "0.25.0",
+    "ai": "7.1.22",
+    "e2e": "0.26.1",
     "typescript": "~6.0.3"
   }
 }
